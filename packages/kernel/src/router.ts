@@ -30,7 +30,7 @@ import { loadGrants } from './access.ts';
 import { createCommunity } from './communities.ts';
 import { createPasswordAccount, peekInvite } from './identity.ts';
 import type { Kernel, SessionUser } from './kernel.ts';
-import { createNotify, getEmailConfig, previewEmail, setEmailConfig } from './notify.ts';
+import { createNotify, getEmailConfig, previewEmail, sampleProps, setEmailConfig } from './notify.ts';
 import { CORE_MODULES, effectiveMode } from './release.ts';
 
 export interface KernelRequestContext {
@@ -407,10 +407,12 @@ export const kernelRouter = {
     sendTest: houseAdmin
       .input(z.object({ key: z.string(), props: z.record(z.string(), z.unknown()).optional() }))
       .handler(async ({ context, input }) => {
+        const def = context.kernel.registry.email(input.key)?.def;
+        if (!def) throw new ORPCError('NOT_FOUND', { message: 'Unknown email' });
         return createNotify(context.kernel.notifyDeps(), context.communityId).send(
           input.key,
           { personId: context.user.personId },
-          input.props ?? {},
+          input.props ?? sampleProps(def.props) ?? {},
         );
       }),
     preview: houseAdmin
