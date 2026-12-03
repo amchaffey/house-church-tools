@@ -2,7 +2,7 @@ import { defineJob, defineModule } from '@hct/kernel-sdk';
 import { and, eq, inArray } from '@hct/kernel-sdk/db';
 import { MealsSettings } from '../shared/index.ts';
 import { rsvpEmail, rsvpReminderEmail } from './emails.tsx';
-import { appUrl, fmtDay, hasMeal, hostOf, mealPath, sendTime } from './lib.ts';
+import { appUrl, fmtDay, hasMeal, hostOf, mealPath, sendTime, shouldSend } from './lib.ts';
 import { router } from './router.ts';
 import * as t from './schema.ts';
 
@@ -18,9 +18,9 @@ const rsvpSweep = defineJob({
     if (!meetings.length) return;
     const households = await ctx.directory.listHouseholds();
     for (const m of meetings) {
-      const rsvpDue = now >= sendTime(m.startsAt, s.rsvpDay, s.rsvpHour, tz);
-      const remindDue = now >= sendTime(m.startsAt, s.reminderDay, s.reminderHour, tz);
-      if (!rsvpDue && !remindDue) continue;
+      const rsvpAt = sendTime(m.startsAt, s.rsvpDay, s.rsvpHour, tz);
+      const remindAt = sendTime(m.startsAt, s.reminderDay, s.reminderHour, tz);
+      if (now < rsvpAt) continue;
       const answered = new Set(
         (await ctx.tx((tx) => tx.select().from(t.rsvp).where(eq(t.rsvp.meetingId, m.id)))).map((r) => r.householdId),
       );
@@ -37,14 +37,12 @@ const rsvpSweep = defineJob({
         : null;
       const host = await hostOf(ctx, m.id);
       for (const kind of ['rsvp', 'reminder'] as const) {
-        if (kind === 'rsvp' ? !rsvpDue : !remindDue) continue;
         for (const h of households) {
-          if (kind === 'reminder' && answered.has(h.id)) continue;
           const adults = (await ctx.directory.getPeople(h.members.filter((x) => x.role === 'adult').map((x) => x.personId))).filter(
             (p) => p.email && !p.archivedAt,
           );
           for (const p of adults) {
-            if (log.some((l) => l.kind === kind && l.personId === p.id)) continue;
+            if (!shouldSend({ kind, now, rsvpAt, remindAt, logged: log, personId: p.id, answered: answered.has(h.id) })) continue;
             const claimed = await ctx.tx((tx) =>
               tx
                 .insert(t.emailLog)

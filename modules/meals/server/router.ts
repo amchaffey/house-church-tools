@@ -1,7 +1,7 @@
 import type { MeetingSummary } from '@hct/contracts';
 import type { Household, ModuleContext } from '@hct/kernel-sdk';
 import { ORPCError, api } from '@hct/kernel-sdk';
-import { and, asc, eq, inArray } from '@hct/kernel-sdk/db';
+import { and, asc, eq, inArray, isNull } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
 import { type Counts, MealsSettings, RsvpInput, ThemeInput, ageOn } from '../shared/index.ts';
 import { fmtDay, hasCommunion, hasMeal, hostOf, isHost } from './lib.ts';
@@ -32,7 +32,7 @@ export async function ensureMeal(ctx: ModuleContext, meetingId: string): Promise
 }
 
 /** Counts a household would send by default, from birthdays on the meeting date. */
-function defaultCounts(h: Household, people: Map<string, { birthday: string | null }>, on: Date): Counts {
+function defaultCounts(h: Household, people: Map<string, { birthday: string | null }>, on: Date, tz: string): Counts {
   let adults = 0;
   let kids3Up = 0;
   let kidsUnder3 = 0;
@@ -40,7 +40,7 @@ function defaultCounts(h: Household, people: Map<string, { birthday: string | nu
     if (m.role === 'adult') adults++;
     else {
       const b = people.get(m.personId)?.birthday;
-      if (b && ageOn(b, on) < 3) kidsUnder3++;
+      if (b && ageOn(b, on, tz) < 3) kidsUnder3++;
       else kids3Up++;
     }
   }
@@ -228,7 +228,7 @@ export const router = {
           : [],
         household: hh ? { id: hh.id, name: hh.name } : null,
         rsvp: my ? { answer: my.answer, adults: my.adults, kids3Up: my.kids3Up, kidsUnder3: my.kidsUnder3, guests: my.guests } : null,
-        defaults: hh ? defaultCounts(hh, people, m.startsAt) : { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 },
+        defaults: hh ? defaultCounts(hh, people, m.startsAt, tz) : { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 },
         headcount: hc,
         allergies: await allergiesFor(context, hc.comingHouseholds),
         items: items.map((i) => ({
@@ -236,6 +236,7 @@ export const router = {
           label: i.label,
           tags: i.tags,
           standing: !!i.standingKey,
+          addedByMe: i.addedBy === me,
           claimedBy: i.claimedBy ? { personId: i.claimedBy, label: hhName(i.claimedBy), mine: mineClaimIds.has(i.claimedBy) } : null,
         })),
         canManage: manage,
@@ -311,12 +312,14 @@ export const router = {
       .can('meals.access')
       .input(z.object({ itemId: z.string() }))
       .handler(async ({ context, input }) => {
-        await context.tx((tx) =>
+        const rows = await context.tx((tx) =>
           tx
             .update(t.item)
             .set({ claimedBy: context.user.personId })
-            .where(and(eq(t.item.id, input.itemId), eq(t.item.communityId, context.communityId))),
+            .where(and(eq(t.item.id, input.itemId), eq(t.item.communityId, context.communityId), isNull(t.item.claimedBy)))
+            .returning(),
         );
+        if (!rows.length) throw new ORPCError('CONFLICT', { message: 'Someone else just claimed this' });
       }),
     unclaim: api
       .can('meals.access')
@@ -342,6 +345,7 @@ export const router = {
             meetingId: input.meetingId,
             label: input.label,
             claimedBy: input.claim ? context.user.personId : null,
+            addedBy: context.user.personId,
             position: 200 + n,
           });
         });
@@ -353,13 +357,8 @@ export const router = {
         const [it] = await context.tx((tx) => tx.select().from(t.item).where(eq(t.item.id, input.itemId)));
         if (!it) return;
         const host = await hostOf(context, it.meetingId);
-        if (
-          it.claimedBy &&
-          it.claimedBy !== context.user.personId &&
-          !(await context.can('meals.manage')) &&
-          !isHost(host, context.user.personId)
-        )
-          throw new ORPCError('FORBIDDEN', { message: 'Someone else has claimed this' });
+        if (!canRemoveItem({ addedBy: it.addedBy, standing: !!it.standingKey }, context.user.personId, isHost(host, context.user.personId), await context.can('meals.manage')))
+          throw new ORPCError('FORBIDDEN', { message: 'Only the host, the meal coordinator or whoever added this can remove it' });
         await context.tx((tx) => tx.delete(t.item).where(eq(t.item.id, input.itemId)));
       }),
   },
@@ -425,7 +424,7 @@ export const router = {
         current: row
           ? { answer: row.answer, adults: row.adults, kids3Up: row.kids3Up, kidsUnder3: row.kidsUnder3, guests: row.guests }
           : null,
-        defaults: hh ? defaultCounts(hh, people, m.startsAt) : { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 },
+        defaults: hh ? defaultCounts(hh, people, m.startsAt, await tzOf(context)) : { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 },
         openItems: items.filter((i) => !i.claimedBy).map((i) => i.label),
         headcount: (await headcount(context, m.id)).food,
       };
@@ -483,17 +482,20 @@ export const router = {
           !!hh?.members.some((m) => m.personId === input.personId) ||
           (await context.can('meals.manage'));
         if (!ok) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+        if (!(await context.directory.getPerson(input.personId))) throw new ORPCError('NOT_FOUND', { message: 'Person not found' });
         await context.tx((tx) =>
           tx
             .insert(t.dietary)
             .values({ personId: input.personId, communityId: context.communityId, allergies: input.allergies, note: input.note || null })
-            .onConflictDoUpdate({ target: t.dietary.personId, set: { allergies: input.allergies, note: input.note || null } }),
+            .onConflictDoUpdate({ target: [t.dietary.communityId, t.dietary.personId], set: { allergies: input.allergies, note: input.note || null } }),
         );
       }),
   },
 };
 
 async function saveRsvp(ctx: ModuleContext, meetingId: string, hh: Household, personId: string, input: Counts & { answer: 'yes' | 'no' }) {
+  if (input.answer === 'yes' && input.adults + input.kids3Up + input.kidsUnder3 + input.guests === 0)
+    throw new ORPCError('BAD_REQUEST', { message: "Add at least one person, or choose Can't make it" });
   if (!(await ensureMeal(ctx, meetingId))) throw new ORPCError('NOT_FOUND', { message: 'This meeting has no meal' });
   const counts =
     input.answer === 'yes'
@@ -508,6 +510,12 @@ async function saveRsvp(ctx: ModuleContext, meetingId: string, hh: Household, pe
         set: { answer: input.answer, ...counts, answeredBy: personId, answeredAt: ctx.now() },
       }),
   );
+}
+
+/** Only the host, the meal coordinator or the person who added an item can delete it; standing communion items are edited in settings. */
+export function canRemoveItem(item: { addedBy: string | null; standing: boolean }, me: string, host: boolean, manage: boolean) {
+  if (item.standing) return false;
+  return manage || host || item.addedBy === me;
 }
 
 export { allergiesFor, headcount };

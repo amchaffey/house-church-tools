@@ -139,7 +139,7 @@ export interface StoredEvent {
 export interface Store {
   list(): Promise<StoredEvent[]>;
   upsert(e: StoredEvent): Promise<void>;
-  remove(key: string): Promise<void>;
+  remove(key: string, calendarId: string): Promise<void>;
 }
 
 export interface SyncResult {
@@ -163,7 +163,10 @@ const body = (d: Desired, tz: string): GoogleEventBody => ({
 
 /**
  * Write only what changed (content hash). In Develop nothing is sent: each would-be write is held.
- * Only events carrying our hct_key property are ever updated or deleted.
+ * Only events carrying our hct_key property are ever updated or deleted. Stored rows are per (key, calendar):
+ * Test mode only touches rows in the trial calendar; Live never touches trial rows, and moves an event between
+ * calendars only when the live target changed. After the loop, future rows that are no longer desired are handed to
+ * `resolveMissing`: a Desired to update/move them, 'remove' to delete them, or null to leave them.
  */
 export async function applySync(
   desired: Desired[],
@@ -173,76 +176,96 @@ export async function applySync(
     api: CalendarApi | null;
     store: Store;
     hold: (subject: string, payload: Record<string, unknown>) => Promise<void>;
+    trialCalendarId?: string | null;
+    now?: Date;
+    resolveMissing?: (row: StoredEvent) => Promise<Desired | 'remove' | null>;
   },
 ): Promise<SyncResult> {
   const res: SyncResult = { created: 0, updated: 0, deleted: 0, unchanged: 0, held: 0, errors: [] };
-  const stored = new Map((await deps.store.list()).map((e) => [e.key, e] as const));
+  const trial = deps.trialCalendarId ?? null;
+  const rows = await deps.store.list();
+  const mine = (r: StoredEvent) => (deps.mode === 'test' ? r.calendarId === trial : r.calendarId !== trial);
+  const holdOnly = deps.mode === 'develop' || !deps.api;
+
+  const handle = async (d: Desired) => {
+    if (!d.calendarId) {
+      res.errors.push(`${d.key}: no target calendar chosen yet`);
+      return;
+    }
+    const sameKey = rows.filter((r) => r.key === d.key);
+    const same = sameKey.find((r) => r.calendarId === d.calendarId);
+    const moved = deps.mode === 'live' ? sameKey.find((r) => r.calendarId !== d.calendarId && r.calendarId !== trial) : undefined;
+    const ch = contentHash(d);
+    const vh = visibleHash(d);
+    if (d.remove) {
+      const row = same ?? moved;
+      if (!row) return;
+      if (holdOnly) {
+        await deps.hold(`Delete event ${d.title}`, { key: d.key, calendarId: row.calendarId });
+        res.held++;
+        return;
+      }
+      await deps.api?.remove(row.calendarId, row.googleEventId, 'all');
+      await deps.store.remove(d.key, row.calendarId);
+      res.deleted++;
+      return;
+    }
+    if (same && same.contentHash === ch) {
+      res.unchanged++;
+      return;
+    }
+    if (holdOnly) {
+      await deps.hold(`${same || moved ? 'Update' : 'Create'} event ${d.title}`, { key: d.key, calendarId: d.calendarId, start: d.start, location: d.location, description: d.description, attendees: d.attendees });
+      res.held++;
+      return;
+    }
+    const api = deps.api as CalendarApi;
+    if (moved) {
+      await api.remove(moved.calendarId, moved.googleEventId, 'none');
+      await deps.store.remove(d.key, moved.calendarId);
+    }
+    const prev = same;
+    const send = d.attendees.length && (!prev || prev.visibleHash !== vh) ? 'all' : 'none';
+    let googleId = prev?.googleEventId ?? (await api.findByKey(d.calendarId, d.key));
+    let created = false;
+    if (googleId && !(await api.patch(d.calendarId, googleId, body(d, deps.tz), send))) googleId = null;
+    if (!googleId) {
+      googleId = await api.insert(d.calendarId, body(d, deps.tz), d.attendees.length ? 'all' : 'none');
+      created = true;
+    }
+    await deps.store.upsert({ key: d.key, meetingId: d.meetingId, googleEventId: googleId, calendarId: d.calendarId, contentHash: ch, visibleHash: vh, startsAt: d.start });
+    if (created && !prev && !moved) res.created++;
+    else res.updated++;
+  };
+
+  const wanted = new Set(desired.map((d) => d.key));
   for (const d of desired) {
     try {
-      if (!d.calendarId) {
-        res.errors.push(`${d.key}: no target calendar chosen yet`);
-        continue;
-      }
-      const prev = stored.get(d.key);
-      const ch = contentHash(d);
-      const vh = visibleHash(d);
-      if (d.remove) {
-        if (!prev) continue;
-        if (deps.mode === 'develop' || !deps.api) {
-          await deps.hold(`Delete event ${d.title}`, { key: d.key, calendarId: prev.calendarId });
-          res.held++;
-          continue;
-        }
-        await deps.api.remove(prev.calendarId, prev.googleEventId, 'all');
-        await deps.store.remove(d.key);
-        res.deleted++;
-        continue;
-      }
-      if (prev && prev.contentHash === ch && prev.calendarId === d.calendarId) {
-        res.unchanged++;
-        continue;
-      }
-      if (deps.mode === 'develop' || !deps.api) {
-        await deps.hold(`${prev ? 'Update' : 'Create'} event ${d.title}`, {
-          key: d.key,
-          calendarId: d.calendarId,
-          start: d.start,
-          location: d.location,
-          description: d.description,
-          attendees: d.attendees,
-        });
-        res.held++;
-        continue;
-      }
-      const send = d.attendees.length && (!prev || prev.visibleHash !== vh) ? 'all' : 'none';
-      let googleId = prev?.googleEventId ?? null;
-      if (prev && prev.calendarId !== d.calendarId) {
-        await deps.api.remove(prev.calendarId, prev.googleEventId, 'none');
-        googleId = null;
-      }
-      if (!googleId) googleId = await deps.api.findByKey(d.calendarId, d.key);
-      let created = false;
-      if (googleId) {
-        const ok = await deps.api.patch(d.calendarId, googleId, body(d, deps.tz), send);
-        if (!ok) googleId = null;
-      }
-      if (!googleId) {
-        googleId = await deps.api.insert(d.calendarId, body(d, deps.tz), d.attendees.length ? 'all' : 'none');
-        created = true;
-      }
-      await deps.store.upsert({
-        key: d.key,
-        meetingId: d.meetingId,
-        googleEventId: googleId,
-        calendarId: d.calendarId,
-        contentHash: ch,
-        visibleHash: vh,
-        startsAt: d.start,
-      });
-      if (created && !prev) res.created++;
-      else res.updated++;
+      await handle(d);
     } catch (e) {
       res.errors.push(`${d.key}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  if (deps.resolveMissing) {
+    const now = deps.now ?? new Date();
+    for (const row of rows) {
+      if (wanted.has(row.key) || row.startsAt < now || !mine(row)) continue;
+      try {
+        const r = await deps.resolveMissing(row);
+        if (!r) continue;
+        if (r === 'remove') {
+          if (holdOnly) {
+            await deps.hold(`Delete event ${row.key}`, { key: row.key, calendarId: row.calendarId });
+            res.held++;
+          } else {
+            await deps.api?.remove(row.calendarId, row.googleEventId, 'all');
+            await deps.store.remove(row.key, row.calendarId);
+            res.deleted++;
+          }
+        } else await handle(r);
+      } catch (e) {
+        res.errors.push(`${row.key}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
   return res;

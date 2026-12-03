@@ -10,8 +10,8 @@ const sync = defineJob({ key: 'sync', sweep: async (ctx) => void (await runSync(
 export default defineModule({
   id: 'calendar',
   permissions: {
-    'calendar.access': { label: 'See Calendar' },
-    'calendar.manage': { label: 'Connect and manage the Google Calendar' },
+    'calendar.access': { label: 'Open Calendar (always grant together with Connect and manage)' },
+    'calendar.manage': { label: 'Connect and manage the Google Calendar (also needs Open Calendar)' },
   },
   db: tables,
   defaultGrants: {},

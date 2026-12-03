@@ -1,5 +1,5 @@
 import { moduleDb, person } from '@hct/kernel-sdk/db';
-import { integer, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { integer, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 const { schema, table, id, communityId, personId, meetingId, createdAt } = moduleDb('meals');
@@ -42,6 +42,7 @@ export const item = table('item', {
   label: text('label').notNull(),
   tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
   standingKey: text('standing_key'),
+  addedBy: uuid('added_by').references(() => person.id, { onDelete: 'set null' }),
   claimedBy: uuid('claimed_by').references(() => person.id, { onDelete: 'set null' }),
   position: integer('position').notNull().default(0),
 });
@@ -64,14 +65,18 @@ export const rsvp = table(
   (t) => [unique('rsvp_meeting_household_uq').on(t.meetingId, t.householdId)],
 );
 
-export const dietary = table('dietary', {
-  personId: uuid('person_id')
-    .primaryKey()
-    .references(() => person.id, { onDelete: 'cascade' }),
-  communityId: communityId(),
-  allergies: text('allergies').array().notNull().default(sql`'{}'::text[]`),
-  note: text('note'),
-});
+export const dietary = table(
+  'dietary',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    communityId: communityId(),
+    allergies: text('allergies').array().notNull().default(sql`'{}'::text[]`),
+    note: text('note'),
+  },
+  (t) => [primaryKey({ columns: [t.communityId, t.personId] })],
+);
 
 /** One row per email sent (idempotence for the RSVP sweeps). */
 export const emailLog = table(

@@ -114,7 +114,7 @@ async function main() {
         await tx
           .insert(t.dietary)
           .values({ personId: hits[0].id, communityId: c.id, allergies, note: r.note || null })
-          .onConflictDoUpdate({ target: t.dietary.personId, set: { allergies, note: r.note || null } });
+          .onConflictDoUpdate({ target: [t.dietary.communityId, t.dietary.personId], set: { allergies, note: r.note || null } });
         n++;
       }
       console.log(`allergies: ${n} saved; not matched: ${unmatched.join(', ') || 'none'}`);

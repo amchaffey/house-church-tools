@@ -34,7 +34,7 @@ export const event = table(
     startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
     syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique('calendar_event_key_uq').on(t.communityId, t.key)],
+  (t) => [unique('calendar_event_key_uq').on(t.communityId, t.key, t.calendarId)],
 );
 
 export const syncRun = table('sync_run', {

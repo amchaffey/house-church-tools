@@ -10,7 +10,7 @@ const M = 'calendar.manage';
 
 export const router = {
   status: api.can(M).handler(async ({ context }) => {
-    const [acct] = await context.tx((tx) => tx.select().from(t.googleAccount));
+    const [acct] = await context.tx((tx) => tx.select().from(t.googleAccount).where(eq(t.googleAccount.communityId, context.communityId)));
     const runs = await context.tx((tx) => tx.select().from(t.syncRun));
     const last = runs.sort((a, b) => b.at.getTime() - a.at.getTime())[0] ?? null;
     return {
@@ -60,12 +60,16 @@ export const router = {
       return g.listCalendars();
     }),
     createTrial: api.can(M).handler(async ({ context }) => {
+      if (context.release.mode === 'develop') {
+        await context.outbox.hold('calendar', { subject: 'Create calendar House Church (trial)' });
+        return { id: null, held: true as const };
+      }
       const { api: g } = await apiFor(context);
       if (!g) throw new ORPCError('BAD_REQUEST', { message: 'Connect the Google account first' });
       const id = await g.createCalendar('House Church (trial)', (await context.community()).timezone);
       const s = await context.settings.get<CalendarSettings>();
       await context.settings.set({ ...s, trialCalendarId: id });
-      return { id };
+      return { id, held: false as const };
     }),
   },
 

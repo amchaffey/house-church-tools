@@ -36,10 +36,15 @@ export const ThemeInput = z.object({
 });
 export const ALLERGY_TAGS = ['Gluten', 'Dairy', 'Nuts', 'Peanuts', 'Eggs', 'Soy', 'Shellfish', 'Fish', 'Vegetarian', 'Vegan'];
 
-/** Whole years of age on a date; kids under 3 are not counted for food. */
-export const ageOn = (birthday: string, on: Date): number => {
+/** Local calendar date (y, m, d) of an instant in a time zone. */
+export function localYmd(d: Date, tz = 'UTC') {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { y: Number(p.year), m: Number(p.month), d: Number(p.day) };
+}
+
+/** Whole years of age on the meeting's local date in the community time zone. Kids under 3 are not counted for food. */
+export const ageOn = (birthday: string, on: Date, tz = 'UTC'): number => {
   const [y, m, d] = birthday.split('-').map(Number) as [number, number, number];
-  let age = on.getUTCFullYear() - y;
-  if ((on.getUTCMonth() + 1) * 100 + on.getUTCDate() < m * 100 + d) age--;
-  return age;
+  const l = localYmd(on, tz);
+  return l.y - y - (l.m * 100 + l.d < m * 100 + d ? 1 : 0);
 };

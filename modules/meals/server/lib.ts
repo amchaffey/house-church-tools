@@ -55,3 +55,22 @@ export async function hostOf(ctx: ModuleContext, meetingId: string) {
 
 export const isHost = (host: Awaited<ReturnType<typeof hostOf>>, personId: string) =>
   !!host && (host.personId === personId || !!host.household?.members.some((m) => m.personId === personId));
+
+/**
+ * Should this person get this email in this pass? `logged` is the email log read BEFORE the pass started, so the reminder
+ * only goes out after the RSVP email was logged in an earlier pass, and only when its time is later than the RSVP time.
+ */
+export function shouldSend(a: {
+  kind: 'rsvp' | 'reminder';
+  now: Date;
+  rsvpAt: Date;
+  remindAt: Date;
+  logged: { kind: string; personId: string }[];
+  personId: string;
+  answered: boolean;
+}) {
+  if (a.logged.some((l) => l.kind === a.kind && l.personId === a.personId)) return false;
+  if (a.kind === 'rsvp') return a.now >= a.rsvpAt;
+  if (a.answered || a.now < a.remindAt || !(a.remindAt > a.rsvpAt)) return false;
+  return a.logged.some((l) => l.kind === 'rsvp' && l.personId === a.personId);
+}

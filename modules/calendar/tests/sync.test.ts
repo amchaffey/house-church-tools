@@ -55,8 +55,8 @@ function memStore(): Store & { rows: Map<string, StoredEvent> } {
   return {
     rows,
     list: async () => [...rows.values()],
-    upsert: async (e) => void rows.set(e.key, e),
-    remove: async (k) => void rows.delete(k),
+    upsert: async (e) => void rows.set(`${e.key}|${e.calendarId}`, e),
+    remove: async (k, c) => void rows.delete(`${k}|${c}`),
   };
 }
 
@@ -97,7 +97,7 @@ describe('sync', () => {
   it('writes only when the content hash changes', async () => {
     const { api, calls } = fakeApi();
     const store = memStore();
-    const deps = { mode: 'live' as const, tz: 'America/Chicago', api, store, hold: async () => {} };
+    const deps = { mode: 'live' as const, tz: 'America/Chicago', api, store, trialCalendarId: 'trial', hold: async () => {} };
     expect((await applySync(build('live'), deps)).created).toBe(1);
     expect((await applySync(build('live'), deps)).unchanged).toBe(1);
     expect(calls).toHaveLength(1);
@@ -144,5 +144,53 @@ describe('sync', () => {
     expect(calls.at(-1)).toBe('patch church g1 all');
     await applySync(live({ cancelled: true }), deps('live'));
     expect(calls.at(-1)).toBe('remove church g1 all');
+  });
+});
+
+describe('sync safety', () => {
+  const now = new Date('2026-12-03T12:00:00Z');
+  const one = (mode: 'test' | 'live') => buildDesired({ mode, settings, meetings: [m()], fragments: frags, provider: [], now, appUrl: 'https://app' });
+  const stored = (calendarId: string, key = 'meeting:m1'): StoredEvent => ({ key, meetingId: 'm1', googleEventId: `g-${calendarId}`, calendarId, contentHash: 'old', visibleHash: 'old', startsAt: new Date('2026-12-12T00:30:00Z') });
+  const seeded = (...rows: StoredEvent[]) => {
+    const store = memStore();
+    for (const r of rows) store.rows.set(`${r.key}|${r.calendarId}`, r);
+    return store;
+  };
+
+  it('Test never touches rows outside the trial calendar', async () => {
+    const { api, calls } = fakeApi();
+    const store = seeded(stored('live'));
+    await applySync(one('test'), { mode: 'test', tz: 'x', api, store, trialCalendarId: 'trial', hold: async () => {} });
+    expect(calls).toEqual(['insert trial House Church none']);
+    expect(store.rows.has('meeting:m1|live')).toBe(true);
+  });
+
+  it('Live leaves trial rows alone and moves an event only when the live target changed', async () => {
+    const { api, calls } = fakeApi();
+    const trialOnly = seeded(stored('trial'));
+    await applySync(one('live'), { mode: 'live', tz: 'x', api, store: trialOnly, trialCalendarId: 'trial', hold: async () => {} });
+    expect(calls).toEqual(['insert live House Church none']);
+    expect(trialOnly.rows.has('meeting:m1|trial')).toBe(true);
+    const old = seeded(stored('oldlive'));
+    calls.length = 0;
+    await applySync(one('live'), { mode: 'live', tz: 'x', api, store: old, trialCalendarId: 'trial', hold: async () => {} });
+    expect(calls[0]).toBe('remove oldlive g-oldlive none');
+    expect(old.rows.has('meeting:m1|oldlive')).toBe(false);
+  });
+
+  it('deletes future rows whose meeting is gone and updates moved ones; leaves the rest', async () => {
+    const { api, calls } = fakeApi();
+    const store = seeded(stored('live', 'meeting:gone'), stored('live', 'meeting:moved'), stored('live', 'agenda:x'));
+    const moved = { ...one('live')[0], key: 'meeting:moved', meetingId: 'moved' } as never;
+    const r = await applySync([], {
+      mode: 'live', tz: 'x', api, store, trialCalendarId: 'trial', now,
+      hold: async () => {},
+      resolveMissing: async (row) => (row.key === 'meeting:gone' ? 'remove' : row.key === 'meeting:moved' ? moved : null),
+    });
+    expect(r.deleted).toBe(1);
+    expect(calls).toContain('remove live g-live all');
+    expect(calls.some((c) => c.startsWith('patch live'))).toBe(true);
+    expect(store.rows.has('meeting:gone|live')).toBe(false);
+    expect(store.rows.has('agenda:x|live')).toBe(true);
   });
 });

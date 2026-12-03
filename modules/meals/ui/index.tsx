@@ -22,7 +22,7 @@ function RsvpSlot({ meeting }: { meeting: { id: string } }) {
       client.rsvp.set({
         meetingId: meeting.id,
         answer,
-        ...(meal.data?.rsvp ?? meal.data?.defaults ?? { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 }),
+        ...((meal.data?.rsvp?.answer === 'yes' ? meal.data.rsvp : meal.data?.defaults) ?? { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 }),
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: orpc.rsvp.mine.key() }),
   });

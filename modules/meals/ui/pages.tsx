@@ -53,7 +53,7 @@ export function MealPage() {
     onSuccess: refresh,
     onError: fail,
   });
-  const claim = useMutation({ mutationFn: (itemId: string) => client.item.claim({ itemId }), onSuccess: refresh });
+  const claim = useMutation({ mutationFn: (itemId: string) => client.item.claim({ itemId }), onSuccess: refresh, onError: (e) => { fail(e); refresh(); } });
   const unclaim = useMutation({ mutationFn: (itemId: string) => client.item.unclaim({ itemId }), onSuccess: refresh, onError: fail });
   const remove = useMutation({ mutationFn: (itemId: string) => client.item.remove({ itemId }), onSuccess: refresh, onError: fail });
   const add = useMutation({
@@ -92,7 +92,7 @@ export function MealPage() {
             Unclaim
           </Button>
         ) : null}
-        {!i.standing && (!i.claimedBy || i.claimedBy.mine || d.canPick) ? (
+        {!i.standing && (d.canPick || i.addedByMe) ? (
           <Button size="icon" variant="ghost" aria-label={`Remove ${i.label}`} onClick={() => remove.mutate(i.id)}>
             <X className="size-4" />
           </Button>
@@ -209,7 +209,7 @@ function RsvpCard({
   d: NonNullable<ReturnType<typeof useQuery<Awaited<ReturnType<typeof client.meal>>>>['data']>;
   onSaved: () => void;
 }) {
-  const [v, setV] = useState<CountState>(d.rsvp ?? d.defaults);
+  const [v, setV] = useState<CountState>(d.rsvp?.answer === 'yes' ? d.rsvp : d.defaults);
   const save = useMutation({
     mutationFn: (answer: 'yes' | 'no') => client.rsvp.set({ meetingId: d.meeting.id, answer, ...v }),
     onSuccess: () => {
@@ -437,7 +437,7 @@ function SettingsForm({
             Communion items and who brings them
           </legend>
           {s.communion.map((c, i) => (
-            <div key={c.key} className="mb-2 flex items-center gap-2">
+            <div key={c.key} className="mb-2 flex flex-wrap items-center gap-2">
               <Input
                 className="w-40"
                 value={c.label}
