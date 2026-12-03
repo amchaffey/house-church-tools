@@ -1,0 +1,124 @@
+import { ShellProvider, setLinkToken, useMe, type RegisteredModuleUi } from '@hct/kernel-sdk/client';
+import { AppTopBar, ToolLayout, Toaster, UiProvider, type SidebarItem, type UiLinkProps } from '@hct/ui';
+import { useQuery } from '@tanstack/react-query';
+import {
+  Link,
+  Outlet,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  useNavigate,
+  useRouterState,
+} from '@tanstack/react-router';
+import { type ComponentType, useEffect } from 'react';
+import { coreRoutes } from './core-routes.tsx';
+import { kernel, authClient } from './lib.ts';
+import { moduleUis } from './modules.ts';
+import { Dashboard } from './pages/Dashboard.tsx';
+import { Developer } from './pages/Developer.tsx';
+import { ForgotPassword, ResetPassword } from './pages/Password.tsx';
+import { InviteAccept } from './pages/InviteAccept.tsx';
+import { LinkPage } from './pages/LinkPage.tsx';
+import { NotAvailable } from './pages/NotAvailable.tsx';
+import { SignIn } from './pages/SignIn.tsx';
+
+const RouterLink = ({ to, ...rest }: UiLinkProps) => <Link to={to} {...rest} />;
+
+function Root() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  return (
+    <UiProvider Link={RouterLink} currentPath={path}>
+      <Outlet />
+      <Toaster />
+    </UiProvider>
+  );
+}
+const rootRoute = createRootRoute({ component: Root, notFoundComponent: NotAvailable });
+
+/* ---------- public pages (plain background, no shell) ---------- */
+const publicRoutes = [
+  createRoute({ getParentRoute: () => rootRoute, path: '/sign-in', component: SignIn }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/forgot-password', component: ForgotPassword }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reset-password', component: ResetPassword }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/invite/$token', component: InviteAccept }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/a/$token', component: LinkPage }),
+];
+
+/* ---------- signed-in shell ---------- */
+function Shell() {
+  const navigate = useNavigate();
+  const q = useQuery({ queryKey: ['me'], queryFn: () => kernel.me(), retry: false });
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => {
+    setLinkToken(null);
+    if (q.isError) navigate({ to: '/sign-in' });
+  }, [q.isError, navigate]);
+  if (q.isPending || !q.data) return <div className="p-8 text-muted-foreground">Loading…</div>;
+  const me = q.data;
+  const seg = path.split('/')[1] ?? '';
+  const current = moduleUis.find((m) => m.id === seg);
+  return (
+    <ShellProvider me={me} moduleUis={moduleUis}>
+      <div className="flex min-h-screen flex-col">
+        <AppTopBar
+          communityName={me.user.communityName ?? undefined}
+          tool={current ? { hue: current.ui.tile.hue, icon: current.ui.tile.icon, label: current.ui.tile.label } : undefined}
+          user={{ id: me.user.id, name: me.user.name, email: me.user.email, isDeveloper: me.user.isDeveloper }}
+          onSignOut={async () => {
+            await authClient.signOut();
+            window.location.assign('/sign-in');
+          }}
+        />
+        <Outlet />
+      </div>
+    </ShellProvider>
+  );
+}
+const shellRoute = createRoute({ getParentRoute: () => rootRoute, id: 'shell', component: Shell });
+
+const dashboardRoute = createRoute({ getParentRoute: () => shellRoute, path: '/', component: Dashboard });
+const developerRoute = createRoute({ getParentRoute: () => shellRoute, path: '/developer', component: Developer });
+const notAvailableRoute = createRoute({ getParentRoute: () => shellRoute, path: '/not-available', component: NotAvailable });
+const coreRouteObjs = coreRoutes.map((r) => createRoute({ getParentRoute: () => shellRoute, path: r.path, component: r.component as () => React.ReactNode }));
+
+/* ---------- module routes: /<module-id>/... ---------- */
+function moduleFrame(m: RegisteredModuleUi): ComponentType {
+  return function ModuleFrame() {
+    const me = useMe();
+    const available = me.modules.some((x) => x.id === m.id);
+    const sidebar = m.ui.sidebar;
+    const items: SidebarItem[] = typeof sidebar === 'function' ? sidebar() : (sidebar ?? []);
+    if (!available) return <NotAvailable />;
+    return (
+      <ToolLayout toolName={m.ui.tile.label} hue={m.ui.tile.hue} items={items}>
+        <Outlet />
+      </ToolLayout>
+    );
+  };
+}
+
+const moduleTrees = moduleUis.map((m) => {
+  const parent = createRoute({ getParentRoute: () => shellRoute, path: `/${m.id}`, component: moduleFrame(m) as () => React.ReactNode });
+  const children = m.ui.routes.map((r) => {
+    const Component = r.component;
+    const Guarded = () => {
+      const me = useMe();
+      const ok = !r.permission || me.grants.some((g) => g.permission === r.permission || g.permission === '*');
+      return ok ? <Component /> : <NotAvailable />;
+    };
+    return createRoute({
+      getParentRoute: () => parent,
+      path: r.path === '/' ? '/' : r.path,
+      component: Guarded,
+      ...(r.validateSearch ? { validateSearch: r.validateSearch } : {}),
+    });
+  });
+  return parent.addChildren(children);
+});
+
+const routeTree = rootRoute.addChildren([
+  ...publicRoutes,
+  shellRoute.addChildren([dashboardRoute, developerRoute, notAvailableRoute, ...coreRouteObjs, ...moduleTrees]),
+]);
+
+export const router = createRouter({ routeTree, defaultPreload: 'intent', defaultViewTransition: true });
