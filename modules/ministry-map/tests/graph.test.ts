@@ -191,3 +191,19 @@ describe('planMove', () => {
     expect(back.find((i) => i.personId === 'b')).toMatchObject({ tierId: 'v', sort: 1 });
   });
 });
+
+describe('UndoStack failures', () => {
+  it('drops a failed step and keeps the stack in place when undo or redo fails', async () => {
+    const s = new UndoStack();
+    const ok = s.record({ label: 'ok', run: () => true, inverse: () => true });
+    const bad = s.record({ label: 'bad', run: () => false, inverse: () => false });
+    s.drop(bad);
+    expect(s.undoLabel).toBe('ok');
+    const flaky = s.record({ label: 'flaky', run: () => true, inverse: () => false });
+    expect(await s.undo()).toBeNull();
+    expect(s.undoLabel).toBe('flaky');
+    expect(s.redoLabel).toBeNull();
+    void ok;
+    void flaky;
+  });
+});

@@ -6,7 +6,8 @@ import { boolean, check, integer, primaryKey, text, timestamp, unique, uniqueInd
 const { schema, table, id, communityId, createdAt } = moduleDb('ministry-map');
 export { schema };
 
-const personRef = (name: string) => uuid(name).references(() => person.id, { onDelete: 'cascade' });
+/** Who did it: kept (as null) when that person is deleted. Subject columns cascade instead. */
+const personRef = (name: string) => uuid(name).references(() => person.id, { onDelete: 'set null' });
 
 /** An ordered engagement level. Seeded: D-Group, Invest, Involve, Invite, Intercede. */
 export const tier = table(
@@ -99,5 +100,17 @@ export const discipleship = table(
     createdBy: personRef('created_by'),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.makerId, t.discipleId] }), check('mm_disciple_distinct', sql`maker_id <> disciple_id`)],
+  (t) => [primaryKey({ columns: [t.communityId, t.makerId, t.discipleId] }), check('mm_disciple_distinct', sql`maker_id <> disciple_id`)],
+);
+
+/** Old id -> new id for the one-time import (kind: people, groups, sessions, legacy, notes, actions). Dropped after cutover. */
+export const importMap = table(
+  'import_map',
+  {
+    communityId: communityId(),
+    kind: text('kind').notNull(),
+    oldId: text('old_id').notNull(),
+    newId: text('new_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.communityId, t.kind, t.oldId] })],
 );

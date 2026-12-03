@@ -153,7 +153,22 @@ export interface CanvasProps {
 /** Layout width: as wide as the screen up to 1400, never narrower than 520 (phones pan and zoom). */
 const widthFor = (w: number) => Math.max(520, Math.min(1400, Math.floor(w)));
 
+/** Phones and touch screens use the Move to menu instead of dragging, so panning never moves someone by accident. */
+function useCanDrag() {
+  const q = '(pointer: coarse), (max-width: 767px)';
+  const [coarse, setCoarse] = useState(() => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q).matches : false));
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const m = window.matchMedia(q);
+    const on = () => setCoarse(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return !coarse;
+}
+
 function Inner(props: CanvasProps) {
+  const canDrag = useCanDrag();
   const { model, data, split } = props;
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
@@ -233,13 +248,13 @@ function Inner(props: CanvasProps) {
           pending: props.pendingId === id,
           dim: false,
         } satisfies PersonData,
-        draggable: true,
+        draggable: canDrag,
         width: NODE_W,
         height: NODE_H,
       });
     }
     return out;
-  }, [layout, data.people, data.settings.heat, model.counts, props.selectedId, props.pendingId, tick]);
+  }, [layout, data.people, data.settings.heat, model.counts, props.selectedId, props.pendingId, tick, canDrag]);
 
   const edges = useMemo(() => {
     const out: Edge[] = [];

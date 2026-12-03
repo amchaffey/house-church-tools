@@ -22,3 +22,16 @@ describe('import helpers', () => {
     expect(toCsv([{ a: 'x,y', b: 'say "hi"' }], ['a', 'b'])).toBe('a,b\n"x,y","say ""hi"""\n');
   });
 });
+
+import { parseCsv } from '../scripts/import-lib.ts';
+describe('review csv round trip', () => {
+  it('reads what toCsv writes, including quotes and a filled resolved_person_id', () => {
+    const csv = toCsv(
+      [{ old_id: '7', name: 'Jo "J" Lee', reason: 'fuzzy, maybe', resolved_person_id: 'abc', candidates: 'a\nb' }],
+      ['old_id', 'name', 'reason', 'resolved_person_id', 'candidates'],
+    );
+    expect(parseCsv(csv)).toEqual([
+      { old_id: '7', name: 'Jo "J" Lee', reason: 'fuzzy, maybe', resolved_person_id: 'abc', candidates: 'a\nb' },
+    ]);
+  });
+});

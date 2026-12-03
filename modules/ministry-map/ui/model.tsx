@@ -8,6 +8,19 @@ import { UndoStack } from '../shared/undo.ts';
 import { client, orpc } from './api.ts';
 import { errorText } from './format.ts';
 
+const CURRENT = 'current';
+const stacks = new Map<string, UndoStack>();
+let lastOpenId: string | null | undefined;
+const stackFor = (sessionId: string | null) => {
+  const k = sessionId ?? CURRENT;
+  let st = stacks.get(k);
+  if (!st) {
+    st = new UndoStack(100);
+    stacks.set(k, st);
+  }
+  return st;
+};
+
 /** One change: what to show right away, and the server call that makes it so. Calls must be safe to repeat. */
 interface Step {
   actions: MapAction[];
@@ -29,30 +42,37 @@ export function useMapModel(sessionId: string | null) {
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  const stack = useRef(new UndoStack(100));
-  const stackFor = useRef<string | null | undefined>(undefined);
+  // one stack per session, kept at module level so it survives page switches; the current (open) session's stack
+  // is cleared when a different session opens
+  const stack = useRef(stackFor(sessionId));
+  stack.current = stackFor(sessionId);
   const [, bump] = useState(0);
-  // switching session (or reloading) clears undo
+  const openId = data?.openSession?.id ?? null;
   useEffect(() => {
-    if (stackFor.current !== sessionId) {
-      stack.current.clear();
-      stackFor.current = sessionId;
+    if (!data) return;
+    if (lastOpenId !== undefined && lastOpenId !== openId) {
+      stacks.get(CURRENT)?.clear();
+      if (lastOpenId) stacks.get(lastOpenId)?.clear();
       bump((n) => n + 1);
     }
-  }, [sessionId]);
+    lastOpenId = openId;
+  }, [data, openId]);
 
   const exec = useCallback(
-    async (step: Step) => {
+    async (step: Step): Promise<boolean> => {
+      let ok = true;
       inFlight.current++;
       for (const a of step.actions) qc.setQueryData<MapData>(key, (d) => (d ? applyAction(d, a) : d));
       try {
         await step.call();
       } catch (e) {
+        ok = false;
         toast(errorText(e));
       } finally {
         inFlight.current--;
         await qc.invalidateQueries({ queryKey: key });
       }
+      return ok;
     },
     [qc, key],
   );
@@ -60,9 +80,14 @@ export function useMapModel(sessionId: string | null) {
   /** Run a change and record it for undo. `forward` and `back` are inverse of each other. */
   const run = useCallback(
     async (label: string, forward: Step, back: Step) => {
-      await exec(forward);
-      stack.current.record({ label, run: () => exec(forward), inverse: () => exec(back) });
+      // recorded before the call so steps stay in order; dropped if the call fails
+      const st = stack.current;
+      const cmd = st.record({ label, run: () => exec(forward), inverse: () => exec(back) });
       bump((n) => n + 1);
+      if (!(await exec(forward))) {
+        st.drop(cmd);
+        bump((n) => n + 1);
+      }
     },
     [exec],
   );

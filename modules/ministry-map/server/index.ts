@@ -6,7 +6,7 @@ import { allDisciples } from '../shared/graph.ts';
 import { loadMap } from './data.ts';
 import { router } from './router.ts';
 import * as tables from './schema.ts';
-import { connection, dgroup, discipleship, placement, session } from './schema.ts';
+import { connection, dgroup, discipleship, placement, session, tier } from './schema.ts';
 
 const SESSION_REF = 'ministrymap.session';
 
@@ -63,6 +63,19 @@ export default defineModule({
     /** A maker's disciples: D-Group members (if they lead one) and manual links, deduped, archived people left out. */
     'relations.disciplesOf': async ({ makerPersonId }, ctx) => {
       const rows = await ctx.tx(async (tx) => {
+        const placed = async (ids: string[]) =>
+          ids.length
+            ? new Set(
+                (
+                  await tx
+                    .select({ id: placement.personId })
+                    .from(placement)
+                    .where(and(eq(placement.communityId, ctx.communityId), inArray(placement.personId, ids)))
+                ).map((r) => r.id),
+              )
+            : new Set<string>();
+        // an unplaced maker is off the map: no links
+        if (!(await placed([makerPersonId])).has(makerPersonId)) return { members: [], manual: [] };
         const groups = await tx
           .select({ id: dgroup.id })
           .from(dgroup)
@@ -71,6 +84,7 @@ export default defineModule({
           ? await tx
               .select({ id: placement.personId })
               .from(placement)
+              .innerJoin(tier, and(eq(tier.id, placement.tierId), eq(tier.holdsGroups, true)))
               .where(
                 and(
                   eq(placement.communityId, ctx.communityId),
@@ -85,7 +99,11 @@ export default defineModule({
           .select({ id: discipleship.discipleId })
           .from(discipleship)
           .where(and(eq(discipleship.communityId, ctx.communityId), eq(discipleship.makerId, makerPersonId)));
-        return { members: members.map((m) => m.id).filter((x) => x !== makerPersonId), manual: manual.map((m) => m.id) };
+        const manualPlaced = await placed(manual.map((m) => m.id));
+        return {
+          members: members.map((m) => m.id).filter((x) => x !== makerPersonId),
+          manual: manual.map((m) => m.id).filter((id) => manualPlaced.has(id)),
+        };
       });
       const via = new Map<string, 'dgroup' | 'map'>();
       for (const id of rows.manual) via.set(id, 'map');

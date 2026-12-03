@@ -38,6 +38,8 @@ describe.skipIf(!process.env.DATABASE_URL)('with a database', () => {
         .values({ communityId: seed.communityId, name: 'G', splitValue: 'male', leaderPersonId: maker!.id })
         .returning();
       await t.db.insert(placement).values([
+        { personId: maker!.id, communityId: seed.communityId, tierId: dg!.id, dgroupId: g!.id },
+        { personId: manual!.id, communityId: seed.communityId, tierId: dg!.id, dgroupId: null },
         { personId: both!.id, communityId: seed.communityId, tierId: dg!.id, dgroupId: g!.id },
         { personId: gone!.id, communityId: seed.communityId, tierId: dg!.id, dgroupId: g!.id },
       ]);

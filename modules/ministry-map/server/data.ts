@@ -1,4 +1,5 @@
 import type { Db, ModuleContext, Person } from '@hct/kernel-sdk';
+import { ORPCError } from '@hct/kernel-sdk';
 import { and, asc, eq, inArray, isNull } from '@hct/kernel-sdk/db';
 import {
   MinistryMapSettings,
@@ -136,3 +137,44 @@ export async function loadMap(ctx: ModuleContext, sessionId?: string | null): Pr
 }
 
 export { inArray };
+
+/** Every id must be a live (not archived) person of this house church. */
+export async function assertPeople(ctx: ModuleContext, ids: string[]) {
+  const uniq = [...new Set(ids)];
+  const found = (await ctx.directory.getPeople(uniq)).filter((p) => !p.archivedAt);
+  if (found.length !== uniq.length) throw new ORPCError('BAD_REQUEST', { message: 'Unknown person' });
+  return found;
+}
+
+/** A message when some member of these groups would not match the group's split value under `field`; else null. */
+export async function splitConflict(
+  ctx: ModuleContext,
+  field: string,
+  groups: { id: string; name: string; splitValue: string }[],
+): Promise<string | null> {
+  if (!groups.length) return null;
+  const places = await ctx.tx((tx) =>
+    tx
+      .select({ personId: placement.personId, dgroupId: placement.dgroupId })
+      .from(placement)
+      .where(
+        and(
+          eq(placement.communityId, ctx.communityId),
+          inArray(
+            placement.dgroupId,
+            groups.map((g) => g.id),
+          ),
+        ),
+      ),
+  );
+  if (!places.length) return null;
+  const people = new Map((await ctx.directory.getPeople(places.map((p) => p.personId))).map((p) => [p.id, p]));
+  for (const pl of places) {
+    const g = groups.find((x) => x.id === pl.dgroupId);
+    const p = people.get(pl.personId);
+    if (g && p && !p.archivedAt && splitValueOf(p, field) !== g.splitValue) {
+      return `${p.firstName} ${p.lastName} is in ${g.name} but does not match its split. Move them out first.`;
+    }
+  }
+  return null;
+}

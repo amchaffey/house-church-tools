@@ -12,7 +12,18 @@ import {
   TierInput,
   pair,
 } from '../shared/index.ts';
-import { ensureTiers, getSettings, loadGroups, loadMap, loadTiers, normSplit, splitValueOf, toSession } from './data.ts';
+import {
+  assertPeople,
+  ensureTiers,
+  getSettings,
+  loadGroups,
+  loadMap,
+  loadTiers,
+  normSplit,
+  splitConflict,
+  splitValueOf,
+  toSession,
+} from './data.ts';
 import { connection, dgroup, discipleship, placement, session, tier } from './schema.ts';
 
 const A = 'ministry-map.access';
@@ -101,6 +112,7 @@ export const router = {
       .handler(async ({ context, input }) => {
         if (input.a === input.b) throw new ORPCError('BAD_REQUEST', { message: 'Pick two different people' });
         const [a, b] = pair(input.a, input.b);
+        await assertPeople(context, [a, b]);
         await context.tx(async (tx) => {
           const [s] = await tx
             .select({ id: session.id })
@@ -148,6 +160,7 @@ export const router = {
       .input(DiscipleInput)
       .handler(async ({ context, input }) => {
         if (input.makerId === input.discipleId) throw new ORPCError('BAD_REQUEST', { message: 'Pick two different people' });
+        await assertPeople(context, [input.makerId, input.discipleId]);
         await context.tx((tx) =>
           tx
             .insert(discipleship)
@@ -297,8 +310,14 @@ export const router = {
       .handler(async ({ context, input }) => {
         const settings = await getSettings(context);
         const gender = input.gender ? input.gender.toLowerCase() : null;
-        if (input.dgroupId) {
-          const g = (await context.tx((tx) => loadGroups(tx, context.communityId))).find((x) => x.id === input.dgroupId);
+        const [tiers, allGroups] = await context.tx(
+          async (tx) => [await loadTiers(tx, context.communityId), await loadGroups(tx, context.communityId)] as const,
+        );
+        const tierRow = tiers.find((t) => t.id === input.tierId);
+        if (!tierRow) throw new ORPCError('BAD_REQUEST', { message: 'Unknown tier' });
+        const dgroupId = tierRow.holdsGroups ? input.dgroupId : null;
+        if (dgroupId) {
+          const g = allGroups.find((x) => x.id === dgroupId);
           if (!g || g.splitValue !== normSplit(settings.split.field === 'gender' ? gender : null)) {
             throw new ORPCError('BAD_REQUEST', { message: 'That D-Group is for someone else. Pick another or leave it empty.' });
           }
@@ -318,7 +337,7 @@ export const router = {
             personId: p.id,
             communityId: context.communityId,
             tierId: input.tierId,
-            dgroupId: input.dgroupId,
+            dgroupId,
             sort: (m?.n ?? -1) + 1,
           });
         });
@@ -332,6 +351,7 @@ export const router = {
       .can(A)
       .input(z.object({ personId: z.string() }))
       .handler(async ({ context, input }) => {
+        await assertPeople(context, [input.personId]);
         const all = await context.notes.listFor(input.personId);
         return all.slice(0, 3).map((n) => ({ id: n.id, body: n.body, createdAt: n.createdAt, mine: n.authorId === context.user.personId }));
       }),
@@ -339,6 +359,7 @@ export const router = {
       .can(A)
       .input(z.object({ personId: z.string(), body: z.string().trim().min(1).max(4000), sessionId: z.string().nullish() }))
       .handler(async ({ context, input }) => {
+        await assertPeople(context, [input.personId]);
         await context.notes.add({
           personId: input.personId,
           body: input.body,
@@ -356,6 +377,12 @@ export const router = {
       .handler(async ({ context, input }) => {
         const heat = [...input.heat].sort((a, b) => a.min - b.min);
         if (heat[0]?.min !== 0) throw new ORPCError('BAD_REQUEST', { message: 'The first heat step must start at 0' });
+        const current = await getSettings(context);
+        if (input.split.field !== current.split.field) {
+          const groups = await context.tx((tx) => loadGroups(tx, context.communityId));
+          const bad = await splitConflict(context, input.split.field, groups);
+          if (bad) throw new ORPCError('CONFLICT', { message: bad });
+        }
         const labels = Object.fromEntries(
           Object.entries(input.split.labels)
             .map(([k, v]) => [k.trim().toLowerCase(), v.trim()])
@@ -381,6 +408,12 @@ export const router = {
               .where(and(eq(tier.id, input.id), eq(tier.communityId, context.communityId)))
               .returning();
             if (!r) throw new ORPCError('NOT_FOUND', { message: 'Tier not found' });
+            if (!input.holdsGroups) {
+              await tx
+                .update(placement)
+                .set({ dgroupId: null })
+                .where(and(eq(placement.tierId, r.id), eq(placement.communityId, context.communityId)));
+            }
             return r.id;
           }
           const [m] = await tx
@@ -429,6 +462,21 @@ export const router = {
       .input(DGroupInput)
       .handler(async ({ context, input }) => {
         const splitValue = input.splitValue.trim().toLowerCase();
+        if (input.leaderPersonId) await assertPeople(context, [input.leaderPersonId]);
+        if (input.id) {
+          const [cur] = await context.tx((tx) =>
+            tx
+              .select()
+              .from(dgroup)
+              .where(and(eq(dgroup.id, input.id as string), eq(dgroup.communityId, context.communityId))),
+          );
+          if (cur && cur.splitValue !== splitValue) {
+            const bad = await splitConflict(context, (await getSettings(context)).split.field, [
+              { id: cur.id, name: cur.name, splitValue },
+            ]);
+            if (bad) throw new ORPCError('CONFLICT', { message: bad });
+          }
+        }
         return context.tx(async (tx) => {
           if (input.id) {
             const [r] = await tx

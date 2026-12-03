@@ -4,8 +4,9 @@
  */
 export interface Command {
   label: string;
-  run: () => Promise<void> | void;
-  inverse: () => Promise<void> | void;
+  /** Return false when the change failed: the stack then keeps its place. */
+  run: () => unknown;
+  inverse: () => unknown;
 }
 
 export class UndoStack {
@@ -18,6 +19,11 @@ export class UndoStack {
     this.past.push(cmd);
     if (this.past.length > this.limit) this.past.shift();
     this.future = [];
+    return cmd;
+  }
+  /** Forget a recorded step whose change failed. */
+  drop(cmd: Command) {
+    this.past = this.past.filter((c) => c !== cmd);
   }
   get undoLabel() {
     return this.past.at(-1)?.label ?? null;
@@ -32,14 +38,22 @@ export class UndoStack {
     const cmd = this.past.pop();
     if (!cmd) return null;
     this.future.push(cmd);
-    await cmd.inverse();
+    if ((await cmd.inverse()) === false) {
+      this.future = this.future.filter((c) => c !== cmd);
+      this.past.push(cmd);
+      return null;
+    }
     return cmd.label;
   }
   async redo(): Promise<string | null> {
     const cmd = this.future.pop();
     if (!cmd) return null;
     this.past.push(cmd);
-    await cmd.run();
+    if ((await cmd.run()) === false) {
+      this.past = this.past.filter((c) => c !== cmd);
+      this.future.push(cmd);
+      return null;
+    }
     return cmd.label;
   }
   clear() {

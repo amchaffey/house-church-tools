@@ -334,14 +334,29 @@ export function MapPage() {
         <div
           className={cn(
             'fixed inset-x-0 bottom-0 z-40 max-h-[60vh] overflow-y-auto rounded-t-xl border-t bg-card shadow-overlay',
-            selected ? 'block' : 'hidden',
+            selected && !pendingId ? 'block' : 'hidden',
           )}
           role="dialog"
           aria-label="Person details"
         >
-          {selected ? panel : null}
+          {selected && !pendingId ? panel : null}
         </div>
-        {!selected ? <div className="mt-2 rounded-lg border bg-card">{panel}</div> : null}
+        {!selected || pendingId ? (
+          <div className="mt-2 rounded-lg border bg-card">
+            {pendingId ? <OverviewPanel model={model} data={data} onSelect={onPersonClick} /> : panel}
+          </div>
+        ) : null}
+        {pendingId ? (
+          <div
+            className="fixed inset-x-3 bottom-3 z-40 flex items-center justify-between gap-2 rounded-lg border bg-card p-3 shadow-overlay"
+            role="status"
+          >
+            <span className="text-[14px]">Now select {mode === 'disciple' ? 'the disciple' : 'the other person'}.</span>
+            <Button size="sm" variant="outline" onClick={() => setPendingId(null)}>
+              Cancel
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
