@@ -10,11 +10,11 @@ import type { RegisteredModuleUi } from '@hct/kernel-sdk/client';
 // import meals from '@hct/module-meals/ui';
 // import ministryMap from '@hct/module-ministry-map/ui';
 // import people from '@hct/module-people/ui';
-// import pipeline from '@hct/module-pipeline/ui';
+import pipeline from '@hct/module-pipeline/ui';
 // import prayer from '@hct/module-prayer/ui';
 // import scheduling from '@hct/module-scheduling/ui';
 // import songbook from '@hct/module-songbook/ui';
-// import square from '@hct/module-square/ui';
+import square from '@hct/module-square/ui';
 
 export const moduleUis: RegisteredModuleUi[] = [
   // { id: 'agenda', ui: agenda },
@@ -22,9 +22,9 @@ export const moduleUis: RegisteredModuleUi[] = [
   // { id: 'meals', ui: meals },
   // { id: 'ministry-map', ui: ministryMap },
   // { id: 'people', ui: people },
-  // { id: 'pipeline', ui: pipeline },
+  { id: 'pipeline', ui: pipeline },
   // { id: 'prayer', ui: prayer },
   // { id: 'scheduling', ui: scheduling },
   // { id: 'songbook', ui: songbook },
-  // { id: 'square', ui: square },
+  { id: 'square', ui: square },
 ];
