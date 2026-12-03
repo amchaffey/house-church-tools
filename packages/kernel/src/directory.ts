@@ -1,6 +1,6 @@
 import type { Db, DirectoryGroup, DirectoryService, FieldDef, Household, PeopleQuery, Person, PersonInput } from '@hct/kernel-sdk';
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from '@hct/kernel-sdk/db';
-import { authUser, fieldDef, group, groupMember, household, householdMember, listItem, person } from '@hct/kernel-sdk/db';
+import { authSession, authUser, fieldDef, group, groupMember, household, householdMember, listItem, person } from '@hct/kernel-sdk/db';
 import { ORPCError } from '@orpc/server';
 
 /** Status key for people who no longer come: hidden from default lists and pickers. */
@@ -212,11 +212,20 @@ export function createDirectory(db: Db, communityId: string, opts: DirectoryOpti
             // The sign-in email follows the directory email; an account cannot exist without one.
             if (!newEmail) throw new ORPCError('BAD_REQUEST', { message: 'This person has an account, so they need an email address' });
             await tx.update(authUser).set({ email: newEmail, updatedAt: new Date() }).where(eq(authUser.id, user.id));
+            // A changed sign-in email ends every open session of that account.
+            await tx.delete(authSession).where(eq(authSession.userId, user.id));
           }
         }
         const [r] = await tx.update(person).set(values).where(eq(person.id, id)).returning();
         return toPerson(r!);
       });
+    },
+    async emailInUse(email) {
+      const e = normEmail(email);
+      if (!e) return false;
+      if (reserved.has(e)) return true;
+      const [r] = await db.select({ id: person.id }).from(person).where(sql`lower(${person.email}) = ${e}`).limit(1);
+      return !!r;
     },
     async archivePerson(id, archived) {
       await db

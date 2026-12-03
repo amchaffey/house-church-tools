@@ -21,6 +21,7 @@ import {
   listItem,
   moduleRelease,
   outbox,
+  householdMember,
   person,
   sql,
 } from '@hct/kernel-sdk/db';
@@ -31,7 +32,7 @@ import { createCommunity } from './communities.ts';
 import { replanAfterPatternChange } from './meetings.ts';
 import { createPasswordAccount, peekInvite } from './identity.ts';
 import type { Kernel, SessionUser } from './kernel.ts';
-import { createNotify, getEmailConfig, previewEmail, sampleProps, setEmailConfig } from './notify.ts';
+import { createNotify, getEmailConfig, previewEmail, sampleProps, sendTestEmail, setEmailConfig } from './notify.ts';
 import { CORE_MODULES, effectiveMode } from './release.ts';
 
 export interface KernelRequestContext {
@@ -62,6 +63,7 @@ const developer = authed.use(async ({ context, next }) => {
   return next({});
 });
 
+const testSendAt = new Map<string, number>();
 const name = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`;
 
 async function buildMe(k: Kernel, user: SessionUser): Promise<Me> {
@@ -188,12 +190,15 @@ export const kernelRouter = {
             .groupBy(authSession.userId)
         : [];
       const invites = await k.db.select({ personId: invite.personId }).from(invite);
+      const roles = await k.db.select({ personId: householdMember.personId, role: householdMember.role }).from(householdMember);
       return people.map((p) => {
         const u = users.find((x) => x.personId === p.id);
         return {
           personId: p.id,
           name: name(p),
           email: p.email,
+          personStatus: p.status,
+          householdRole: (roles.find((r) => r.personId === p.id)?.role ?? null) as 'adult' | 'child' | null,
           status: u ? ('active' as const) : invites.some((i) => i.personId === p.id) ? ('invited' as const) : ('not_invited' as const),
           lastSignIn: u ? (sess.find((s) => s.userId === u.id)?.last ?? null) : null,
         };
@@ -203,6 +208,26 @@ export const kernelRouter = {
       await personInCommunity(context.kernel, context.communityId, input.personId);
       await sendInvite(context.kernel, input.personId);
       return { sent: true as const };
+    }),
+    /** Invites every adult member who has an email and no account or invite yet (children and visitors are never bulk-invited). */
+    inviteAll: houseAdmin.handler(async ({ context }) => {
+      const k = context.kernel;
+      const people = await k.db
+        .select()
+        .from(person)
+        .where(and(eq(person.communityId, context.communityId), isNull(person.archivedAt), eq(person.status, 'member')));
+      const roles = await k.db.select({ personId: householdMember.personId, role: householdMember.role }).from(householdMember);
+      const have = new Set([
+        ...(await k.db.select({ p: authUser.personId }).from(authUser)).map((r) => r.p),
+        ...(await k.db.select({ p: invite.personId }).from(invite)).map((r) => r.p),
+      ]);
+      let sent = 0;
+      for (const p of people) {
+        if (!p.email || have.has(p.id) || roles.some((r) => r.personId === p.id && r.role === 'child')) continue;
+        await sendInvite(k, p.id);
+        sent++;
+      }
+      return { sent };
     }),
     signOutEverywhere: houseAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
       await personInCommunity(context.kernel, context.communityId, input.personId);
@@ -401,6 +426,7 @@ export const kernelRouter = {
             eq(outbox.communityId, context.communityId),
             eq(outbox.kind, 'email'),
             eq(outbox.status, 'sent'),
+            sql`coalesce(${outbox.meta}->>'test', '') <> 'true'`,
             gte(outbox.createdAt, since),
           ),
         )
@@ -441,14 +467,28 @@ export const kernelRouter = {
         await setEmailConfig(context.kernel.db, context.communityId, key, { ...cur, ...entry });
       }),
     sendTest: houseAdmin
-      .input(z.object({ key: z.string(), props: z.record(z.string(), z.unknown()).optional() }))
+      .input(
+        z.object({
+          key: z.string(),
+          props: z.record(z.string(), z.unknown()).optional(),
+          subject: z.string().max(300).optional(),
+          opening: z.string().max(2000).optional(),
+        }),
+      )
       .handler(async ({ context, input }) => {
         const def = context.kernel.registry.email(input.key)?.def;
         if (!def) throw new ORPCError('NOT_FOUND', { message: 'Unknown email' });
-        return createNotify(context.kernel.notifyDeps(), context.communityId).send(
+        // At most one test send per admin every 10 seconds.
+        const last = testSendAt.get(context.user.id) ?? 0;
+        if (Date.now() - last < 10_000) throw new ORPCError('TOO_MANY_REQUESTS', { message: 'Wait a few seconds before sending another test' });
+        testSendAt.set(context.user.id, Date.now());
+        return sendTestEmail(
+          context.kernel.notifyDeps(),
+          context.communityId,
           input.key,
-          { personId: context.user.personId },
+          context.user.personId,
           input.props ?? sampleProps(def.props) ?? {},
+          { subject: input.subject, opening: input.opening },
         );
       }),
     preview: houseAdmin

@@ -37,6 +37,21 @@ export async function ensureDefaultStatuses(db: Db, communityId: string) {
     .onConflictDoNothing();
 }
 
+/** Leaders can read notes marked Leaders. Idempotent backfill for house churches created before this grant existed. */
+export async function ensureLeaderGrants(db: Db, communityId: string) {
+  const [leaders] = await db
+    .select()
+    .from(group)
+    .where(and(eq(group.communityId, communityId), eq(group.kind, 'leaders')));
+  if (!leaders) return;
+  const [has] = await db
+    .select({ id: grant.id })
+    .from(grant)
+    .where(and(eq(grant.groupId, leaders.id), eq(grant.permission, 'core.notes.leaders')))
+    .limit(1);
+  if (!has) await db.insert(grant).values({ communityId, groupId: leaders.id, permission: 'core.notes.leaders' });
+}
+
 export async function getOrCreateChurch(db: Db, name = 'My Church') {
   const [c] = await db.select().from(church).limit(1);
   if (c) return c;
@@ -99,6 +114,8 @@ export async function createCommunity(db: Db, registry: ModuleRegistry, input: N
     .returning();
   const admins = gs.find((g) => g.kind === 'admins')!;
   await db.insert(grant).values({ communityId, groupId: admins.id, permission: '*' });
+  const leaders = gs.find((g) => g.kind === 'leaders')!;
+  await db.insert(grant).values({ communityId, groupId: leaders.id, permission: 'core.notes.leaders' });
   await db
     .insert(listItem)
     .values([

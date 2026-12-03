@@ -161,6 +161,20 @@ const STRICTNESS: Record<ReleaseMode, number> = { develop: 0, test: 1, live: 2 }
 /** The more restrictive of two release modes (develop < test < live). */
 export const stricterMode = (a: ReleaseMode, b: ReleaseMode): ReleaseMode => (STRICTNESS[a] <= STRICTNESS[b] ? a : b);
 
+/** An admin's test send of one email to themselves: subject gets "[Test]", it is logged with status "test" and never counted as sent. */
+export function sendTestEmail(
+  deps: NotifyDeps,
+  communityId: string,
+  key: string,
+  personId: string,
+  props: unknown,
+  override: { subject?: string; opening?: string },
+) {
+  const found = deps.registry.email(key);
+  if (!found) throw new Error(`Unknown email "${key}"`);
+  return sendEmail(deps, communityId, found.moduleId, found.def, [{ personId }], props, undefined, override);
+}
+
 /**
  * `callerModuleId` is the module whose ctx is sending (omit for the kernel itself). A module may send only its own
  * `<module>.*` emails plus MODULE_SENDABLE_KERNEL_KEYS, and the stricter of the caller's and the template owner's release mode applies.
@@ -186,6 +200,7 @@ async function sendEmail(
   to: Recipient[],
   rawProps: unknown,
   callerModuleId?: string,
+  test?: { subject?: string; opening?: string },
 ): Promise<SendResult[]> {
   const { db, env, mailer } = deps;
   const props = def.props.parse(rawProps ?? {});
@@ -227,8 +242,8 @@ async function sendEmail(
       continue;
     }
     const vars = emailVars(props, first, communityName, c?.timezone);
-    const subject = fillPlaceholders(cfg.subject ?? def.subject, vars);
-    const opening = fillPlaceholders(cfg.opening ?? def.opening, vars);
+    const subject = (test ? '[Test] ' : '') + fillPlaceholders(test?.subject ?? cfg.subject ?? def.subject, vars);
+    const opening = fillPlaceholders(test?.opening ?? cfg.opening ?? def.opening, vars);
     const element = def.render({
       props,
       subject,
@@ -243,7 +258,7 @@ async function sendEmail(
       kind: 'email' as const,
       moduleKey: callerModuleId ?? moduleId,
       communityId,
-      meta: { template: def.key, originalTo: email },
+      meta: test ? { template: def.key, originalTo: email, test: true } : { template: def.key, originalTo: email },
     };
 
     if (policy === 'hold' || (policy === 'developer-only' && !env.DEVELOPER_EMAIL)) {
@@ -261,7 +276,7 @@ async function sendEmail(
     }
     try {
       await mailer.send({ to: target, subject: finalSubject, html, text, fromName: communityName });
-      await db.insert(outbox).values({ ...base, status: 'sent', toAddress: target, subject: finalSubject });
+      await db.insert(outbox).values({ ...base, status: test ? 'test' : 'sent', toAddress: target, subject: finalSubject });
       results.push({ to: target, status: 'sent' });
     } catch (e) {
       await db

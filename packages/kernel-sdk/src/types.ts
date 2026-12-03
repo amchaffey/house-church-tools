@@ -126,6 +126,8 @@ export interface DirectoryService {
   createPerson(input: PersonInput): Promise<Person>;
   updatePerson(id: string, patch: Partial<PersonInput>): Promise<Person>;
   archivePerson(id: string, archived: boolean): Promise<void>;
+  /** True when any house church (or the reserved list) already holds this email. Only a boolean: nothing about who. */
+  emailInUse(email: string | null | undefined): Promise<boolean>;
   createHousehold(input: { name: string; address?: string | null; members?: HouseholdMember[] }): Promise<Household>;
   updateHousehold(id: string, patch: { name?: string; address?: string | null; members?: HouseholdMember[] }): Promise<Household>;
 }

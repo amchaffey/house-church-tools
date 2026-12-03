@@ -131,6 +131,7 @@ export function fakeContext(opts: FakeOptions = {}) {
         throw new Error('fakeContext: directory writes not stubbed');
       },
       archivePerson: async () => {},
+      emailInUse: async (e) => !!e && (opts.people ?? []).some((p) => p.email?.toLowerCase() === e.toLowerCase()),
       createHousehold: async () => {
         throw new Error('fakeContext: directory writes not stubbed');
       },
