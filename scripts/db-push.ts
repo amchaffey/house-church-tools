@@ -1,5 +1,6 @@
 /** Dev-only schema sync: creates the Postgres schemas (drizzle-kit cannot push policies into a schema that does not exist yet), then runs `drizzle-kit push --force`. Never commit migrations from module branches. */
 import { existsSync, readdirSync } from 'node:fs';
+import { forceRowLevelSecurity } from '@hct/kernel-sdk/dbsetup';
 import pg from 'pg';
 
 const url = process.env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/hct';
@@ -35,10 +36,7 @@ for (const r of rows) {
       `alter policy ${on} using (community_id = nullif(current_setting('app.community_id', true), '')::uuid) with check (community_id = nullif(current_setting('app.community_id', true), '')::uuid)`,
     );
 }
-// FORCE makes the table owner (the app's DB role) subject to the policy too. Superusers always bypass RLS: in production connect as a non-superuser.
-const all = await fix.query<{ schemaname: string; tablename: string }>(
-  "select distinct schemaname, tablename from pg_policies where policyname like '%\\_community'",
-);
-for (const r of all.rows) await fix.query(`alter table "${r.schemaname}"."${r.tablename}" force row level security`);
+// FORCE makes the table owner (the app's DB role) subject to the policy too. Superusers always bypass RLS: production connects as hct_app (see scripts/migrate.ts).
+await forceRowLevelSecurity(fix);
 await fix.end();
 process.exit(code);

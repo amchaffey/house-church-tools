@@ -1,6 +1,7 @@
 import type { DirectoryService, FieldDef, Household, Person, PersonInput, PeopleQuery, Db } from '@hct/kernel-sdk';
 import { and, asc, eq, ilike, inArray, isNull, or, sql } from '@hct/kernel-sdk/db';
-import { fieldDef, household, householdMember, person } from '@hct/kernel-sdk/db';
+import { authUser, fieldDef, household, householdMember, person } from '@hct/kernel-sdk/db';
+import { ORPCError } from '@orpc/server';
 
 const toPerson = (r: typeof person.$inferSelect): Person => ({
   id: r.id,
@@ -17,7 +18,19 @@ const toPerson = (r: typeof person.$inferSelect): Person => ({
   archivedAt: r.archivedAt,
 });
 
-export function createDirectory(db: Db, communityId: string): DirectoryService {
+export interface DirectoryOptions {
+  /** Lower-case emails that only the seeded developer / church admin person may hold (DEVELOPER_EMAIL, CHURCH_ADMIN_EMAIL). */
+  reservedEmails?: string[];
+}
+
+const normEmail = (e: string | null | undefined) => e?.trim().toLowerCase() || null;
+
+export function createDirectory(db: Db, communityId: string, opts: DirectoryOptions = {}): DirectoryService {
+  const reserved = new Set((opts.reservedEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean));
+  const refuseReserved = (email: string | null, current?: string | null) => {
+    if (email && reserved.has(email) && email !== normEmail(current))
+      throw new ORPCError('BAD_REQUEST', { message: 'That email address is reserved' });
+  };
   const inCommunity = eq(person.communityId, communityId);
 
   async function loadHouseholds(where: ReturnType<typeof eq> | undefined): Promise<Household[]> {
@@ -43,9 +56,31 @@ export function createDirectory(db: Db, communityId: string): DirectoryService {
       members: ms.filter((m) => m.householdId === h.id).map((m) => ({ personId: m.personId, role: m.role })),
     }));
   }
-  async function setMembers(householdId: string, members: { personId: string; role: 'adult' | 'child' }[]) {
-    await db.delete(householdMember).where(eq(householdMember.householdId, householdId));
-    if (members.length) await db.insert(householdMember).values(members.map((m) => ({ householdId, ...m })));
+  /** Replace a household's members inside `tx`. The household must belong to this house church and so must every member. */
+  async function setMembers(tx: Db, householdId: string, members: { personId: string; role: 'adult' | 'child' }[]) {
+    const unique = [...new Map(members.map((m) => [m.personId, m])).values()];
+    const [h] = await tx
+      .select({ id: household.id })
+      .from(household)
+      .where(and(eq(household.id, householdId), eq(household.communityId, communityId)));
+    if (!h) throw new ORPCError('NOT_FOUND', { message: 'Household not found' });
+    if (unique.length) {
+      const found = await tx
+        .select({ id: person.id })
+        .from(person)
+        .where(
+          and(
+            inArray(
+              person.id,
+              unique.map((m) => m.personId),
+            ),
+            inCommunity,
+          ),
+        );
+      if (found.length !== unique.length) throw new ORPCError('BAD_REQUEST', { message: 'Everyone in a household must be in this house church' });
+    }
+    await tx.delete(householdMember).where(eq(householdMember.householdId, householdId));
+    if (unique.length) await tx.insert(householdMember).values(unique.map((m) => ({ householdId, ...m })));
   }
 
   const svc: DirectoryService = {
@@ -112,22 +147,40 @@ export function createDirectory(db: Db, communityId: string): DirectoryService {
       }));
     },
     async createPerson(input: PersonInput) {
+      const email = normEmail(input.email);
+      refuseReserved(email);
       const [r] = await db
         .insert(person)
-        .values({ ...input, communityId, email: input.email?.trim().toLowerCase() || null })
+        .values({ ...input, communityId, email })
         .returning();
       return toPerson(r!);
     },
     async updatePerson(id, patch) {
       const values = { ...patch, updatedAt: new Date() } as Record<string, unknown>;
-      if (patch.email !== undefined) values.email = patch.email?.trim().toLowerCase() || null;
-      const [r] = await db
-        .update(person)
-        .set(values)
-        .where(and(eq(person.id, id), inCommunity))
-        .returning();
-      if (!r) throw new Error('Person not found');
-      return toPerson(r);
+      return db.transaction(async (tx) => {
+        const [before] = await tx
+          .select()
+          .from(person)
+          .where(and(eq(person.id, id), inCommunity));
+        if (!before) throw new Error('Person not found');
+        let newEmail: string | null | undefined;
+        if (patch.email !== undefined) {
+          newEmail = normEmail(patch.email);
+          refuseReserved(newEmail, before.email);
+          values.email = newEmail;
+        }
+        const emailChanged = newEmail !== undefined && newEmail !== normEmail(before.email);
+        if (emailChanged) {
+          const [user] = await tx.select({ id: authUser.id }).from(authUser).where(eq(authUser.personId, id));
+          if (user) {
+            // The sign-in email follows the directory email; an account cannot exist without one.
+            if (!newEmail) throw new ORPCError('BAD_REQUEST', { message: 'This person has an account, so they need an email address' });
+            await tx.update(authUser).set({ email: newEmail, updatedAt: new Date() }).where(eq(authUser.id, user.id));
+          }
+        }
+        const [r] = await tx.update(person).set(values).where(eq(person.id, id)).returning();
+        return toPerson(r!);
+      });
     },
     async archivePerson(id, archived) {
       await db
@@ -136,21 +189,27 @@ export function createDirectory(db: Db, communityId: string): DirectoryService {
         .where(and(eq(person.id, id), inCommunity));
     },
     async createHousehold(input) {
-      const [h] = await db
-        .insert(household)
-        .values({ communityId, name: input.name, address: input.address ?? null })
-        .returning();
-      if (input.members) await setMembers(h!.id, input.members);
-      return (await svc.getHousehold(h!.id))!;
+      const id = await db.transaction(async (tx) => {
+        const [h] = await tx
+          .insert(household)
+          .values({ communityId, name: input.name, address: input.address ?? null })
+          .returning();
+        if (input.members) await setMembers(tx as unknown as Db, h!.id, input.members);
+        return h!.id;
+      });
+      return (await svc.getHousehold(id))!;
     },
     async updateHousehold(id, patch) {
       const { members, ...rest } = patch;
-      if (Object.keys(rest).length)
-        await db
-          .update(household)
-          .set(rest)
+      await db.transaction(async (tx) => {
+        const [own] = await tx
+          .select({ id: household.id })
+          .from(household)
           .where(and(eq(household.id, id), eq(household.communityId, communityId)));
-      if (members) await setMembers(id, members);
+        if (!own) throw new ORPCError('NOT_FOUND', { message: 'Household not found' });
+        if (members) await setMembers(tx as unknown as Db, id, members);
+        if (Object.keys(rest).length) await tx.update(household).set(rest).where(eq(household.id, id));
+      });
       const h = await svc.getHousehold(id);
       if (!h) throw new Error('Household not found');
       return h;
