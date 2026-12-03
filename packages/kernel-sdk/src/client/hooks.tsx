@@ -56,7 +56,11 @@ export const useAvailableModules = () => useShell().me.modules;
  * Develop/Test for non-developers, switched off for the house church, or that the user can't open, never render.
  * Props are the slot contract in @hct/contracts.
  */
-export function Slot<N extends SlotName>(props: { name: N; props: SlotProps<N>; /** render only these modules' contributions (module ids) */ only?: string[] }) {
+export function Slot<N extends SlotName>(props: {
+  name: N;
+  props: SlotProps<N> /** render only these modules' contributions (module ids) */;
+  only?: string[];
+}) {
   const { me, moduleUis } = useShell();
   const available = new Set(me.modules.map((m) => m.id));
   const only = props.only ? new Set(props.only) : null;
