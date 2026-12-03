@@ -69,7 +69,14 @@ export function Library() {
       <TopSetCard />
       <div className="relative mb-3">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search songs" aria-label="Search songs" className="pl-9" />
+        <Input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search songs"
+          aria-label="Search songs"
+          className="pl-9"
+        />
       </div>
       <div className="mb-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Show">
         {SCOPES.map((s) => (
@@ -79,7 +86,12 @@ export function Library() {
             role="radio"
             aria-checked={scope === s.v}
             onClick={() => setScope(s.v)}
-            className={cn('min-h-9 rounded-full border px-3.5 text-[14px]', scope === s.v ? 'border-transparent bg-hue-violet-tint font-medium text-hue-violet' : 'bg-card text-muted-foreground hover:bg-muted')}
+            className={cn(
+              'min-h-9 rounded-full border px-3.5 text-[14px]',
+              scope === s.v
+                ? 'border-transparent bg-hue-violet-tint font-medium text-hue-violet'
+                : 'bg-card text-muted-foreground hover:bg-muted',
+            )}
           >
             {s.label}
           </button>

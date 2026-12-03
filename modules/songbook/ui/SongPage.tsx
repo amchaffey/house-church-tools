@@ -102,7 +102,18 @@ function SongBody({ song, startEditing }: { song: SongData; startEditing: boolea
   };
 
   const shareItems = useMemo(
-    () => [{ id: song.id, title: song.title, artist: song.artist, body: song.body, defaultKey: song.defaultKey, key: model.shown, capo: view === 'chords' ? capo : 0, footer }],
+    () => [
+      {
+        id: song.id,
+        title: song.title,
+        artist: song.artist,
+        body: song.body,
+        defaultKey: song.defaultKey,
+        key: model.shown,
+        capo: view === 'chords' ? capo : 0,
+        footer,
+      },
+    ],
     [song, model.shown, capo, view, footer],
   );
 
@@ -116,11 +127,16 @@ function SongBody({ song, startEditing }: { song: SongData; startEditing: boolea
     }
   };
 
-  const meta = [song.artist, model.shown ? `Key ${model.shown}` : null, song.tempo ? `${song.tempo} bpm` : null, song.timeSig].filter(Boolean);
+  const meta = [song.artist, model.shown ? `Key ${model.shown}` : null, song.tempo ? `${song.tempo} bpm` : null, song.timeSig].filter(
+    Boolean,
+  );
 
   return (
     <article>
-      <Link to="/songbook" className="mb-3 inline-flex min-h-[44px] items-center gap-1 text-[14px] text-muted-foreground hover:text-foreground">
+      <Link
+        to="/songbook"
+        className="mb-3 inline-flex min-h-[44px] items-center gap-1 text-[14px] text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="size-4" /> Songs
       </Link>
       <div className="mb-4 flex items-start justify-between gap-3">
@@ -188,7 +204,13 @@ function SongBody({ song, startEditing }: { song: SongData; startEditing: boolea
                 <Plus />
               </Button>
             </div>
-            <Select value={String(capo)} onValueChange={(v) => setCapo(Number(v))} options={CAPOS} className="w-[130px]" aria-label="Capo" />
+            <Select
+              value={String(capo)}
+              onValueChange={(v) => setCapo(Number(v))}
+              options={CAPOS}
+              className="w-[130px]"
+              aria-label="Capo"
+            />
           </>
         ) : null}
         <div className="flex items-center gap-1" role="group" aria-label="Text size">
@@ -210,14 +232,11 @@ function SongBody({ song, startEditing }: { song: SongData; startEditing: boolea
 
       <SongText song={model.rendered} mode={view} fontSize={fontSize} twoColumns />
       <CcliFooter lines={footer} />
-      {song.shared && song.updatedByName ? <p className={cn('mt-2 text-[13px] text-muted-foreground')}>Last changed by {song.updatedByName}</p> : null}
+      {song.shared && song.updatedByName ? (
+        <p className={cn('mt-2 text-[13px] text-muted-foreground')}>Last changed by {song.updatedByName}</p>
+      ) : null}
 
-      <SongEditor
-        open={editing}
-        onOpenChange={setEditing}
-        isChurchAdmin={song.isChurchAdmin}
-        song={{ ...song, foreign: !song.mine }}
-      />
+      <SongEditor open={editing} onOpenChange={setEditing} isChurchAdmin={song.isChurchAdmin} song={{ ...song, foreign: !song.mine }} />
 
       <Dialog open={ask} onOpenChange={setAsk}>
         <DialogContent title="Edit a shared song" description="This song is shared with every house church.">
@@ -228,7 +247,13 @@ function SongBody({ song, startEditing }: { song: SongData; startEditing: boolea
                 ['everyone', 'Edit for everyone', 'Your change shows in every house church.'],
               ] as const
             ).map(([v, label, hint]) => (
-              <label key={v} className={cn('flex min-h-[56px] cursor-pointer items-start gap-3 rounded-lg border p-3', choice === v && 'border-primary bg-accent')}>
+              <label
+                key={v}
+                className={cn(
+                  'flex min-h-[56px] cursor-pointer items-start gap-3 rounded-lg border p-3',
+                  choice === v && 'border-primary bg-accent',
+                )}
+              >
                 <input type="radio" name="sb-edit-choice" className="mt-1" checked={choice === v} onChange={() => setChoice(v)} />
                 <span>
                   <span className="block font-medium">{label}</span>

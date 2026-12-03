@@ -64,10 +64,11 @@ export function normalizeTrial(data: unknown): ImportSong[] {
   const out: ImportSong[] = [];
   const add = (v: unknown, scope: 'global' | 'church', group: string | null) => {
     const items = Array.isArray(v) ? v : isObj(v) ? Object.values(v) : [];
-    for (const it of items) if (isObj(it)) {
-      const s = toSong(it, scope, group);
-      if (s) out.push(s);
-    }
+    for (const it of items)
+      if (isObj(it)) {
+        const s = toSong(it, scope, group);
+        if (s) out.push(s);
+      }
   };
   if (Array.isArray(data)) add(data, 'church', null);
   else if (isObj(data)) {
@@ -79,4 +80,8 @@ export function normalizeTrial(data: unknown): ImportSong[] {
   return out;
 }
 
-export const normTitle = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const normTitle = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();

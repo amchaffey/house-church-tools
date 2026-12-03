@@ -21,7 +21,20 @@ import {
   cn,
   toast,
 } from '@hct/ui';
-import { ArrowDown, ArrowLeft, ArrowUp, GripVertical, ListMusic, MoreHorizontal, Play, Plus, Search, Share2, Trash2, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  GripVertical,
+  ListMusic,
+  MoreHorizontal,
+  Play,
+  Plus,
+  Search,
+  Share2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { defaultSetTitle } from '../shared/index.ts';
 import { client, orpc } from './api.ts';
@@ -49,7 +62,9 @@ export function SetsList() {
         }
       />
       {list.isPending ? <p className="text-muted-foreground">Loading…</p> : null}
-      {list.data && list.data.length === 0 ? <EmptyState icon={ListMusic} text="No sets yet. A set is the list of songs for one meeting." /> : null}
+      {list.data && list.data.length === 0 ? (
+        <EmptyState icon={ListMusic} text="No sets yet. A set is the list of songs for one meeting." />
+      ) : null}
       {list.data && list.data.length > 0 ? (
         <ul className="divide-y overflow-hidden rounded-lg border bg-card">
           {list.data.map((s) => (
@@ -61,7 +76,13 @@ export function SetsList() {
                     {s.pinned ? <Badge hue="violet">At the top</Badge> : null}
                   </div>
                   <div className="truncate text-[13px] text-muted-foreground">
-                    {[s.forDate ? longDay(s.forDate) : null, `${s.count} ${s.count === 1 ? 'song' : 'songs'}`, s.titles.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}
+                    {[
+                      s.forDate ? longDay(s.forDate) : null,
+                      `${s.count} ${s.count === 1 ? 'song' : 'songs'}`,
+                      s.titles.slice(0, 3).join(', '),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </div>
                 </div>
               </Link>
@@ -92,7 +113,12 @@ function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boole
   }, [open]);
   const available = (meetings.data ?? []).filter((m) => !m.setId);
   const create = useMutation({
-    mutationFn: () => client.sets.create({ title: title.trim() || defaultSetTitle(new Date()), forDate: meeting === NO_MEETING ? date || null : null, meetingId: meeting === NO_MEETING ? null : meeting }),
+    mutationFn: () =>
+      client.sets.create({
+        title: title.trim() || defaultSetTitle(new Date()),
+        forDate: meeting === NO_MEETING ? date || null : null,
+        meetingId: meeting === NO_MEETING ? null : meeting,
+      }),
     onSuccess: ({ id }) => {
       qc.invalidateQueries({ queryKey: orpc.sets.key() });
       onOpenChange(false);
@@ -120,7 +146,13 @@ function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boole
               <Select
                 value={meeting}
                 onValueChange={setMeeting}
-                options={[{ value: NO_MEETING, label: 'No meeting' }, ...available.map((m) => ({ value: m.id, label: `${m.title ?? 'Meeting'} · ${m.startsAt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}` }))]}
+                options={[
+                  { value: NO_MEETING, label: 'No meeting' },
+                  ...available.map((m) => ({
+                    value: m.id,
+                    label: `${m.title ?? 'Meeting'} · ${m.startsAt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`,
+                  })),
+                ]}
                 aria-label="Meeting"
               />
             </div>
@@ -188,12 +220,26 @@ export function SetPage() {
   useEffect(() => {
     if (q.data && loadedFor !== q.data.id) {
       setLoadedFor(q.data.id);
-      setItems(q.data.items.map((i) => ({ uid: uid(), songId: i.songId, title: i.title, artist: i.artist, defaultKey: i.defaultKey, key: i.key, note: i.note ?? '', body: i.body, copyright: i.copyright, ccliSongNo: i.ccliSongNo })));
+      setItems(
+        q.data.items.map((i) => ({
+          uid: uid(),
+          songId: i.songId,
+          title: i.title,
+          artist: i.artist,
+          defaultKey: i.defaultKey,
+          key: i.key,
+          note: i.note ?? '',
+          body: i.body,
+          copyright: i.copyright,
+          ccliSongNo: i.ccliSongNo,
+        })),
+      );
     }
   }, [q.data, loadedFor]);
 
   const patch = useMutation({
-    mutationFn: (p: { title?: string; forDate?: string | null; meetingId?: string | null; pinned?: boolean }) => client.sets.update({ id: setId ?? '', ...p }),
+    mutationFn: (p: { title?: string; forDate?: string | null; meetingId?: string | null; pinned?: boolean }) =>
+      client.sets.update({ id: setId ?? '', ...p }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: orpc.sets.key() });
     },
@@ -232,12 +278,31 @@ export function SetPage() {
   useEffect(() => setTitle(q.data?.title ?? ''), [q.data?.title]);
 
   const shareItems = useMemo(
-    () => items.map((i) => ({ id: i.uid, title: i.title, artist: i.artist, body: i.body, defaultKey: i.defaultKey, key: i.key, footer: footerFor(i) })),
+    () =>
+      items.map((i) => ({
+        id: i.uid,
+        title: i.title,
+        artist: i.artist,
+        body: i.body,
+        defaultKey: i.defaultKey,
+        key: i.key,
+        footer: footerFor(i),
+      })),
     [items, footerFor],
   );
 
   if (q.isPending) return <p className="text-muted-foreground">Loading…</p>;
-  if (q.isError || !q.data) return <EmptyState text="This set is not available." action={<Link to="/songbook/sets"><Button variant="outline">Back to sets</Button></Link>} />;
+  if (q.isError || !q.data)
+    return (
+      <EmptyState
+        text="This set is not available."
+        action={
+          <Link to="/songbook/sets">
+            <Button variant="outline">Back to sets</Button>
+          </Link>
+        }
+      />
+    );
   const set = q.data;
   const edit = set.canEdit;
   const move = (from: number, to: number) => {
@@ -252,7 +317,10 @@ export function SetPage() {
 
   return (
     <>
-      <Link to="/songbook/sets" className="mb-3 inline-flex min-h-[44px] items-center gap-1 text-[14px] text-muted-foreground hover:text-foreground">
+      <Link
+        to="/songbook/sets"
+        className="mb-3 inline-flex min-h-[44px] items-center gap-1 text-[14px] text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="size-4" /> Sets
       </Link>
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -270,7 +338,11 @@ export function SetPage() {
           )}
           <p className="mt-1 text-muted-foreground">
             {set.forDate ? longDay(set.forDate) : 'No date'} · {items.length} {items.length === 1 ? 'song' : 'songs'}
-            {edit ? <span className="ml-2" aria-live="polite">{save === 'saving' ? 'Saving…' : save === 'saved' ? 'Saved' : save === 'error' ? 'Not saved' : ''}</span> : null}
+            {edit ? (
+              <span className="ml-2" aria-live="polite">
+                {save === 'saving' ? 'Saving…' : save === 'saved' ? 'Saved' : save === 'error' ? 'Not saved' : ''}
+              </span>
+            ) : null}
           </p>
         </div>
         <div className="flex gap-2">
@@ -305,18 +377,29 @@ export function SetPage() {
       {edit ? (
         <div className="mb-5 grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2">
           <label className="flex items-start gap-3 sm:col-span-2">
-            <Switch checked={set.pinned} onCheckedChange={(v) => patch.mutate({ pinned: v })} disabled={!can('songbook.sets')} aria-label="Show at the top" />
+            <Switch
+              checked={set.pinned}
+              onCheckedChange={(v) => patch.mutate({ pinned: v })}
+              disabled={!can('songbook.sets')}
+              aria-label="Show at the top"
+            />
             <span>
               <span className="block font-medium">Show at the top</span>
               <span className="text-[13px] text-muted-foreground">
-                Everyone sees this set first when they open the Songbook. Only one set can be at the top. {set.forDate ? 'It drops off the day after its date.' : ''}
+                Everyone sees this set first when they open the Songbook. Only one set can be at the top.{' '}
+                {set.forDate ? 'It drops off the day after its date.' : ''}
               </span>
             </span>
           </label>
           {!linked ? (
             <div>
               <Label htmlFor="set-date">Date</Label>
-              <Input id="set-date" type="date" value={set.forDate ?? ''} onChange={(e) => patch.mutate({ forDate: e.target.value || null })} />
+              <Input
+                id="set-date"
+                type="date"
+                value={set.forDate ?? ''}
+                onChange={(e) => patch.mutate({ forDate: e.target.value || null })}
+              />
             </div>
           ) : null}
           {freeMeetings.length > 0 ? (
@@ -325,7 +408,13 @@ export function SetPage() {
               <Select
                 value={set.meetingId ?? NO_MEETING}
                 onValueChange={(v) => patch.mutate({ meetingId: v === NO_MEETING ? null : v })}
-                options={[{ value: NO_MEETING, label: 'No meeting' }, ...freeMeetings.map((m) => ({ value: m.id, label: `${m.title ?? 'Meeting'} · ${m.startsAt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}` }))]}
+                options={[
+                  { value: NO_MEETING, label: 'No meeting' },
+                  ...freeMeetings.map((m) => ({
+                    value: m.id,
+                    label: `${m.title ?? 'Meeting'} · ${m.startsAt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`,
+                  })),
+                ]}
                 aria-label="Meeting"
               />
               {linked ? <p className="mt-1 text-[13px] text-muted-foreground">The set's date comes from the meeting.</p> : null}
@@ -335,7 +424,17 @@ export function SetPage() {
       ) : null}
 
       {items.length === 0 ? (
-        <EmptyState icon={ListMusic} text="No songs in this set yet." action={edit ? <Button onClick={() => setAdding(true)}><Plus /> Add songs</Button> : undefined} />
+        <EmptyState
+          icon={ListMusic}
+          text="No songs in this set yet."
+          action={
+            edit ? (
+              <Button onClick={() => setAdding(true)}>
+                <Plus /> Add songs
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <ol className="flex flex-col gap-2">
           {items.map((it, i) => (
@@ -371,10 +470,21 @@ export function SetPage() {
                       <Button variant="ghost" size="icon" aria-label="Move up" disabled={i === 0} onClick={() => move(i, i - 1)}>
                         <ArrowUp />
                       </Button>
-                      <Button variant="ghost" size="icon" aria-label="Move down" disabled={i === items.length - 1} onClick={() => move(i, i + 1)}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Move down"
+                        disabled={i === items.length - 1}
+                        onClick={() => move(i, i + 1)}
+                      >
                         <ArrowDown />
                       </Button>
-                      <Button variant="ghost" size="icon" aria-label={`Remove ${it.title}`} onClick={() => persist(items.filter((x) => x.uid !== it.uid))}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove ${it.title}`}
+                        onClick={() => persist(items.filter((x) => x.uid !== it.uid))}
+                      >
                         <X />
                       </Button>
                     </div>
@@ -436,7 +546,7 @@ export function SetPage() {
 
 type Row = { id: string; title: string; artist: string | null; defaultKey: string | null; ccliSongNo: string | null; body?: string };
 
-function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; inSet: Set<string>; onAdd: (rows: Row[]) => void}) {
+function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; inSet: Set<string>; onAdd: (rows: Row[]) => void }) {
   const [q, setQ] = useState('');
   const [dq, setDq] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
@@ -450,7 +560,11 @@ function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; in
       setPicked([]);
     }
   }, [props.open]);
-  const list = useQuery({ ...orpc.songs.list.queryOptions({ input: { q: dq, scope: 'all' } }), enabled: props.open, placeholderData: (p) => p });
+  const list = useQuery({
+    ...orpc.songs.list.queryOptions({ input: { q: dq, scope: 'all' } }),
+    enabled: props.open,
+    placeholderData: (p) => p,
+  });
 
   const add = async () => {
     const rows: Row[] = [];
@@ -477,7 +591,15 @@ function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; in
       >
         <div className="relative mb-3">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search songs" aria-label="Search songs" className="pl-9" />
+          <Input
+            type="search"
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search songs"
+            aria-label="Search songs"
+            className="pl-9"
+          />
         </div>
         <ul className="divide-y rounded-lg border">
           {list.data?.map((s) => {
@@ -498,7 +620,11 @@ function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; in
                       {[s.artist, s.lastSung ? `Last sung ${shortDay(s.lastSung)}` : 'Not sung yet'].filter(Boolean).join(' · ')}
                     </span>
                   </span>
-                  {inSet ? <span className="text-[13px] text-muted-foreground">In set</span> : s.defaultKey ? <Badge hue="violet">{s.lastKey ?? s.defaultKey}</Badge> : null}
+                  {inSet ? (
+                    <span className="text-[13px] text-muted-foreground">In set</span>
+                  ) : s.defaultKey ? (
+                    <Badge hue="violet">{s.lastKey ?? s.defaultKey}</Badge>
+                  ) : null}
                 </label>
               </li>
             );

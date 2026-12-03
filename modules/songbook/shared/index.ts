@@ -34,6 +34,8 @@ export const SetItemInput = z.object({
 
 /** "Songs for Fri, Dec 4" */
 export function defaultSetTitle(d: Date, tz?: string): string {
-  const s = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(tz ? { timeZone: tz } : {}) }).format(d);
+  const s = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(tz ? { timeZone: tz } : {}) }).format(
+    d,
+  );
   return `Songs for ${s}`;
 }

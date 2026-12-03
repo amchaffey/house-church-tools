@@ -53,7 +53,11 @@ function setFont(ctx: Ctx, px: number, weight: number) {
 /** Make sure Inter (loaded by the app's CSS) is ready before measuring; fall back to the system font. */
 export async function loadFonts() {
   try {
-    await Promise.all([document.fonts.load(`400 40px Inter`), document.fonts.load(`600 40px Inter`), document.fonts.load(`700 40px Inter`)]);
+    await Promise.all([
+      document.fonts.load(`400 40px Inter`),
+      document.fonts.load(`600 40px Inter`),
+      document.fonts.load(`700 40px Inter`),
+    ]);
   } catch {
     /* system font */
   }
@@ -64,7 +68,7 @@ function pieces(line: Extract<Line, { type: 'lyric' }>, chords: boolean): Piece[
   const out: Piece[] = [];
   for (const g of line.segs) {
     const parts = g.text.match(/\S+\s*|\s+/g) ?? [''];
-    parts.forEach((p, i) => out.push(i === 0 && chords && g.chord ? { chord: g.chord, text: p } : { text: p }));
+    for (const [i, p] of parts.entries()) out.push(i === 0 && chords && g.chord ? { chord: g.chord, text: p } : { text: p });
   }
   return out;
 }
@@ -93,7 +97,12 @@ function layoutSection(ctx: Ctx, s: Section, mode: 'lyrics' | 'chords', maxW: nu
     const flush = () => {
       if (rowPieces.length === 0) return;
       const withChord = hasChord && rowPieces.some((p) => p.chord);
-      blocks.push({ kind: 'row', pieces: rowPieces, chords: withChord, height: sizes.lyric * lineGap + (withChord ? sizes.chord * 1.2 : 0) });
+      blocks.push({
+        kind: 'row',
+        pieces: rowPieces,
+        chords: withChord,
+        height: sizes.lyric * lineGap + (withChord ? sizes.chord * 1.2 : 0),
+      });
       rowPieces = [];
       w = 0;
     };
@@ -178,7 +187,8 @@ export async function renderSongImages(s: ImageSong): Promise<Blob[]> {
 
   setFont(measure, sizes.title, 700);
   const titleLines = wrapText(measure, s.title, maxW);
-  const headFirst = PAD + titleLines.length * sizes.title * 1.2 + (s.artist ? sizes.artist * 1.5 : 0) + (s.keyLine ? sizes.keyLine * 1.6 : 0) + 28;
+  const headFirst =
+    PAD + titleLines.length * sizes.title * 1.2 + (s.artist ? sizes.artist * 1.5 : 0) + (s.keyLine ? sizes.keyLine * 1.6 : 0) + 28;
   const headNext = PAD + sizes.title * 0.8 * 1.3 + 24;
   const pages = paginate(sections, (first) => IMAGE_MAX_HEIGHT - (first ? headFirst : headNext) - footerH - PAD / 2);
   if (pages.length === 0) pages.push({ blocks: [] });
@@ -237,10 +247,11 @@ export async function renderSongImages(s: ImageSong): Promise<Blob[]> {
         ctx.fillStyle = COLORS.muted;
         ctx.fillText(b.text, PAD, y - sizes.comment * 0.3);
       } else {
-        const chordH = b.chords ? sizes.chord * 1.2 : 0;
+        const row = b as Row;
+        const chordH = row.chords ? sizes.chord * 1.2 : 0;
         const base = y + chordH + sizes.lyric * 1.05;
         let x = PAD;
-        for (const p of b.pieces) {
+        for (const p of row.pieces) {
           if (p.chord) {
             setFont(ctx, sizes.chord, 700);
             ctx.fillStyle = COLORS.chord;
@@ -261,7 +272,7 @@ export async function renderSongImages(s: ImageSong): Promise<Blob[]> {
       ctx.fillRect(PAD, top, maxW, 2);
       setFont(ctx, sizes.footer, 400);
       ctx.fillStyle = COLORS.muted;
-      footerLines.forEach((l, i) => ctx.fillText(l, PAD, top + 18 + (i + 1) * sizes.footer * 1.45 - 6));
+      for (const [i, l] of footerLines.entries()) ctx.fillText(l, PAD, top + 18 + (i + 1) * sizes.footer * 1.45 - 6);
     }
     out.push(await canvasToBlob(canvas));
   }

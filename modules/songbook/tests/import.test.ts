@@ -9,7 +9,7 @@ describe('trial import', () => {
     expect(songs[0]).toMatchObject({ title: 'A', scope: 'global', body: '[G]x' });
   });
   it('accepts maps, ccli fields and chords over lyrics', () => {
-    const songs = normalizeTrial({ songs: { a: { title: 'B', ccli: 123, key: 'G', text: 'G C\nHello there', church: 'riverside' } } });
+    const songs = normalizeTrial({ songs: { a: { title: 'B', ccli: 123, key: 'G', text: 'G     C\nHello there', church: 'riverside' } } });
     expect(songs[0]).toMatchObject({ ccliSongNo: '123', defaultKey: 'G', scope: 'church', group: 'riverside', body: '[G]Hello [C]there' });
   });
   it('accepts global and churches groups, drops items without a title', () => {

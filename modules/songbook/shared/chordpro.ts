@@ -256,7 +256,8 @@ export function parseChordPro(body: string): ParsedSong {
     }
 
     if (trimmed === '') {
-      if (!inBlock) cur = null; // blank line ends an unlabelled paragraph
+      if (!inBlock)
+        cur = null; // blank line ends an unlabelled paragraph
       else if (cur && cur.lines.length > 0) cur.lines.push({ type: 'lyric', segs: [{ text: '' }] });
       continue;
     }
@@ -278,10 +279,14 @@ export function hasChords(song: ParsedSong): boolean {
 export function firstLine(body: string): string {
   const song = parseChordPro(body);
   for (const s of song.sections)
-    for (const l of s.lines) if (l.type === 'lyric') {
-      const t = l.segs.map((g) => g.text).join('').trim();
-      if (t) return t;
-    }
+    for (const l of s.lines)
+      if (l.type === 'lyric') {
+        const t = l.segs
+          .map((g) => g.text)
+          .join('')
+          .trim();
+        if (t) return t;
+      }
   return '';
 }
 
@@ -309,7 +314,9 @@ export function renderChords(song: ParsedSong, opts: ChordOptions): ParsedSong {
     sections: song.sections.map((s) => ({
       ...s,
       lines: s.lines.map((l) =>
-        l.type === 'lyric' ? { type: 'lyric', segs: l.segs.map((g) => (g.chord ? { ...g, chord: transposeChord(g.chord, semis, flats) } : g)) } : l,
+        l.type === 'lyric'
+          ? { type: 'lyric', segs: l.segs.map((g) => (g.chord ? { ...g, chord: transposeChord(g.chord, semis, flats) } : g)) }
+          : l,
       ),
     })),
   };
@@ -353,7 +360,10 @@ export function toPlainText(song: ParsedSong, opts: { chords?: boolean } = {}): 
     }
     out.push('');
   }
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return out
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 /* ---------------- chords over lyrics -> ChordPro ---------------- */
@@ -368,7 +378,8 @@ export function isChordLine(line: string): boolean {
   return toks.every(isChordToken);
 }
 
-const HEADER_RE = /^\s*[[(]?\s*((?:verse|chorus|pre-?chorus|bridge|intro|outro|tag|interlude|ending|instrumental|refrain|coda|turnaround|vamp)\b[^\])]*?)\s*[\])]?\s*:?\s*$/i;
+const HEADER_RE =
+  /^\s*[[(]?\s*((?:verse|chorus|pre-?chorus|bridge|intro|outro|tag|interlude|ending|instrumental|refrain|coda|turnaround|vamp)\b[^\])]*?)\s*[\])]?\s*:?\s*$/i;
 
 /** True when the text looks like chords above lyrics (and has no [chord] markers already). */
 export function looksLikeChordsOverLyrics(text: string): boolean {
@@ -421,7 +432,10 @@ export function chordsOverLyricsToChordPro(text: string): string {
     }
     out.push(line.replace(/\s+$/, ''));
   }
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return out
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 /* ---------------- footer ---------------- */

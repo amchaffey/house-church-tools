@@ -18,8 +18,28 @@ export function Pager() {
   const top = useTopSet();
   const set = q.data ?? (q.isError && top.set?.id === setId ? top.set : null);
   if (q.isPending && !set) return <p className="text-muted-foreground">Loading…</p>;
-  if (!set) return <EmptyState text="This set is not available." action={<Link to="/songbook"><Button variant="outline">Back to songs</Button></Link>} />;
-  if (set.items.length === 0) return <EmptyState text="This set has no songs yet." action={<Link to="/songbook"><Button variant="outline">Back to songs</Button></Link>} />;
+  if (!set)
+    return (
+      <EmptyState
+        text="This set is not available."
+        action={
+          <Link to="/songbook">
+            <Button variant="outline">Back to songs</Button>
+          </Link>
+        }
+      />
+    );
+  if (set.items.length === 0)
+    return (
+      <EmptyState
+        text="This set has no songs yet."
+        action={
+          <Link to="/songbook">
+            <Button variant="outline">Back to songs</Button>
+          </Link>
+        }
+      />
+    );
   return <PagerBody set={set} />;
 }
 
@@ -71,7 +91,10 @@ function PagerBody({ set }: { set: SetData }) {
       }}
     >
       <div className="mb-3 flex items-center gap-2">
-        <Link to={`/songbook/sets/${set.id}`} className="inline-flex min-h-[44px] items-center gap-1 text-[14px] text-muted-foreground hover:text-foreground">
+        <Link
+          to={`/songbook/sets/${set.id}`}
+          className="inline-flex min-h-[44px] items-center gap-1 text-[14px] text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="size-4" /> {set.title}
         </Link>
       </div>
@@ -79,22 +102,42 @@ function PagerBody({ set }: { set: SetData }) {
       <div className="sticky top-14 z-10 -mx-4 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <Tabs value={mode} onValueChange={(v) => setMode(v as 'lyrics' | 'chords')}>
           <TabsList>
-            <TabsTrigger value="lyrics" className="min-h-9">Lyrics</TabsTrigger>
-            <TabsTrigger value="chords" className="min-h-9">Chords</TabsTrigger>
+            <TabsTrigger value="lyrics" className="min-h-9">
+              Lyrics
+            </TabsTrigger>
+            <TabsTrigger value="chords" className="min-h-9">
+              Chords
+            </TabsTrigger>
           </TabsList>
         </Tabs>
         {mode === 'chords' ? (
           <>
             <div className="flex items-center gap-1" role="group" aria-label="Key">
-              <Button variant="outline" size="icon" aria-label="Key down" onClick={() => setKeyOverride((o) => ({ ...o, [it.id]: stepKey(model.shown, -1) }))}>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Key down"
+                onClick={() => setKeyOverride((o) => ({ ...o, [it.id]: stepKey(model.shown, -1) }))}
+              >
                 <Minus />
               </Button>
               <span className="min-w-[4.5rem] text-center text-[15px] font-medium tabular-nums">Key {model.shown}</span>
-              <Button variant="outline" size="icon" aria-label="Key up" onClick={() => setKeyOverride((o) => ({ ...o, [it.id]: stepKey(model.shown, 1) }))}>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Key up"
+                onClick={() => setKeyOverride((o) => ({ ...o, [it.id]: stepKey(model.shown, 1) }))}
+              >
                 <Plus />
               </Button>
             </div>
-            <Select value={String(capo)} onValueChange={(v) => setCapo(Number(v))} options={CAPOS} className="w-[130px]" aria-label="Capo" />
+            <Select
+              value={String(capo)}
+              onValueChange={(v) => setCapo(Number(v))}
+              options={CAPOS}
+              className="w-[130px]"
+              aria-label="Capo"
+            />
           </>
         ) : null}
         <div className="ml-auto flex items-center gap-1" role="group" aria-label="Text size">
@@ -115,7 +158,10 @@ function PagerBody({ set }: { set: SetData }) {
       <SongText song={model.rendered} mode={mode} fontSize={fontSize} twoColumns />
       <CcliFooter lines={footer} />
 
-      <nav className="sticky bottom-0 -mx-4 mt-6 flex items-center justify-between gap-2 border-t bg-card/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8" aria-label="Songs in this set">
+      <nav
+        className="sticky bottom-0 -mx-4 mt-6 flex items-center justify-between gap-2 border-t bg-card/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+        aria-label="Songs in this set"
+      >
         <Button variant="outline" onClick={() => go(i - 1)} disabled={i === 0}>
           <ChevronLeft /> Previous
         </Button>

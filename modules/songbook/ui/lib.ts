@@ -81,7 +81,13 @@ export function useFooter() {
   const q = useQuery({ ...orpc.songs.footer.queryOptions(), staleTime: 5 * 60_000 });
   return useCallback(
     (s: { copyright?: string | null; ccliSongNo?: string | null }) =>
-      footerLines({ copyright: s.copyright, ccliSongNo: s.ccliSongNo, churchName: q.data?.churchName ?? '', licenseNo: q.data?.licenseNo, usageLine: q.data?.usageLine ?? '' }),
+      footerLines({
+        copyright: s.copyright,
+        ccliSongNo: s.ccliSongNo,
+        churchName: q.data?.churchName ?? '',
+        licenseNo: q.data?.licenseNo,
+        usageLine: q.data?.usageLine ?? '',
+      }),
     [q.data],
   );
 }
@@ -96,5 +102,10 @@ export function shortDay(iso: string): string {
 /** "Fri, Dec 4" from YYYY-MM-DD. */
 export function longDay(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y!, (m ?? 1) - 1, d ?? 1)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return new Date(Date.UTC(y!, (m ?? 1) - 1, d ?? 1)).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 }

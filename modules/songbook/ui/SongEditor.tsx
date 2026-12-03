@@ -32,7 +32,12 @@ That saved a [G]wretch like [D/F#]me
 [Em]Praise the [C]Lord`;
 
 /** Add or edit a song. ChordPro text, with paste conversion from "chords over lyrics" and a Preview tab. */
-export function SongEditor(props: { open: boolean; onOpenChange: (o: boolean) => void; song?: EditableSong | null; isChurchAdmin?: boolean }) {
+export function SongEditor(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  song?: EditableSong | null;
+  isChurchAdmin?: boolean;
+}) {
   const { song } = props;
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -113,7 +118,9 @@ export function SongEditor(props: { open: boolean; onOpenChange: (o: boolean) =>
     const end = el.selectionEnd;
     const next = body.slice(0, start) + converted + body.slice(end);
     setBody(next);
-    toast('Converted chords over lyrics to ChordPro', { action: { label: 'Undo', onClick: () => setBody(body.slice(0, start) + text + body.slice(end)) } });
+    toast('Converted chords over lyrics to ChordPro', {
+      action: { label: 'Undo', onClick: () => setBody(body.slice(0, start) + text + body.slice(end)) },
+    });
     if (!title.trim()) {
       const m = parseChordPro(converted).meta.title;
       if (m) setTitle(m);
@@ -177,7 +184,13 @@ export function SongEditor(props: { open: boolean; onOpenChange: (o: boolean) =>
             </div>
             <div>
               <Label htmlFor="sb-tempo">Tempo</Label>
-              <Input id="sb-tempo" inputMode="numeric" value={tempo} onChange={(e) => setTempo(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="72" />
+              <Input
+                id="sb-tempo"
+                inputMode="numeric"
+                value={tempo}
+                onChange={(e) => setTempo(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                placeholder="72"
+              />
             </div>
             <div>
               <Label htmlFor="sb-time">Time</Label>
@@ -204,7 +217,10 @@ export function SongEditor(props: { open: boolean; onOpenChange: (o: boolean) =>
                 ].map((o) => (
                   <label
                     key={String(o.v)}
-                    className={cn('flex min-h-[56px] cursor-pointer items-start gap-3 rounded-lg border p-3', shared === o.v && 'border-primary bg-accent')}
+                    className={cn(
+                      'flex min-h-[56px] cursor-pointer items-start gap-3 rounded-lg border p-3',
+                      shared === o.v && 'border-primary bg-accent',
+                    )}
                   >
                     <input type="radio" name="sb-vis" className="mt-1" checked={shared === o.v} onChange={() => setShared(o.v)} />
                     <span>
@@ -252,7 +268,11 @@ export function SongEditor(props: { open: boolean; onOpenChange: (o: boolean) =>
                     </Button>
                   ))}
                 </div>
-                {body.trim() ? <SongText song={model.rendered} mode={previewMode} fontSize={17} /> : <p className="text-muted-foreground">Nothing to preview yet.</p>}
+                {body.trim() ? (
+                  <SongText song={model.rendered} mode={previewMode} fontSize={17} />
+                ) : (
+                  <p className="text-muted-foreground">Nothing to preview yet.</p>
+                )}
               </TabsContent>
             </Tabs>
           </div>

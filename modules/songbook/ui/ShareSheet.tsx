@@ -25,7 +25,13 @@ interface Img {
 }
 
 /** Share as image: Lyrics or Chords, preview, Share (Web Share API with files) or Download (PNG, or a zip for several), Copy text. */
-export function ShareSheet(props: { open: boolean; onOpenChange: (o: boolean) => void; items: ShareItem[]; name: string; defaultMode?: 'lyrics' | 'chords' }) {
+export function ShareSheet(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  items: ShareItem[];
+  name: string;
+  defaultMode?: 'lyrics' | 'chords';
+}) {
   const [mode, setMode] = useState<'lyrics' | 'chords'>(props.defaultMode ?? 'lyrics');
   const [imgs, setImgs] = useState<Img[]>([]);
   const [busy, setBusy] = useState(false);
@@ -67,7 +73,9 @@ export function ShareSheet(props: { open: boolean; onOpenChange: (o: boolean) =>
   }, [open, items, mode]);
 
   const files = useMemo(() => imgs.map((i) => new File([i.blob], i.name, { type: 'image/png' })), [imgs]);
-  const canShare = typeof navigator !== 'undefined' && !!navigator.canShare?.({ files: files.length ? files : [new File([], 'a.png', { type: 'image/png' })] });
+  const canShare =
+    typeof navigator !== 'undefined' &&
+    !!navigator.canShare?.({ files: files.length ? files : [new File([], 'a.png', { type: 'image/png' })] });
 
   const save = (blob: Blob, name: string) => {
     const a = document.createElement('a');

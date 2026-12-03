@@ -56,7 +56,10 @@ export function ImportPage() {
 
   return (
     <>
-      <PageHeader title="Import songs" description="Bring over the songs from the trial songbook. Songs marked global become shared with every house church." />
+      <PageHeader
+        title="Import songs"
+        description="Bring over the songs from the trial songbook. Songs marked global become shared with every house church."
+      />
       <Card className="mb-4">
         <CardContent className="pt-4 sm:pt-5">
           <Label htmlFor="sb-import-file">Trial songbook file (.html or .json)</Label>
@@ -80,15 +83,20 @@ export function ImportPage() {
               {fileName}: {songs.length} {songs.length === 1 ? 'song' : 'songs'}
             </CardTitle>
             <p className="text-muted-foreground">
-              {songs.filter((s) => s.scope === 'global').length} shared with all house churches · {songs.filter((s) => s.scope === 'church').length} for one house church.
-              Songs for one house church are added to your house church.
+              {songs.filter((s) => s.scope === 'global').length} shared with all house churches ·{' '}
+              {songs.filter((s) => s.scope === 'church').length} for one house church. Songs for one house church are added to your house
+              church.
             </p>
             {groupCounts.length > 0 ? (
               <fieldset>
                 <legend className="mb-1.5 text-[14px] font-medium">House church songs to bring in</legend>
                 {groupCounts.map(([g, c]) => (
                   <label key={g} className="flex min-h-[44px] items-center gap-3">
-                    <Checkbox checked={groups[g] !== false} onCheckedChange={(v) => setGroups((o) => ({ ...o, [g]: v === true }))} aria-label={g || 'No house church'} />
+                    <Checkbox
+                      checked={groups[g] !== false}
+                      onCheckedChange={(v) => setGroups((o) => ({ ...o, [g]: v === true }))}
+                      aria-label={g || 'No house church'}
+                    />
                     <span>
                       {g || 'Not marked with a house church'} ({c})
                     </span>
@@ -107,7 +115,8 @@ export function ImportPage() {
             {result ? (
               <div className="rounded-lg border bg-muted/50 p-3">
                 <p className="font-medium">
-                  {result.dryRun ? 'Would add' : 'Added'} {result.added} ({result.shared} shared). Skipped {result.skipped.length} duplicates.
+                  {result.dryRun ? 'Would add' : 'Added'} {result.added} ({result.shared} shared). Skipped {result.skipped.length}{' '}
+                  duplicates.
                 </p>
                 {result.skipped.length > 0 ? (
                   <ul className="mt-2 max-h-60 overflow-auto text-[14px] text-muted-foreground">
