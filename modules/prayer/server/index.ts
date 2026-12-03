@@ -39,7 +39,16 @@ export default defineModule({
           sensitive: false,
           items: [
             { label: 'Open requests', text: String(open.length), href: `/prayer/p/${personId}` },
-            ...(newest ? [{ label: 'Newest', text: clip(newest.body, 120), href: `/prayer/p/${personId}`, ref: { type: 'prayer.request', id: newest.id } }] : []),
+            ...(newest
+              ? [
+                  {
+                    label: 'Newest',
+                    text: clip(newest.body, 120),
+                    href: `/prayer/p/${personId}`,
+                    ref: { type: 'prayer.request', id: newest.id },
+                  },
+                ]
+              : []),
           ],
         },
       ];
@@ -47,7 +56,17 @@ export default defineModule({
     'refs.resolve': async ({ refs }, ctx) => {
       const mine = refs.filter((r) => r.type === 'prayer.request');
       if (!mine.length) return [];
-      const rows = await ctx.tx((tx) => tx.select().from(request).where(inArray(request.id, mine.map((r) => r.id))));
+      const rows = await ctx.tx((tx) =>
+        tx
+          .select()
+          .from(request)
+          .where(
+            inArray(
+              request.id,
+              mine.map((r) => r.id),
+            ),
+          ),
+      );
       return mine.map((r) => {
         const row = rows.find((x) => x.id === r.id);
         return row

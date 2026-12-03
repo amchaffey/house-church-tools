@@ -7,7 +7,9 @@ const d = (s: string) => new Date(s);
 describe('nextSendAt', () => {
   it('picks later today when the time has not passed (CST = UTC-6)', () => {
     // Fri Dec 4 2026, 6:00 AM Chicago = 12:00Z; send at 07:30
-    expect(nextSendAt({ weekdays: 0b1111111, sendTime: '07:30', timeZone: CHI }, d('2026-12-04T12:00:00Z'))?.toISOString()).toBe('2026-12-04T13:30:00.000Z');
+    expect(nextSendAt({ weekdays: 0b1111111, sendTime: '07:30', timeZone: CHI }, d('2026-12-04T12:00:00Z'))?.toISOString()).toBe(
+      '2026-12-04T13:30:00.000Z',
+    );
   });
   it('moves to tomorrow when the time has passed, and is strictly after', () => {
     const s = { weekdays: 0b1111111, sendTime: '07:30', timeZone: CHI };
@@ -50,7 +52,10 @@ describe('rotation', () => {
     expect(out.map((x) => x.personId)).toEqual(['b', 'd', 'a', 'c']);
   });
   it('someone added today goes into the next email', () => {
-    const out = rotate([e('old1', '2026-12-03T00:00:00Z', '2026-12-01'), e('old2', '2026-12-03T00:00:00Z', '2026-12-02'), e('new', null, null)], 1);
+    const out = rotate(
+      [e('old1', '2026-12-03T00:00:00Z', '2026-12-01'), e('old2', '2026-12-03T00:00:00Z', '2026-12-02'), e('new', null, null)],
+      1,
+    );
     expect(out[0]?.personId).toBe('new');
   });
   it('null perEmail means everyone', () => {

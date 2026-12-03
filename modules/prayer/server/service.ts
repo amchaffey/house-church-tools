@@ -54,7 +54,15 @@ export async function rotationEntries(ctx: ModuleContext, ownerId: string): Prom
     const newest = await tx
       .select({ personId: request.personId, newest: sql<string | null>`max(${request.askedOn})` })
       .from(request)
-      .where(and(eq(request.status, 'open'), inArray(request.personId, entries.map((e) => e.personId))))
+      .where(
+        and(
+          eq(request.status, 'open'),
+          inArray(
+            request.personId,
+            entries.map((e) => e.personId),
+          ),
+        ),
+      )
       .groupBy(request.personId);
     const m = new Map(newest.map((n) => [n.personId, n.newest]));
     return entries.map((e) => ({ personId: e.personId, lastEmailedAt: e.lastEmailedAt, newestOpenAskedOn: m.get(e.personId) ?? null }));

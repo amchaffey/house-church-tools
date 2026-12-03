@@ -63,7 +63,9 @@ export const router = {
           name: p?.name ?? 'Unknown',
           household: p?.household ?? null,
           openCount: mine.length,
-          newest: mine[0] ? { id: mine[0].id, body: mine[0].body, askedOn: mine[0].askedOn, askedAgo: askedAgo(mine[0].askedOn, today) } : null,
+          newest: mine[0]
+            ? { id: mine[0].id, body: mine[0].body, askedOn: mine[0].askedOn, askedAgo: askedAgo(mine[0].askedOn, today) }
+            : null,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -81,7 +83,11 @@ export const router = {
         answerNote: r.answerNote,
       })),
       reminder: rem
-        ? { paused: rem.paused, nextSendAt: rem.nextSendAt, people: batch.map((b) => ({ personId: b.personId, name: people.get(b.personId)?.name ?? 'Unknown' })) }
+        ? {
+            paused: rem.paused,
+            nextSendAt: rem.nextSendAt,
+            people: batch.map((b) => ({ personId: b.personId, name: people.get(b.personId)?.name ?? 'Unknown' })),
+          }
         : null,
     };
   }),
@@ -90,7 +96,12 @@ export const router = {
   tileStatus: api.can('prayer.access').handler(async ({ context: ctx }) => {
     const ids = (await ctx.tx((tx) => tx.select().from(listEntry).where(eq(listEntry.ownerId, ctx.user.personId)))).map((e) => e.personId);
     if (!ids.length) return { people: 0, open: 0 };
-    const open = await ctx.tx((tx) => tx.select({ id: request.id }).from(request).where(and(eq(request.status, 'open'), inArray(request.personId, ids))));
+    const open = await ctx.tx((tx) =>
+      tx
+        .select({ id: request.id })
+        .from(request)
+        .where(and(eq(request.status, 'open'), inArray(request.personId, ids))),
+    );
     return { people: ids.length, open: open.length };
   }),
 
@@ -135,7 +146,9 @@ export const router = {
     .can('prayer.access')
     .input(PersonId)
     .handler(async ({ context: ctx, input }) => {
-      await ctx.tx((tx) => tx.delete(listEntry).where(and(eq(listEntry.ownerId, ctx.user.personId), eq(listEntry.personId, input.personId))));
+      await ctx.tx((tx) =>
+        tx.delete(listEntry).where(and(eq(listEntry.ownerId, ctx.user.personId), eq(listEntry.personId, input.personId))),
+      );
     }),
 
   /** Everything for one person's prayer page. */
@@ -151,12 +164,17 @@ export const router = {
         ctx.directory.householdOfPerson(p.id),
         ctx.tx((tx) => tx.select().from(request).where(eq(request.personId, p.id)).orderBy(desc(request.askedOn), desc(request.createdAt))),
         ctx.tx((tx) =>
-          tx.select().from(listEntry).where(and(eq(listEntry.ownerId, ctx.user.personId), eq(listEntry.personId, p.id))),
+          tx
+            .select()
+            .from(listEntry)
+            .where(and(eq(listEntry.ownerId, ctx.user.personId), eq(listEntry.personId, p.id))),
         ),
         ctx.notes.listFor(p.id),
         ctx.capabilities.callAll('profile.summary', { personId: p.id, viewerId: ctx.user.personId, context: 'prayer' }),
       ]);
-      const authors = await describePeople(ctx, [...new Set([...requests.map((r) => r.authorId), ...notes.map((n) => n.authorId).filter((x): x is string => !!x)])]);
+      const authors = await describePeople(ctx, [
+        ...new Set([...requests.map((r) => r.authorId), ...notes.map((n) => n.authorId).filter((x): x is string => !!x)]),
+      ]);
       const isAdmin = await ctx.can('*');
       const sourceRefs = notes.flatMap((n) => (n.source ? [n.source] : []));
       const resolved = sourceRefs.length ? await ctx.capabilities.callAll('refs.resolve', { refs: sourceRefs }) : [];
@@ -229,7 +247,10 @@ export const router = {
       const row = await loadRequest(ctx, input.id);
       if (!(await mayEdit(ctx, row.authorId))) throw new ORPCError('FORBIDDEN', { message: 'Only the author can edit this request' });
       await ctx.tx((tx) =>
-        tx.update(request).set({ body: input.body, ...(input.askedOn ? { askedOn: input.askedOn } : {}) }).where(eq(request.id, input.id)),
+        tx
+          .update(request)
+          .set({ body: input.body, ...(input.askedOn ? { askedOn: input.askedOn } : {}) })
+          .where(eq(request.id, input.id)),
       );
     }),
 
@@ -282,10 +303,21 @@ export const router = {
   /** A note about the person, kept in the kernel notes (source = the prayer page). */
   addNote: api
     .can('prayer.access')
-    .input(z.object({ personId: z.string(), body: z.string().trim().min(1).max(4000), visibility: z.enum(['private', 'leaders', 'community']).default('private') }))
+    .input(
+      z.object({
+        personId: z.string(),
+        body: z.string().trim().min(1).max(4000),
+        visibility: z.enum(['private', 'leaders', 'community']).default('private'),
+      }),
+    )
     .handler(async ({ context: ctx, input }) => {
       if (!(await ctx.directory.getPerson(input.personId))) throw new ORPCError('NOT_FOUND', { message: 'Person not found' });
-      const n = await ctx.notes.add({ personId: input.personId, body: input.body, visibility: input.visibility, source: ref('prayer.page', input.personId) });
+      const n = await ctx.notes.add({
+        personId: input.personId,
+        body: input.body,
+        visibility: input.visibility,
+        source: ref('prayer.page', input.personId),
+      });
       return { id: n.id };
     }),
 
@@ -328,7 +360,10 @@ export const router = {
       }
       const entries = await rotationEntries(ctx, ctx.user.personId);
       const batches = previewBatches(entries, input.perEmail, times);
-      const names = await describePeople(ctx, entries.map((e) => e.personId));
+      const names = await describePeople(
+        ctx,
+        entries.map((e) => e.personId),
+      );
       return batches.map((b) => ({ at: b.at, people: b.people.map((id) => ({ personId: id, name: names.get(id)?.name ?? 'Unknown' })) }));
     }),
 
@@ -336,7 +371,10 @@ export const router = {
   session: api.can('prayer.access').handler(async ({ context: ctx }) => {
     const row = await getReminder(ctx, ctx.user.personId);
     const batch = await nextBatch(ctx, ctx.user.personId, row ? row.perEmail : 3);
-    const names = await describePeople(ctx, batch.map((b) => b.personId));
+    const names = await describePeople(
+      ctx,
+      batch.map((b) => b.personId),
+    );
     return batch.map((b) => ({ personId: b.personId, name: names.get(b.personId)?.name ?? 'Unknown' }));
   }),
 

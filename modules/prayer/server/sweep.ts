@@ -30,10 +30,7 @@ export async function sendDueReminders(ctx: ModuleContext, now: Date): Promise<n
           .update(reminder)
           .set({ nextSendAt: next })
           .where(
-            and(
-              eq(reminder.ownerId, row.ownerId),
-              row.nextSendAt ? eq(reminder.nextSendAt, row.nextSendAt) : isNull(reminder.nextSendAt),
-            ),
+            and(eq(reminder.ownerId, row.ownerId), row.nextSendAt ? eq(reminder.nextSendAt, row.nextSendAt) : isNull(reminder.nextSendAt)),
           )
           .returning({ ownerId: reminder.ownerId }),
       );
@@ -58,23 +55,23 @@ export async function sendDueReminders(ctx: ModuleContext, now: Date): Promise<n
           path: `/prayer/p/${p.id}`,
           requests: open.filter((r) => r.personId === p.id).map((r) => ({ body: r.body, ago: askedAgo(r.askedOn, today) })),
           // sensitive sections and our own never go into email
-          sections: sections.filter((s) => !s.sensitive && s.module !== 'prayer' && s.items.length).map((s) => ({
-            title: s.title,
-            items: s.items.map((i) => ({ label: i.label, text: i.text })),
-          })),
+          sections: sections
+            .filter((s) => !s.sensitive && s.module !== 'prayer' && s.items.length)
+            .map((s) => ({
+              title: s.title,
+              items: s.items.map((i) => ({ label: i.label, text: i.text })),
+            })),
         });
       }
       const pause = ctx.links.create({ action: 'pause', personId: row.ownerId });
-      const results = await ctx.notify.send(
-        'prayer.reminder',
-        { personId: row.ownerId },
-        {
-          subjectLine: subjectLine(ordered.map((p) => ({ firstName: p.firstName, lastName: p.lastName, householdId: hh.get(p.id)?.id ?? null }))),
-          people: blocks,
-          settingsPath: '/prayer/settings',
-          pauseUrl: pause.url,
-        } satisfies ReminderProps,
-      );
+      const results = await ctx.notify.send('prayer.reminder', { personId: row.ownerId }, {
+        subjectLine: subjectLine(
+          ordered.map((p) => ({ firstName: p.firstName, lastName: p.lastName, householdId: hh.get(p.id)?.id ?? null })),
+        ),
+        people: blocks,
+        settingsPath: '/prayer/settings',
+        pauseUrl: pause.url,
+      } satisfies ReminderProps);
       if (results.some((r) => r.status === 'failed')) continue;
       sent++;
       await ctx.tx((tx) =>
