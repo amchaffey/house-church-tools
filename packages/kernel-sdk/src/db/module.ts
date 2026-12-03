@@ -64,6 +64,12 @@ export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, o
             using: sql`current_setting('app.church_admin', true) = 'on' and ${sql.raw(opts.crossCommunityUpdate.column)}`,
             withCheck: sql`current_setting('app.church_admin', true) = 'on'`,
           }),
+          // a church admin may read every row (their UPDATE/RETURNING and import de-duplication must see the rows they touch)
+          pgPolicy(`${name}_church_admin_read`, {
+            as: 'permissive',
+            for: 'select',
+            using: sql`current_setting('app.church_admin', true) = 'on'`,
+          }),
           // a church admin may add rows for any house church (Songbook import into a chosen house church)
           pgPolicy(`${name}_church_admin_insert`, {
             as: 'permissive',

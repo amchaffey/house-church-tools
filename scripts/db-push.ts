@@ -25,7 +25,7 @@ const code = await proc.exited;
 const fix = new pg.Client({ connectionString: url });
 await fix.connect();
 const { rows } = await fix.query<{ schemaname: string; tablename: string; policyname: string }>(
-  "select schemaname, tablename, policyname from pg_policies where qual is null and (policyname like '%\\_community' or policyname like '%\\_cross\\_read\\_%' or policyname like '%\\_cross\\_update\\_%' or policyname like '%\\_church\\_admin\\_update\\_%' or policyname like '%\\_church\\_admin\\_insert')",
+  "select schemaname, tablename, policyname from pg_policies where qual is null and (policyname like '%\\_community' or policyname like '%\\_cross\\_read\\_%' or policyname like '%\\_cross\\_update\\_%' or policyname like '%\\_church\\_admin\\_update\\_%' or policyname like '%\\_church\\_admin\\_insert' or policyname like '%\\_church\\_admin\\_read')",
 );
 for (const r of rows) {
   const on = `"${r.policyname}" on "${r.schemaname}"."${r.tablename}"`;
@@ -40,6 +40,8 @@ for (const r of rows) {
     await fix.query(
       `alter policy ${on} using (current_setting('app.church_admin', true) = 'on' and ${ca[1]}) with check (current_setting('app.church_admin', true) = 'on')`,
     );
+  else if (r.policyname.endsWith('_church_admin_read'))
+    await fix.query(`alter policy ${on} using (current_setting('app.church_admin', true) = 'on')`);
   else if (r.policyname.endsWith('_church_admin_insert'))
     await fix.query(`alter policy ${on} with check (current_setting('app.church_admin', true) = 'on')`);
   else if (cr) await fix.query(`alter policy ${on} using (current_setting('app.cross_community', true) = 'on' and ${cr[1]})`);
