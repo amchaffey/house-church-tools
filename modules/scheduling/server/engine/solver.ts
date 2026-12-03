@@ -76,7 +76,8 @@ export async function solve(problem: Problem, specs: ConstraintSpec[], opts: { t
       for (const m of meetings) blocked.push({ meetingId: m.id, rules: ['Rules conflict'], message: 'The rules cannot all be met' });
       return { chosen: new Map(), blocked, status: 'infeasible' };
     }
-    for (const [meetingId, e] of hit) blocked.push({ meetingId, rules: [...e.rules], message: [...e.messages].join('. ') || [...e.rules].join(', ') });
+    for (const [meetingId, e] of hit)
+      blocked.push({ meetingId, rules: [...e.rules], message: [...e.messages].join('. ') || [...e.rules].join(', ') });
     meetings = meetings.filter((m) => !hit.has(m.id));
   }
   return { chosen: new Map(), blocked, status: 'infeasible' };

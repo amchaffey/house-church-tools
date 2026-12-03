@@ -38,7 +38,13 @@ export async function myHouseholdIds(ctx: ModuleContext, personId: string) {
 /** Published current rows for some meetings (draft never shows outside the board). */
 export async function publishedFor(ctx: ModuleContext, meetingIds: string[]) {
   if (!meetingIds.length) return [] as AssignmentRow[];
-  return ctx.tx((tx) => tx.select().from(t.assignment).where(inArray(t.assignment.meetingId, meetingIds)).then((r) => r.filter((x) => x.state === 'published')));
+  return ctx.tx((tx) =>
+    tx
+      .select()
+      .from(t.assignment)
+      .where(inArray(t.assignment.meetingId, meetingIds))
+      .then((r) => r.filter((x) => x.state === 'published')),
+  );
 }
 
 export { assigneeIdOf, currentRows, eq };

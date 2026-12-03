@@ -61,7 +61,9 @@ export const unavailable = table(
     meetingId: meetingId(),
     personId: optPerson(),
     householdId: hh(),
-    source: text('source', { enum: ['app', 'email'] }).notNull().default('app'),
+    source: text('source', { enum: ['app', 'email'] })
+      .notNull()
+      .default('app'),
     createdAt: createdAt(),
   },
   (t) => [

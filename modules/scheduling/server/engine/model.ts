@@ -106,7 +106,7 @@ export class Model {
       const parts = vars.filter((v) => v.obj !== 0).map((v) => term(v.obj, v.name));
       out.push(` obj: ${parts.length ? parts.join(' ') : '+ 0 z0'}`);
     }
-    out.push('Subject To', ...rowLines.length ? rowLines : [' empty: + 0 z0 >= 0']);
+    out.push('Subject To', ...(rowLines.length ? rowLines : [' empty: + 0 z0 >= 0']));
     out.push('Bounds', ' z0 = 0');
     for (const v of vars) {
       if (v.binary) continue;

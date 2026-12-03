@@ -47,7 +47,15 @@ export const available = plugin({
     for (const [m, ids] of plan.slots)
       for (const id of ids)
         if (pr.unavailable.has(key(m, id)))
-          out.push(violation({ plugin: 'available', rule: 'Unavailable', meetingId: m, assigneeIds: [id], message: `${name(pr, id)} is unavailable` }));
+          out.push(
+            violation({
+              plugin: 'available',
+              rule: 'Unavailable',
+              meetingId: m,
+              assigneeIds: [id],
+              message: `${name(pr, id)} is unavailable`,
+            }),
+          );
     return out;
   },
 });
@@ -62,7 +70,11 @@ export const slotCount = plugin({
       if (n === 0) continue;
       const free = pr.assignees.filter((a) => model.x(m.id, a.id) !== undefined).length;
       model.addRow({
-        terms: sumX(model, m.id, pr.assignees.map((a) => a.id)),
+        terms: sumX(
+          model,
+          m.id,
+          pr.assignees.map((a) => a.id),
+        ),
         lo: n,
         hi: n,
         hard: true,
@@ -78,7 +90,15 @@ export const slotCount = plugin({
     for (const [m, ids] of plan.slots) {
       const dup = ids.filter((id, i) => ids.indexOf(id) !== i);
       for (const id of new Set(dup))
-        out.push(violation({ plugin: 'slotCount', rule: 'Slots filled', meetingId: m, assigneeIds: [id], message: `${name(pr, id)} is in two slots` }));
+        out.push(
+          violation({
+            plugin: 'slotCount',
+            rule: 'Slots filled',
+            meetingId: m,
+            assigneeIds: [id],
+            message: `${name(pr, id)} is in two slots`,
+          }),
+        );
     }
     return out;
   },
@@ -108,7 +128,15 @@ export const notAssignedIn = plugin({
       for (const id of ids) {
         const a = pr.assignees.find((x) => x.id === id);
         if (a && clash(p.schedules, pr, m, a.personIds))
-          out.push(violation({ plugin: 'notAssignedIn', rule, meetingId: m, assigneeIds: [id], message: `${a.name}: ${rule.toLowerCase()} that night` }));
+          out.push(
+            violation({
+              plugin: 'notAssignedIn',
+              rule,
+              meetingId: m,
+              assigneeIds: [id],
+              message: `${a.name}: ${rule.toLowerCase()} that night`,
+            }),
+          );
       }
     return out;
   },
@@ -142,7 +170,15 @@ export const parentPresent = plugin({
       if (!(pr.inCare.get(m) ?? 0) || ids.length < pr.slots) continue;
       const parents = pr.parents.get(m) ?? new Set<string>();
       if (!ids.some((id) => parents.has(id)))
-        out.push(violation({ plugin: 'parentPresent', rule: 'No parent of a child in care', meetingId: m, assigneeIds: ids, message: 'No worker is a parent of a child in care' }));
+        out.push(
+          violation({
+            plugin: 'parentPresent',
+            rule: 'No parent of a child in care',
+            meetingId: m,
+            assigneeIds: ids,
+            message: 'No worker is a parent of a child in care',
+          }),
+        );
     }
     return out;
   },
@@ -169,8 +205,24 @@ export const pairing = plugin({
           const zv = model.addVar({ binary: true, lo: 0, hi: 1 });
           z.set(c, zv);
           const members = pr.assignees.filter((a) => gender(a.gender) === c);
-          model.addRow({ terms: [...sumX(model, m.id, members.map((a) => a.id)), [zv, -open]], lo: null, hi: 0, hard: false, rule, plugin: 'pairing', meetingId: m.id });
-          if (fixed.some((f) => gender(f.gender) === c)) model.addRow({ terms: [[zv, 1]], lo: 1, hi: null, hard: false, rule, plugin: 'pairing', meetingId: m.id });
+          model.addRow({
+            terms: [
+              ...sumX(
+                model,
+                m.id,
+                members.map((a) => a.id),
+              ),
+              [zv, -open],
+            ],
+            lo: null,
+            hi: 0,
+            hard: false,
+            rule,
+            plugin: 'pairing',
+            meetingId: m.id,
+          });
+          if (fixed.some((f) => gender(f.gender) === c))
+            model.addRow({ terms: [[zv, 1]], lo: 1, hi: null, hard: false, rule, plugin: 'pairing', meetingId: m.id });
         }
         model.addRow({
           terms: [...z.values()].map((v) => [v, 1] as [number, number]).concat(penalty === null ? [] : [[penalty, -1]]),
@@ -219,7 +271,10 @@ export const pairing = plugin({
             hard: p.strength === 'hard',
             meetingId: m,
             assigneeIds: ids,
-            message: p.rule === 'sameGender' ? `${as.map((a) => a.name).join(' and ')} are not the same gender` : `${as.map((a) => a.name).join(' and ')} share a household`,
+            message:
+              p.rule === 'sameGender'
+                ? `${as.map((a) => a.name).join(' and ')} are not the same gender`
+                : `${as.map((a) => a.name).join(' and ')} share a household`,
           }),
         );
     }
@@ -245,7 +300,14 @@ export const fairLoad = plugin({
       if (!terms.length) continue;
       const base = (pr.history.get(a.id) ?? 0) + (fixedCount.get(a.id) ?? 0);
       model.addRow({ terms: [...terms, [max, -1]], lo: null, hi: -base, hard: false, rule: 'Uneven load', plugin: 'fairLoad' });
-      model.addRow({ terms: [...terms.map(([v, c]) => [v, -c] as [number, number]), [min, 1]], lo: null, hi: base, hard: false, rule: 'Uneven load', plugin: 'fairLoad' });
+      model.addRow({
+        terms: [...terms.map(([v, c]) => [v, -c] as [number, number]), [min, 1]],
+        lo: null,
+        hi: base,
+        hard: false,
+        rule: 'Uneven load',
+        plugin: 'fairLoad',
+      });
     }
   },
   evaluate: () => [],
@@ -259,8 +321,7 @@ export const spreadOut = plugin({
     const limit = p.weeks * 7 * DAY;
     const near = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) < limit;
     const fixedDates = new Map<string, Date[]>();
-    for (const m of pr.meetings)
-      for (const id of pr.fixed.get(m.id) ?? []) fixedDates.set(id, [...(fixedDates.get(id) ?? []), m.startsAt]);
+    for (const m of pr.meetings) for (const id of pr.fixed.get(m.id) ?? []) fixedDates.set(id, [...(fixedDates.get(id) ?? []), m.startsAt]);
     for (const a of pr.assignees) {
       const have = [...(pr.priorDates.get(a.id) ?? []), ...(fixedDates.get(a.id) ?? [])];
       const open = model.meetings.filter((m) => model.x(m.id, a.id) !== undefined);
@@ -276,7 +337,11 @@ export const spreadOut = plugin({
           if (!mi || !mj || !near(mi.startsAt, mj.startsAt)) continue;
           const s = model.addVar({ obj: p.weight });
           model.addRow({
-            terms: [[model.x(mi.id, a.id) as number, 1], [model.x(mj.id, a.id) as number, 1], [s, -1]],
+            terms: [
+              [model.x(mi.id, a.id) as number, 1],
+              [model.x(mj.id, a.id) as number, 1],
+              [s, -1],
+            ],
             lo: null,
             hi: 1,
             hard: false,
@@ -299,7 +364,16 @@ export const spreadOut = plugin({
           const b = date.get(ms[j] as string);
           if (a && b && Math.abs(a.getTime() - b.getTime()) < limit)
             for (const m of [ms[i] as string, ms[j] as string])
-              out.push(violation({ plugin: 'spreadOut', rule: this.label(p, pr), hard: false, meetingId: m, assigneeIds: [id], message: `${name(pr, id)} serves twice within ${plural(p.weeks, 'week')}` }));
+              out.push(
+                violation({
+                  plugin: 'spreadOut',
+                  rule: this.label(p, pr),
+                  hard: false,
+                  meetingId: m,
+                  assigneeIds: [id],
+                  message: `${name(pr, id)} serves twice within ${plural(p.weeks, 'week')}`,
+                }),
+              );
         }
     return out;
   },

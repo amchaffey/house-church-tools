@@ -106,11 +106,25 @@ export async function load(ctx: ModuleContext, type: TypeRow, from: Date, to: Da
     if (r.personId) {
       const p = people.get(r.personId);
       if (!p || p.archivedAt) continue;
-      assignees.set(p.id, { id: p.id, name: personName(ctx, p), kind: 'person', personIds: [p.id], gender: p.gender, householdId: hhOfPerson.get(p.id)?.id ?? null });
+      assignees.set(p.id, {
+        id: p.id,
+        name: personName(ctx, p),
+        kind: 'person',
+        personIds: [p.id],
+        gender: p.gender,
+        householdId: hhOfPerson.get(p.id)?.id ?? null,
+      });
     } else if (r.householdId) {
       const h = hhById.get(r.householdId);
       if (!h) continue;
-      assignees.set(h.id, { id: h.id, name: h.name, kind: 'household', personIds: h.members.filter((m) => m.role === 'adult').map((m) => m.personId), gender: null, householdId: h.id });
+      assignees.set(h.id, {
+        id: h.id,
+        name: h.name,
+        kind: 'household',
+        personIds: h.members.filter((m) => m.role === 'adult').map((m) => m.personId),
+        gender: null,
+        householdId: h.id,
+      });
     }
   }
 
@@ -143,7 +157,12 @@ export async function load(ctx: ModuleContext, type: TypeRow, from: Date, to: Da
     for (const r of currentRows(data.rows.filter((x) => x.scheduleTypeId === o.id)).values()) {
       const id = assigneeIdOf(r);
       if (!id) continue;
-      const ps = r.personId ? [r.personId] : (hhById.get(r.householdId as string)?.members.filter((m) => m.role === 'adult').map((m) => m.personId) ?? []);
+      const ps = r.personId
+        ? [r.personId]
+        : (hhById
+            .get(r.householdId as string)
+            ?.members.filter((m) => m.role === 'adult')
+            .map((m) => m.personId) ?? []);
       const s = map.get(r.meetingId) ?? new Set<string>();
       for (const p of ps) s.add(p);
       map.set(r.meetingId, s);
@@ -160,7 +179,10 @@ export async function load(ctx: ModuleContext, type: TypeRow, from: Date, to: Da
     const parentPersons = new Set<string>();
     const parentHouseholds = new Set<string>();
     for (const h of households) {
-      const hk = h.members.filter((x) => x.role === 'child' && designated.has(x.personId)).map((x) => people.get(x.personId)).filter((p): p is Person => !!p && ageOk(p, m.startsAt));
+      const hk = h.members
+        .filter((x) => x.role === 'child' && designated.has(x.personId))
+        .map((x) => people.get(x.personId))
+        .filter((p): p is Person => !!p && ageOk(p, m.startsAt));
       if (!hk.length) continue;
       kids.push(...hk.map((p) => personName(ctx, p)));
       parentHouseholds.add(h.id);
@@ -198,7 +220,19 @@ export async function load(ctx: ModuleContext, type: TypeRow, from: Date, to: Da
     history,
     priorDates,
   };
-  return { type, types, meetings, problem, rows: data.rows.filter((r) => r.scheduleTypeId === type.id), current: curForType, assignees, households, people, kidsInCare, needs };
+  return {
+    type,
+    types,
+    meetings,
+    problem,
+    rows: data.rows.filter((r) => r.scheduleTypeId === type.id),
+    current: curForType,
+    assignees,
+    households,
+    people,
+    kidsInCare,
+    needs,
+  };
 }
 
 /** The plan as the board shows it: draft over published. Only needed meetings. */
@@ -215,4 +249,3 @@ export function planOf(l: Loaded): Plan {
   }
   return { slots };
 }
-

@@ -4,7 +4,14 @@ import { type Assignee, DAY, type Problem, key } from '../server/engine/types.ts
 
 const start = new Date('2026-12-04T00:30:00Z');
 const meetings = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, startsAt: new Date(start.getTime() + i * 7 * DAY) }));
-const person = (id: string, gender: string, household: string): Assignee => ({ id, name: id, kind: 'person', personIds: [id], gender, householdId: household });
+const person = (id: string, gender: string, household: string): Assignee => ({
+  id,
+  name: id,
+  kind: 'person',
+  personIds: [id],
+  gender,
+  householdId: household,
+});
 
 function problem(over: Partial<Problem> & { assignees: Assignee[] }): Problem {
   return {
@@ -115,7 +122,12 @@ describe('evaluate (manual edit warnings)', () => {
   });
   it('flags soft spread-out violations', () => {
     const p = problem({ meetings: meetings(2), assignees: people });
-    const v = evaluate(p, [{ plugin: 'spreadOut', params: { weeks: 2 } }], { slots: new Map([['m0', ['ann']], ['m1', ['ann']]]) });
+    const v = evaluate(p, [{ plugin: 'spreadOut', params: { weeks: 2 } }], {
+      slots: new Map([
+        ['m0', ['ann']],
+        ['m1', ['ann']],
+      ]),
+    });
     expect(v.length).toBeGreaterThan(0);
     expect(v.every((x) => !x.hard)).toBe(true);
   });

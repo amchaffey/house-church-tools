@@ -1,6 +1,6 @@
 import { api, ORPCError } from '@hct/kernel-sdk';
 import type { ModuleContext } from '@hct/kernel-sdk';
-import { and, eq, inArray, isNull } from '@hct/kernel-sdk/db';
+import { and, eq, inArray } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
 import { CHILD_MAX_AGE, Range, TypeInput, ageOn, constraintParams } from '../shared/index.ts';
 import { type AssignmentRow, type Loaded, assigneeIdOf, currentRows, ensureTypes, getType, load, personName, planOf } from './data.ts';
@@ -22,7 +22,8 @@ const changed = (ctx: ModuleContext, meetingIds: string[], reason: string) =>
   ctx.tx((tx) => ctx.events.publish(tx, 'meeting.changed', { meetingIds, reason }));
 
 async function requireEditor(ctx: ModuleContext) {
-  if (!((await ctx.canAny(MANAGE)) || (await ctx.can('scheduling.type.admin')))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+  if (!((await ctx.canAny(MANAGE)) || (await ctx.can('scheduling.type.admin'))))
+    throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
 }
 
 /* ------------------------- board ------------------------- */
@@ -44,7 +45,16 @@ async function boardData(ctx: ModuleContext, scheduleKey: string, from: Date, to
   let draftCount = 0;
   const changes = new Set<string>();
   const meetings = l.meetings.map((m) => {
-    type Cell = { slot: number; state: string; assigneeId: string | null; name: string | null; note: string | null; locked: boolean; changed: boolean; warnings: { rule: string; message: string; hard: boolean }[] };
+    type Cell = {
+      slot: number;
+      state: string;
+      assigneeId: string | null;
+      name: string | null;
+      note: string | null;
+      locked: boolean;
+      changed: boolean;
+      warnings: { rule: string; message: string; hard: boolean }[];
+    };
     const cells: Cell[] = [];
     for (let slot = 1; slot <= type.slots; slot++) {
       const cur = l.current.get(`${m.id}|${slot}`);
@@ -66,10 +76,18 @@ async function boardData(ctx: ModuleContext, scheduleKey: string, from: Date, to
         note: cur?.note ?? null,
         locked: !!cur?.locked,
         changed: !!isChange,
-        warnings: violations.filter((v) => v.meetingId === m.id && (v.assigneeIds.includes(id ?? '-') || (v.assigneeIds.length > 1 && v.assigneeIds.includes(id ?? '-')))).map((v) => ({ rule: v.rule, message: v.message, hard: v.hard })),
+        warnings: violations
+          .filter(
+            (v) =>
+              v.meetingId === m.id &&
+              (v.assigneeIds.includes(id ?? '-') || (v.assigneeIds.length > 1 && v.assigneeIds.includes(id ?? '-'))),
+          )
+          .map((v) => ({ rule: v.rule, message: v.message, hard: v.hard })),
       });
     }
-    const wide = violations.filter((v) => v.meetingId === m.id && !cells.some((c) => c.warnings.some((w) => w.rule === v.rule && w.message === v.message)));
+    const wide = violations.filter(
+      (v) => v.meetingId === m.id && !cells.some((c) => c.warnings.some((w) => w.rule === v.rule && w.message === v.message)),
+    );
     return {
       id: m.id,
       startsAt: m.startsAt,
@@ -103,10 +121,13 @@ async function boardData(ctx: ModuleContext, scheduleKey: string, from: Date, to
     rosterSize: roster.length,
     nights: needed,
     slots: type.slots,
-    everyWeeks: roster.length ? Math.round(((roster.length / type.slots) * (13 / Math.max(needed, 1)) * 10)) / 10 : null,
+    everyWeeks: roster.length ? Math.round((roster.length / type.slots) * (13 / Math.max(needed, 1)) * 10) / 10 : null,
     parents: parentCount,
-    parentEveryWeeks: parentCount && needed ? Math.round(((parentCount / Math.max(1, needed)) * 13 * 10)) / 10 : null,
-    othersEveryWeeks: roster.length - parentCount > 0 && needed ? Math.round((((roster.length - parentCount) / Math.max(1, needed * type.slots - needed)) * 13 * 10)) / 10 : null,
+    parentEveryWeeks: parentCount && needed ? Math.round((parentCount / Math.max(1, needed)) * 13 * 10) / 10 : null,
+    othersEveryWeeks:
+      roster.length - parentCount > 0 && needed
+        ? Math.round(((roster.length - parentCount) / Math.max(1, needed * type.slots - needed)) * 13 * 10) / 10
+        : null,
   };
   return {
     type: { ...type },
@@ -116,18 +137,34 @@ async function boardData(ctx: ModuleContext, scheduleKey: string, from: Date, to
     roster,
     forecast,
     request: req ? { id: req.id, replyBy: req.replyBy, sentAt: req.sentAt, replied: replies.length, total: roster.length } : null,
-    summary: { drafts: draftCount, changes: [...changes], hardWarnings: violations.filter((v) => v.hard).length, warnings: violations.length },
+    summary: {
+      drafts: draftCount,
+      changes: [...changes],
+      hardWarnings: violations.filter((v) => v.hard).length,
+      warnings: violations.length,
+    },
     _l: l,
   };
 }
 
-const slotRows = (rows: AssignmentRow[], meetingId: string, slot: number) => rows.filter((r) => r.meetingId === meetingId && r.slot === slot);
+const slotRows = (rows: AssignmentRow[], meetingId: string, slot: number) =>
+  rows.filter((r) => r.meetingId === meetingId && r.slot === slot);
 
 export const router = {
   /* ---- everyone ---- */
   types: api.can('scheduling.access').handler(async ({ context }) => {
     const types = await ensureTypes(context);
-    return Promise.all(types.map(async (x) => ({ key: x.key, name: x.name, hue: x.hue, assigneeKind: x.assigneeKind, hasTopic: x.hasTopic, canManage: await context.can(MANAGE, x.key), fragmentKey: x.fragmentKey })));
+    return Promise.all(
+      types.map(async (x) => ({
+        key: x.key,
+        name: x.name,
+        hue: x.hue,
+        assigneeKind: x.assigneeKind,
+        hasTopic: x.hasTopic,
+        canManage: await context.can(MANAGE, x.key),
+        fragmentKey: x.fragmentKey,
+      })),
+    );
   }),
 
   meetings: {
@@ -147,7 +184,9 @@ export const router = {
         for (const x of types) if (await context.can(MANAGE, x.key)) managed.add(x.fragmentKey);
         const columns = new Map<string, { key: string; label: string; order: number }>();
         for (const f of fragments) if (!columns.has(f.key)) columns.set(f.key, { key: f.key, label: f.label, order: f.order });
-        for (const x of types) if (!columns.has(x.fragmentKey)) columns.set(x.fragmentKey, { key: x.fragmentKey, label: x.fragmentLabel, order: x.fragmentOrder });
+        for (const x of types)
+          if (!columns.has(x.fragmentKey))
+            columns.set(x.fragmentKey, { key: x.fragmentKey, label: x.fragmentLabel, order: x.fragmentOrder });
         return {
           canEdit,
           columns: [...columns.values()].sort((a, b) => a.order - b.order),
@@ -164,13 +203,29 @@ export const router = {
       const tz = await tzOf(context);
       const meetings = await context.meetings.list({ from: new Date(context.now().getTime() - 6 * 3_600_000), includeCancelled: false });
       const hhs = new Set(await myHouseholdIds(context, context.user.personId));
-      const rows = (await publishedFor(context, meetings.map((m) => m.id))).filter((r) => r.personId === context.user.personId || (r.householdId && hhs.has(r.householdId)));
+      const rows = (
+        await publishedFor(
+          context,
+          meetings.map((m) => m.id),
+        )
+      ).filter((r) => r.personId === context.user.personId || (r.householdId && hhs.has(r.householdId)));
       const byId = new Map(meetings.map((m) => [m.id, m] as const));
       return rows
         .map((r) => ({ r, m: byId.get(r.meetingId), type: types.find((x) => x.id === r.scheduleTypeId) }))
         .filter((x) => x.m && x.type)
         .sort((a, b) => (a.m?.startsAt.getTime() ?? 0) - (b.m?.startsAt.getTime() ?? 0))
-        .map(({ r, m, type }) => ({ id: r.id, schedule: type?.name ?? '', hue: type?.hue ?? 'slate', meetingId: r.meetingId, startsAt: m?.startsAt as Date, day: fmtDay(m?.startsAt as Date, tz), title: m?.title ?? null, location: m?.location ?? null, note: r.note, forHousehold: !!r.householdId }));
+        .map(({ r, m, type }) => ({
+          id: r.id,
+          schedule: type?.name ?? '',
+          hue: type?.hue ?? 'slate',
+          meetingId: r.meetingId,
+          startsAt: m?.startsAt as Date,
+          day: fmtDay(m?.startsAt as Date, tz),
+          title: m?.title ?? null,
+          location: m?.location ?? null,
+          note: r.note,
+          forHousehold: !!r.householdId,
+        }));
     }),
     cantMakeIt: api
       .can('scheduling.access')
@@ -181,23 +236,57 @@ export const router = {
   /* ---- signed links ---- */
   link: {
     cantMakeItInfo: api.link('cant_make_it').handler(async ({ context }) => {
-      const a = await context.tx((tx) => tx.select().from(t.assignment).where(eq(t.assignment.id, context.link.item ?? '')).then((r) => r[0] ?? null));
+      const a = await context.tx((tx) =>
+        tx
+          .select()
+          .from(t.assignment)
+          .where(eq(t.assignment.id, context.link.item ?? ''))
+          .then((r) => r[0] ?? null),
+      );
       if (!a) return { found: false as const };
       const m = await context.meetings.get(a.meetingId);
       const type = (await ensureTypes(context)).find((x) => x.id === a.scheduleTypeId);
       const tz = await tzOf(context);
-      return { found: true as const, schedule: type?.name ?? '', day: m ? fmtDay(m.startsAt, tz) : '', past: !!m && m.startsAt < context.now() };
+      return {
+        found: true as const,
+        schedule: type?.name ?? '',
+        day: m ? fmtDay(m.startsAt, tz) : '',
+        past: !!m && m.startsAt < context.now(),
+      };
     }),
-    cantMakeIt: api.link('cant_make_it').handler(async ({ context }) => releaseSlot(context, context.link.item ?? '', context.link.personId)),
-    availabilityInfo: api.link('availability').handler(async ({ context }) => availabilityInfo(context, context.link.item ?? '', context.link.personId, (context.link.data?.meetingId as string | undefined) ?? null)),
+    cantMakeIt: api
+      .link('cant_make_it')
+      .handler(async ({ context }) => releaseSlot(context, context.link.item ?? '', context.link.personId)),
+    availabilityInfo: api
+      .link('availability')
+      .handler(async ({ context }) =>
+        availabilityInfo(
+          context,
+          context.link.item ?? '',
+          context.link.personId,
+          (context.link.data?.meetingId as string | undefined) ?? null,
+        ),
+      ),
     availabilitySubmit: api
       .link('availability')
       .input(z.object({ unavailableMeetingIds: z.array(z.string()) }))
       .handler(async ({ context, input }) => {
         const info = await availabilityInfo(context, context.link.item ?? '', context.link.personId, null);
         if (!info.ok) throw new ORPCError('BAD_REQUEST', { message: 'This request is not open to you' });
-        await setUnavailable(context, info.assigneeKind, info.assigneeId, info.meetings.map((m) => m.id), input.unavailableMeetingIds, 'email');
-        await context.tx((tx) => tx.insert(t.availabilityReply).values({ communityId: context.communityId, requestId: context.link.item as string, personId: context.link.personId }).onConflictDoNothing());
+        await setUnavailable(
+          context,
+          info.assigneeKind,
+          info.assigneeId,
+          info.meetings.map((m) => m.id),
+          input.unavailableMeetingIds,
+          'email',
+        );
+        await context.tx((tx) =>
+          tx
+            .insert(t.availabilityReply)
+            .values({ communityId: context.communityId, requestId: context.link.item as string, personId: context.link.personId })
+            .onConflictDoNothing(),
+        );
         return { ok: true as const };
       }),
   },
@@ -212,15 +301,31 @@ export const router = {
       const ids = meetings.map((m) => m.id);
       const rows = ids.length ? await context.tx((tx) => tx.select().from(t.unavailable).where(inArray(t.unavailable.meetingId, ids))) : [];
       const roster = await context.tx((tx) => tx.select().from(t.rosterEntry));
-      const hostingTypes = types.filter((x) => x.assigneeKind === 'household' && roster.some((r) => r.scheduleTypeId === x.id && r.householdId && hhIds.includes(r.householdId)));
-      const onRoster = types.filter((x) => roster.some((r) => r.scheduleTypeId === x.id && (r.personId === me || (r.householdId && hhIds.includes(r.householdId)))));
+      const hostingTypes = types.filter(
+        (x) =>
+          x.assigneeKind === 'household' && roster.some((r) => r.scheduleTypeId === x.id && r.householdId && hhIds.includes(r.householdId)),
+      );
+      const onRoster = types.filter((x) =>
+        roster.some((r) => r.scheduleTypeId === x.id && (r.personId === me || (r.householdId && hhIds.includes(r.householdId)))),
+      );
       const requests = await context.tx((tx) => tx.select().from(t.availabilityRequest));
       const replies = await context.tx((tx) => tx.select().from(t.availabilityReply).where(eq(t.availabilityReply.personId, me)));
       const open = requests
-        .filter((r) => onRoster.some((x) => x.id === r.scheduleTypeId) && (!r.replyBy || r.replyBy >= context.now()) && !replies.some((p) => p.requestId === r.id))
-        .map((r) => ({ id: r.id, schedule: types.find((x) => x.id === r.scheduleTypeId)?.name ?? '', replyBy: r.replyBy, url: context.links.create({ action: 'availability', personId: me, item: r.id }).url }));
+        .filter(
+          (r) =>
+            onRoster.some((x) => x.id === r.scheduleTypeId) &&
+            (!r.replyBy || r.replyBy >= context.now()) &&
+            !replies.some((p) => p.requestId === r.id),
+        )
+        .map((r) => ({
+          id: r.id,
+          schedule: types.find((x) => x.id === r.scheduleTypeId)?.name ?? '',
+          replyBy: r.replyBy,
+          url: context.links.create({ action: 'availability', personId: me, item: r.id }).url,
+        }));
       return {
-        household: hostingTypes.length > 0 ? { label: hostingTypes.map((x) => x.name.toLowerCase()).join(' or '), id: hhIds[0] as string } : null,
+        household:
+          hostingTypes.length > 0 ? { label: hostingTypes.map((x) => x.name.toLowerCase()).join(' or '), id: hhIds[0] as string } : null,
         open,
         meetings: meetings.map((m) => ({
           id: m.id,
@@ -239,7 +344,11 @@ export const router = {
       .handler(async ({ context, input }) => {
         const me = context.user.personId;
         await context.tx(async (tx) => {
-          if (input.away) await tx.insert(t.unavailable).values({ communityId: context.communityId, meetingId: input.meetingId, personId: me }).onConflictDoNothing();
+          if (input.away)
+            await tx
+              .insert(t.unavailable)
+              .values({ communityId: context.communityId, meetingId: input.meetingId, personId: me })
+              .onConflictDoNothing();
           else await tx.delete(t.unavailable).where(and(eq(t.unavailable.meetingId, input.meetingId), eq(t.unavailable.personId, me)));
         });
       }),
@@ -250,7 +359,11 @@ export const router = {
         const [hh] = await myHouseholdIds(context, context.user.personId);
         if (!hh) throw new ORPCError('BAD_REQUEST', { message: 'You are not in a household' });
         await context.tx(async (tx) => {
-          if (input.away) await tx.insert(t.unavailable).values({ communityId: context.communityId, meetingId: input.meetingId, householdId: hh }).onConflictDoNothing();
+          if (input.away)
+            await tx
+              .insert(t.unavailable)
+              .values({ communityId: context.communityId, meetingId: input.meetingId, householdId: hh })
+              .onConflictDoNothing();
           else await tx.delete(t.unavailable).where(and(eq(t.unavailable.meetingId, input.meetingId), eq(t.unavailable.householdId, hh)));
         });
       }),
@@ -265,7 +378,15 @@ export const router = {
         const [req] = await context.tx((tx) =>
           tx
             .insert(t.availabilityRequest)
-            .values({ communityId: context.communityId, scheduleTypeId: type.id, fromMeeting: needed[0]?.id as string, toMeeting: needed[needed.length - 1]?.id as string, fromDate: input.from, toDate: input.to, replyBy: input.replyBy })
+            .values({
+              communityId: context.communityId,
+              scheduleTypeId: type.id,
+              fromMeeting: needed[0]?.id as string,
+              toMeeting: needed[needed.length - 1]?.id as string,
+              fromDate: input.from,
+              toDate: input.to,
+              replyBy: input.replyBy,
+            })
             .returning(),
         );
         let sent = 0;
@@ -274,8 +395,20 @@ export const router = {
           for (const p of await peopleFor(context, type, a.id, l.households)) {
             if (done.has(p.id)) continue;
             done.add(p.id);
-            const dates = needed.map((m) => ({ label: fmtDay(m.startsAt, tz), url: context.links.create({ action: 'availability', personId: p.id, item: req?.id as string, data: { meetingId: m.id } }).url }));
-            await context.notify.send('scheduling.availability_request', { personId: p.id }, { schedule: type.name, replyBy: input.replyBy ? fmtDay(input.replyBy, tz) : null, dates, url: context.links.create({ action: 'availability', personId: p.id, item: req?.id as string }).url });
+            const dates = needed.map((m) => ({
+              label: fmtDay(m.startsAt, tz),
+              url: context.links.create({ action: 'availability', personId: p.id, item: req?.id as string, data: { meetingId: m.id } }).url,
+            }));
+            await context.notify.send(
+              'scheduling.availability_request',
+              { personId: p.id },
+              {
+                schedule: type.name,
+                replyBy: input.replyBy ? fmtDay(input.replyBy, tz) : null,
+                dates,
+                url: context.links.create({ action: 'availability', personId: p.id, item: req?.id as string }).url,
+              },
+            );
             sent++;
           }
         return { sent, requestId: req?.id as string };
@@ -295,7 +428,14 @@ export const router = {
           if (!input.all && !mine.includes(h.id)) continue;
           const kids = await context.directory.getPeople(h.members.filter((m) => m.role === 'child').map((m) => m.personId));
           for (const k of kids)
-            if (k.birthday && ageOn(k.birthday, context.now()) <= CHILD_MAX_AGE) out.push({ personId: k.id, name: personName(context, k), household: h.name, age: ageOn(k.birthday, context.now()), inCare: designated.has(k.id) });
+            if (k.birthday && ageOn(k.birthday, context.now()) <= CHILD_MAX_AGE)
+              out.push({
+                personId: k.id,
+                name: personName(context, k),
+                household: h.name,
+                age: ageOn(k.birthday, context.now()),
+                inCare: designated.has(k.id),
+              });
         }
         return out;
       }),
@@ -307,7 +447,8 @@ export const router = {
         const isParent = !!hh && hh.members.some((m) => m.personId === context.user.personId && m.role === 'adult');
         if (!isParent && !(await context.can(MANAGE, 'childcare'))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
         await context.tx(async (tx) => {
-          if (input.on) await tx.insert(t.childCare).values({ personId: input.personId, communityId: context.communityId }).onConflictDoNothing();
+          if (input.on)
+            await tx.insert(t.childCare).values({ personId: input.personId, communityId: context.communityId }).onConflictDoNothing();
           else await tx.delete(t.childCare).where(eq(t.childCare.personId, input.personId));
         });
       }),
@@ -333,7 +474,13 @@ export const router = {
       await context.tx(async (tx) => {
         const ids = l.meetings.map((m) => m.id);
         const drafts = l.rows.filter((r) => r.state === 'draft' && !r.locked && ids.includes(r.meetingId));
-        if (drafts.length) await tx.delete(t.assignment).where(inArray(t.assignment.id, drafts.map((d) => d.id)));
+        if (drafts.length)
+          await tx.delete(t.assignment).where(
+            inArray(
+              t.assignment.id,
+              drafts.map((d) => d.id),
+            ),
+          );
         for (const [meetingId, chosen] of res.chosen) {
           const fixedSlots = new Set<number>();
           for (let s = 1; s <= type.slots; s++) {
@@ -346,8 +493,24 @@ export const router = {
             if (!slot) continue;
             const pub = l.rows.find((r) => r.meetingId === meetingId && r.slot === slot && r.state === 'published');
             if (pub && assigneeIdOf(pub) === id) continue;
-            await tx.delete(t.assignment).where(and(eq(t.assignment.meetingId, meetingId), eq(t.assignment.scheduleTypeId, type.id), eq(t.assignment.slot, slot), eq(t.assignment.state, 'draft')));
-            await tx.insert(t.assignment).values({ communityId: context.communityId, meetingId, scheduleTypeId: type.id, slot, state: 'draft', ...(type.assigneeKind === 'person' ? { personId: id } : { householdId: id }) });
+            await tx
+              .delete(t.assignment)
+              .where(
+                and(
+                  eq(t.assignment.meetingId, meetingId),
+                  eq(t.assignment.scheduleTypeId, type.id),
+                  eq(t.assignment.slot, slot),
+                  eq(t.assignment.state, 'draft'),
+                ),
+              );
+            await tx.insert(t.assignment).values({
+              communityId: context.communityId,
+              meetingId,
+              scheduleTypeId: type.id,
+              slot,
+              state: 'draft',
+              ...(type.assigneeKind === 'person' ? { personId: id } : { householdId: id }),
+            });
           }
         }
       });
@@ -355,7 +518,12 @@ export const router = {
       return {
         status: res.status,
         filled: [...res.chosen.values()].reduce((n, v) => n + v.length, 0),
-        blocked: res.blocked.map((b) => ({ meetingId: b.meetingId, day: fmtDay(date.get(b.meetingId) as Date, tz), rules: b.rules, message: b.message })),
+        blocked: res.blocked.map((b) => ({
+          meetingId: b.meetingId,
+          day: fmtDay(date.get(b.meetingId) as Date, tz),
+          rules: b.rules,
+          message: b.message,
+        })),
       };
     }),
 
@@ -365,15 +533,36 @@ export const router = {
       const type = await getType(context, input.scheduleKey);
       const meetings = await context.meetings.list({ from: input.from, to: input.to, includeCancelled: true });
       const ids = meetings.map((m) => m.id);
-      if (ids.length) await context.tx((tx) => tx.delete(t.assignment).where(and(eq(t.assignment.scheduleTypeId, type.id), eq(t.assignment.state, 'draft'), inArray(t.assignment.meetingId, ids))));
+      if (ids.length)
+        await context.tx((tx) =>
+          tx
+            .delete(t.assignment)
+            .where(and(eq(t.assignment.scheduleTypeId, type.id), eq(t.assignment.state, 'draft'), inArray(t.assignment.meetingId, ids))),
+        );
     }),
 
   setCell: manage()
-    .input(z.object({ scheduleKey: z.string(), meetingId: z.string(), slot: z.number().int().min(1), assigneeId: z.string().nullable(), note: z.string().nullable().optional(), locked: z.boolean().optional() }))
+    .input(
+      z.object({
+        scheduleKey: z.string(),
+        meetingId: z.string(),
+        slot: z.number().int().min(1),
+        assigneeId: z.string().nullable(),
+        note: z.string().nullable().optional(),
+        locked: z.boolean().optional(),
+      }),
+    )
     .handler(async ({ context, input }) => {
       const type = await getType(context, input.scheduleKey);
       await context.tx(async (tx) => {
-        const rows = slotRows(await tx.select().from(t.assignment).where(and(eq(t.assignment.scheduleTypeId, type.id), eq(t.assignment.meetingId, input.meetingId))), input.meetingId, input.slot);
+        const rows = slotRows(
+          await tx
+            .select()
+            .from(t.assignment)
+            .where(and(eq(t.assignment.scheduleTypeId, type.id), eq(t.assignment.meetingId, input.meetingId))),
+          input.meetingId,
+          input.slot,
+        );
         const pub = rows.find((r) => r.state === 'published');
         const draft = rows.find((r) => r.state === 'draft');
         const cur = draft ?? pub;
@@ -381,12 +570,28 @@ export const router = {
         const note = input.note === undefined ? (cur?.note ?? null) : input.note || null;
         const locked = input.locked ?? cur?.locked ?? false;
         if (input.assigneeId === null) {
-          if (pub) await tx.insert(t.assignment).values({ communityId: context.communityId, meetingId: input.meetingId, scheduleTypeId: type.id, slot: input.slot, state: 'draft' });
+          if (pub)
+            await tx.insert(t.assignment).values({
+              communityId: context.communityId,
+              meetingId: input.meetingId,
+              scheduleTypeId: type.id,
+              slot: input.slot,
+              state: 'draft',
+            });
           return;
         }
         const same = pub && assigneeIdOf(pub) === input.assigneeId && pub.note === note && pub.locked === locked;
         if (same) return;
-        await tx.insert(t.assignment).values({ communityId: context.communityId, meetingId: input.meetingId, scheduleTypeId: type.id, slot: input.slot, state: 'draft', note, locked, ...(type.assigneeKind === 'person' ? { personId: input.assigneeId } : { householdId: input.assigneeId }) });
+        await tx.insert(t.assignment).values({
+          communityId: context.communityId,
+          meetingId: input.meetingId,
+          scheduleTypeId: type.id,
+          slot: input.slot,
+          state: 'draft',
+          note,
+          locked,
+          ...(type.assigneeKind === 'person' ? { personId: input.assigneeId } : { householdId: input.assigneeId }),
+        });
       });
     }),
 
@@ -407,11 +612,27 @@ export const router = {
         const ids = (base.slots.get(input.meetingId) ?? []).filter((id) => id !== curId);
         const plan = { slots: new Map(base.slots) };
         plan.slots.set(input.meetingId, [...ids, a.id]);
-        const v = evaluate(l.problem, type.constraints, plan).filter((x) => x.meetingId === input.meetingId && (x.assigneeIds.includes(a.id) || !baseline.some((b) => b.rule === x.rule)));
+        const v = evaluate(l.problem, type.constraints, plan).filter(
+          (x) => x.meetingId === input.meetingId && (x.assigneeIds.includes(a.id) || !baseline.some((b) => b.rule === x.rule)),
+        );
         const load = (l.problem.history.get(a.id) ?? 0) + (loads.get(a.id) ?? 0) - (a.id === curId ? 1 : 0);
-        return { assigneeId: a.id, name: a.name, available: !l.problem.unavailable.has(`${input.meetingId}|${a.id}`), load, target: Math.round(target * 10) / 10, warnings: v.map((x) => ({ rule: x.rule, hard: x.hard })), current: a.id === curId };
+        return {
+          assigneeId: a.id,
+          name: a.name,
+          available: !l.problem.unavailable.has(`${input.meetingId}|${a.id}`),
+          load,
+          target: Math.round(target * 10) / 10,
+          warnings: v.map((x) => ({ rule: x.rule, hard: x.hard })),
+          current: a.id === curId,
+        };
       });
-      return out.sort((a, b) => Number(a.warnings.some((w) => w.hard)) - Number(b.warnings.some((w) => w.hard)) || Number(b.available) - Number(a.available) || a.load - a.target - (b.load - b.target) || a.name.localeCompare(b.name));
+      return out.sort(
+        (a, b) =>
+          Number(a.warnings.some((w) => w.hard)) - Number(b.warnings.some((w) => w.hard)) ||
+          Number(b.available) - Number(a.available) ||
+          a.load - a.target - (b.load - b.target) ||
+          a.name.localeCompare(b.name),
+      );
     }),
 
   publish: manage()
@@ -429,14 +650,33 @@ export const router = {
       const now = context.now();
       await context.tx(async (tx) => {
         for (const d of drafts) {
-          await tx.delete(t.assignment).where(and(eq(t.assignment.meetingId, d.meetingId), eq(t.assignment.scheduleTypeId, type.id), eq(t.assignment.slot, d.slot)));
+          await tx
+            .delete(t.assignment)
+            .where(and(eq(t.assignment.meetingId, d.meetingId), eq(t.assignment.scheduleTypeId, type.id), eq(t.assignment.slot, d.slot)));
           const id = assigneeIdOf(d);
           if (!id) continue;
-          const [row] = await tx.insert(t.assignment).values({ communityId: context.communityId, meetingId: d.meetingId, scheduleTypeId: type.id, slot: d.slot, personId: d.personId, householdId: d.householdId, note: d.note, locked: d.locked, state: 'published', publishedAt: now }).returning();
+          const [row] = await tx
+            .insert(t.assignment)
+            .values({
+              communityId: context.communityId,
+              meetingId: d.meetingId,
+              scheduleTypeId: type.id,
+              slot: d.slot,
+              personId: d.personId,
+              householdId: d.householdId,
+              note: d.note,
+              locked: d.locked,
+              state: 'published',
+              publishedAt: now,
+            })
+            .returning();
           byAssignee.set(id, [...(byAssignee.get(id) ?? []), { meetingId: d.meetingId, slot: d.slot }]);
           published.push({ meetingId: d.meetingId, slot: d.slot, id: row?.id as string });
         }
-        await context.events.publish(tx, 'meeting.changed', { meetingIds: [...new Set(drafts.map((d) => d.meetingId))], reason: `${type.name} published` });
+        await context.events.publish(tx, 'meeting.changed', {
+          meetingIds: [...new Set(drafts.map((d) => d.meetingId))],
+          reason: `${type.name} published`,
+        });
       });
       if (type.setsLocation)
         for (const p of published) {
@@ -452,10 +692,26 @@ export const router = {
             const m = meetingById.get(c.meetingId);
             const pubRow = published.find((p) => p.meetingId === c.meetingId && p.slot === c.slot);
             if (!m || !pubRow) continue;
-            perPerson.set(person.id, [...(perPerson.get(person.id) ?? []), { label: fmtDay(m.startsAt, tz), detail: m.title ?? m.location ?? null, cantUrl: context.links.create({ action: 'cant_make_it', personId: person.id, item: pubRow.id }).url, at: m.startsAt }]);
+            perPerson.set(person.id, [
+              ...(perPerson.get(person.id) ?? []),
+              {
+                label: fmtDay(m.startsAt, tz),
+                detail: m.title ?? m.location ?? null,
+                cantUrl: context.links.create({ action: 'cant_make_it', personId: person.id, item: pubRow.id }).url,
+                at: m.startsAt,
+              },
+            ]);
           }
       for (const [personId, dates] of perPerson)
-        await context.notify.send('scheduling.assignments', { personId }, { schedule: type.name, dates: dates.sort((a, b) => a.at.getTime() - b.at.getTime()).map(({ at: _a, ...d }) => d), url: `${appUrl()}/scheduling/assignments` });
+        await context.notify.send(
+          'scheduling.assignments',
+          { personId },
+          {
+            schedule: type.name,
+            dates: dates.sort((a, b) => a.at.getTime() - b.at.getTime()).map(({ at: _a, ...d }) => d),
+            url: `${appUrl()}/scheduling/assignments`,
+          },
+        );
       return { published: true as const, count: published.length, emailed: perPerson.size };
     }),
 
@@ -465,7 +721,11 @@ export const router = {
       const type = await getType(context, input.scheduleKey);
       if (!type.hasTopic) throw new ORPCError('BAD_REQUEST', { message: 'This schedule has no topic' });
       for (const x of input.topics) await context.meetings.update(x.meetingId, { title: x.title.trim() || null });
-      await changed(context, input.topics.map((x) => x.meetingId), 'Topic changed');
+      await changed(
+        context,
+        input.topics.map((x) => x.meetingId),
+        'Topic changed',
+      );
     }),
 
   roster: {
@@ -476,46 +736,100 @@ export const router = {
         const on = await context.tx((tx) => tx.select().from(t.rosterEntry).where(eq(t.rosterEntry.scheduleTypeId, type.id)));
         const taken = new Set(on.map((r) => r.personId ?? r.householdId));
         const q = input.q.trim().toLowerCase();
-        if (type.assigneeKind === 'person') return (await (q ? context.directory.searchPeople(q, 20) : context.directory.listPeople({ limit: 100 }))).filter((p) => !taken.has(p.id)).map((p) => ({ id: p.id, name: personName(context, p) }));
-        return (await context.directory.listHouseholds()).filter((h) => !taken.has(h.id) && h.name.toLowerCase().includes(q)).map((h) => ({ id: h.id, name: h.name }));
+        if (type.assigneeKind === 'person')
+          return (await (q ? context.directory.searchPeople(q, 20) : context.directory.listPeople({ limit: 100 })))
+            .filter((p) => !taken.has(p.id))
+            .map((p) => ({ id: p.id, name: personName(context, p) }));
+        return (await context.directory.listHouseholds())
+          .filter((h) => !taken.has(h.id) && h.name.toLowerCase().includes(q))
+          .map((h) => ({ id: h.id, name: h.name }));
       }),
     add: manage()
       .input(z.object({ scheduleKey: z.string(), assigneeId: z.string() }))
       .handler(async ({ context, input }) => {
         const type = await getType(context, input.scheduleKey);
-        await context.tx((tx) => tx.insert(t.rosterEntry).values({ communityId: context.communityId, scheduleTypeId: type.id, ...(type.assigneeKind === 'person' ? { personId: input.assigneeId } : { householdId: input.assigneeId }) }).onConflictDoNothing());
+        await context.tx((tx) =>
+          tx
+            .insert(t.rosterEntry)
+            .values({
+              communityId: context.communityId,
+              scheduleTypeId: type.id,
+              ...(type.assigneeKind === 'person' ? { personId: input.assigneeId } : { householdId: input.assigneeId }),
+            })
+            .onConflictDoNothing(),
+        );
       }),
     remove: manage()
       .input(z.object({ scheduleKey: z.string(), assigneeId: z.string() }))
       .handler(async ({ context, input }) => {
         const type = await getType(context, input.scheduleKey);
-        await context.tx((tx) => tx.delete(t.rosterEntry).where(and(eq(t.rosterEntry.scheduleTypeId, type.id), type.assigneeKind === 'person' ? eq(t.rosterEntry.personId, input.assigneeId) : eq(t.rosterEntry.householdId, input.assigneeId))));
+        await context.tx((tx) =>
+          tx
+            .delete(t.rosterEntry)
+            .where(
+              and(
+                eq(t.rosterEntry.scheduleTypeId, type.id),
+                type.assigneeKind === 'person'
+                  ? eq(t.rosterEntry.personId, input.assigneeId)
+                  : eq(t.rosterEntry.householdId, input.assigneeId),
+              ),
+            ),
+        );
       }),
   },
 
   /* ---- meeting editor ---- */
   meeting: {
-    get: api.can('scheduling.access').input(z.object({ meetingId: z.string() })).handler(async ({ context, input }) => {
-      await requireEditor(context);
-      const m = await context.meetings.get(input.meetingId);
-      if (!m) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
-      const types = await ensureTypes(context);
-      const over = await context.tx((tx) => tx.select().from(t.meetingNeed).where(eq(t.meetingNeed.meetingId, input.meetingId)));
-      return {
-        meeting: m,
-        kinds: await context.meetings.kinds(),
-        needs: types.map((x) => ({ scheduleKey: x.key, name: x.name, needed: over.find((o) => o.scheduleTypeId === x.id)?.needed ?? !x.skipKinds.includes(m.kind), overridden: over.some((o) => o.scheduleTypeId === x.id) })),
-      };
-    }),
+    get: api
+      .can('scheduling.access')
+      .input(z.object({ meetingId: z.string() }))
+      .handler(async ({ context, input }) => {
+        await requireEditor(context);
+        const m = await context.meetings.get(input.meetingId);
+        if (!m) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
+        const types = await ensureTypes(context);
+        const over = await context.tx((tx) => tx.select().from(t.meetingNeed).where(eq(t.meetingNeed.meetingId, input.meetingId)));
+        return {
+          meeting: m,
+          kinds: await context.meetings.kinds(),
+          needs: types.map((x) => ({
+            scheduleKey: x.key,
+            name: x.name,
+            needed: over.find((o) => o.scheduleTypeId === x.id)?.needed ?? !x.skipKinds.includes(m.kind),
+            overridden: over.some((o) => o.scheduleTypeId === x.id),
+          })),
+        };
+      }),
     save: api
       .can('scheduling.access')
-      .input(z.object({ meetingId: z.string(), title: z.string().nullable(), location: z.string().nullable(), note: z.string().nullable(), kind: z.string(), startsAt: z.date(), endsAt: z.date(), cancelled: z.boolean(), emailEveryone: z.boolean().default(false), needs: z.array(z.object({ scheduleKey: z.string(), needed: z.boolean() })) }))
+      .input(
+        z.object({
+          meetingId: z.string(),
+          title: z.string().nullable(),
+          location: z.string().nullable(),
+          note: z.string().nullable(),
+          kind: z.string(),
+          startsAt: z.date(),
+          endsAt: z.date(),
+          cancelled: z.boolean(),
+          emailEveryone: z.boolean().default(false),
+          needs: z.array(z.object({ scheduleKey: z.string(), needed: z.boolean() })),
+        }),
+      )
       .handler(async ({ context, input }) => {
         await requireEditor(context);
         const before = await context.meetings.get(input.meetingId);
         if (!before) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
-        await context.meetings.update(input.meetingId, { title: input.title, location: input.location, ...(input.cancelled ? {} : { note: input.note }), kind: input.kind, startsAt: input.startsAt, endsAt: input.endsAt });
-        if (input.cancelled && before.status !== 'cancelled') await context.meetings.cancel(input.meetingId, { note: input.note ?? undefined, notify: input.emailEveryone });
+        await context.meetings.update(input.meetingId, {
+          title: input.title,
+          location: input.location,
+          ...(input.cancelled ? {} : { note: input.note }),
+          kind: input.kind,
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+        });
+        if (input.cancelled && before.status !== 'cancelled')
+          await context.meetings.cancel(input.meetingId, { note: input.note ?? undefined, notify: input.emailEveryone });
         else if (input.cancelled) await context.meetings.update(input.meetingId, { note: input.note });
         else if (!input.cancelled && before.status === 'cancelled') await context.meetings.uncancel(input.meetingId);
         const types = await ensureTypes(context);
@@ -526,7 +840,9 @@ export const router = {
             const type = types.find((x) => x.key === n.scheduleKey);
             if (!type || !m) continue;
             if (n.needed === !type.skipKinds.includes(m.kind)) continue;
-            await tx.insert(t.meetingNeed).values({ communityId: context.communityId, meetingId: input.meetingId, scheduleTypeId: type.id, needed: n.needed });
+            await tx
+              .insert(t.meetingNeed)
+              .values({ communityId: context.communityId, meetingId: input.meetingId, scheduleTypeId: type.id, needed: n.needed });
           }
           await context.events.publish(tx, 'meeting.changed', { meetingIds: [input.meetingId], reason: 'Meeting edited' });
         });
@@ -554,15 +870,38 @@ export const router = {
       .input(z.object({ name: z.string().min(1).max(60), assigneeKind: z.enum(['person', 'household']) }))
       .handler(async ({ context, input }) => {
         const types = await ensureTypes(context);
-        const slug = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'schedule';
+        const slug =
+          input.name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '') || 'schedule';
         let key = slug;
         for (let i = 2; types.some((x) => x.key === key); i++) key = `${slug}-${i}`;
         await context.tx((tx) =>
-          tx.insert(t.scheduleType).values({ communityId: context.communityId, key, name: input.name, assigneeKind: input.assigneeKind, slots: 1, constraints: [{ plugin: 'available', params: {} }, { plugin: 'fairLoad', params: { windowWeeks: 26, weight: 10 } }], skipKinds: [], fragmentKey: key, fragmentLabel: input.name.toUpperCase(), fragmentOrder: 60 + types.length, hue: 'slate', position: types.length }),
+          tx.insert(t.scheduleType).values({
+            communityId: context.communityId,
+            key,
+            name: input.name,
+            assigneeKind: input.assigneeKind,
+            slots: 1,
+            constraints: [
+              { plugin: 'available', params: {} },
+              { plugin: 'fairLoad', params: { windowWeeks: 26, weight: 10 } },
+            ],
+            skipKinds: [],
+            fragmentKey: key,
+            fragmentLabel: input.name.toUpperCase(),
+            fragmentOrder: 60 + types.length,
+            hue: 'slate',
+            position: types.length,
+          }),
         );
         return { key };
       }),
-    coordinators: api.can('scheduling.type.admin').input(z.object({ scheduleKey: z.string() })).handler(async ({ context, input }) => (await coordinatorsOf(context, input.scheduleKey)).map((p) => personName(context, p))),
+    coordinators: api
+      .can('scheduling.type.admin')
+      .input(z.object({ scheduleKey: z.string() }))
+      .handler(async ({ context, input }) => (await coordinatorsOf(context, input.scheduleKey)).map((p) => personName(context, p))),
   },
 };
 
@@ -582,34 +921,76 @@ async function myCells(ctx: ModuleContext, meetingIds: string[], types: Awaited<
 }
 
 async function releaseSlot(ctx: ModuleContext, assignmentId: string, personId: string) {
-  const a = await ctx.tx((tx) => tx.select().from(t.assignment).where(eq(t.assignment.id, assignmentId)).then((r) => r[0] ?? null));
+  const a = await ctx.tx((tx) =>
+    tx
+      .select()
+      .from(t.assignment)
+      .where(eq(t.assignment.id, assignmentId))
+      .then((r) => r[0] ?? null),
+  );
   if (!a) return { ok: true as const, already: true };
   const mine = new Set(await myHouseholdIds(ctx, personId));
-  if (!(a.personId === personId || (a.householdId && mine.has(a.householdId)))) throw new ORPCError('FORBIDDEN', { message: 'This is not your assignment' });
+  if (!(a.personId === personId || (a.householdId && mine.has(a.householdId))))
+    throw new ORPCError('FORBIDDEN', { message: 'This is not your assignment' });
   const m = await ctx.meetings.get(a.meetingId);
   if (!m) return { ok: true as const, already: true };
   if (m.startsAt < ctx.now()) throw new ORPCError('BAD_REQUEST', { message: 'That meeting has already started' });
   const type = (await ensureTypes(ctx)).find((x) => x.id === a.scheduleTypeId);
   await ctx.tx(async (tx) => {
-    await tx.delete(t.assignment).where(and(eq(t.assignment.meetingId, a.meetingId), eq(t.assignment.scheduleTypeId, a.scheduleTypeId), eq(t.assignment.slot, a.slot)));
-    await tx.insert(t.unavailable).values({ communityId: ctx.communityId, meetingId: a.meetingId, ...(a.personId ? { personId: a.personId } : { householdId: a.householdId }) } as never).onConflictDoNothing();
+    await tx
+      .delete(t.assignment)
+      .where(
+        and(eq(t.assignment.meetingId, a.meetingId), eq(t.assignment.scheduleTypeId, a.scheduleTypeId), eq(t.assignment.slot, a.slot)),
+      );
+    await tx
+      .insert(t.unavailable)
+      .values({
+        communityId: ctx.communityId,
+        meetingId: a.meetingId,
+        ...(a.personId ? { personId: a.personId } : { householdId: a.householdId }),
+      } as never)
+      .onConflictDoNothing();
     await ctx.events.publish(tx, 'meeting.changed', { meetingIds: [a.meetingId], reason: "Can't make it" });
   });
   if (type) {
     const tz = await tzOf(ctx);
     const who = await ctx.directory.getPerson(personId);
     for (const c of await coordinatorsOf(ctx, type.key))
-      await ctx.notify.send('scheduling.cant_make_it', { personId: c.id }, { who: who ? personName(ctx, who) : 'Someone', schedule: type.name, date: fmtDay(m.startsAt, tz), url: `${appUrl()}/scheduling/board/${type.key}` });
+      await ctx.notify.send(
+        'scheduling.cant_make_it',
+        { personId: c.id },
+        {
+          who: who ? personName(ctx, who) : 'Someone',
+          schedule: type.name,
+          date: fmtDay(m.startsAt, tz),
+          url: `${appUrl()}/scheduling/board/${type.key}`,
+        },
+      );
   }
   return { ok: true as const, already: false };
 }
 
-async function setUnavailable(ctx: ModuleContext, kind: 'person' | 'household', assigneeId: string, rangeIds: string[], unavailableIds: string[], source: 'app' | 'email') {
+async function setUnavailable(
+  ctx: ModuleContext,
+  kind: 'person' | 'household',
+  assigneeId: string,
+  rangeIds: string[],
+  unavailableIds: string[],
+  source: 'app' | 'email',
+) {
   const col = kind === 'person' ? t.unavailable.personId : t.unavailable.householdId;
   await ctx.tx(async (tx) => {
     if (rangeIds.length) await tx.delete(t.unavailable).where(and(eq(col, assigneeId), inArray(t.unavailable.meetingId, rangeIds)));
     for (const meetingId of unavailableIds.filter((x) => rangeIds.includes(x)))
-      await tx.insert(t.unavailable).values({ communityId: ctx.communityId, meetingId, source, ...(kind === 'person' ? { personId: assigneeId } : { householdId: assigneeId }) }).onConflictDoNothing();
+      await tx
+        .insert(t.unavailable)
+        .values({
+          communityId: ctx.communityId,
+          meetingId,
+          source,
+          ...(kind === 'person' ? { personId: assigneeId } : { householdId: assigneeId }),
+        })
+        .onConflictDoNothing();
   });
 }
 
@@ -623,10 +1004,34 @@ async function availabilityInfo(ctx: ModuleContext, requestId: string, personId:
   const assigneeId = type.assigneeKind === 'person' ? personId : hhId;
   if (!assigneeId || !roster.some((r) => (r.personId ?? r.householdId) === assigneeId)) return { ok: false as const };
   const all = await ctx.meetings.list({ from: req.fromDate, to: req.toDate });
-  const needs = all.length ? await ctx.tx((tx) => tx.select().from(t.meetingNeed).where(inArray(t.meetingNeed.meetingId, all.map((m) => m.id)))) : [];
+  const needs = all.length
+    ? await ctx.tx((tx) =>
+        tx
+          .select()
+          .from(t.meetingNeed)
+          .where(
+            inArray(
+              t.meetingNeed.meetingId,
+              all.map((m) => m.id),
+            ),
+          ),
+      )
+    : [];
   const overrides = new Map(needs.map((n) => [`${n.meetingId}|${n.scheduleTypeId}`, n.needed] as const));
   const meetings = all.filter((m) => (overrides.get(`${m.id}|${type.id}`) ?? !type.skipKinds.includes(m.kind)) === true);
-  const rows = meetings.length ? await ctx.tx((tx) => tx.select().from(t.unavailable).where(inArray(t.unavailable.meetingId, meetings.map((m) => m.id)))) : [];
+  const rows = meetings.length
+    ? await ctx.tx((tx) =>
+        tx
+          .select()
+          .from(t.unavailable)
+          .where(
+            inArray(
+              t.unavailable.meetingId,
+              meetings.map((m) => m.id),
+            ),
+          ),
+      )
+    : [];
   const tz = await tzOf(ctx);
   const away = new Set(rows.filter((r) => (r.personId ?? r.householdId) === assigneeId).map((r) => r.meetingId));
   if (focus) away.add(focus);
