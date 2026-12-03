@@ -41,7 +41,12 @@ export default defineModule({
       if (makers.length) items.push({ label: makers.length > 1 ? 'Disciple-makers' : 'Disciple-maker', text: makers.join(', ') });
       // the last closed (or current) session's connections
       const last = await ctx.tx(async (tx) => {
-        const [s] = await tx.select().from(session).where(eq(session.communityId, ctx.communityId)).orderBy(desc(session.startedAt)).limit(1);
+        const [s] = await tx
+          .select()
+          .from(session)
+          .where(eq(session.communityId, ctx.communityId))
+          .orderBy(desc(session.startedAt))
+          .limit(1);
         if (!s) return null;
         const conns = await tx.select().from(connection).where(eq(connection.sessionId, s.id));
         return { s, conns };

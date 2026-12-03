@@ -6,7 +6,15 @@ import { renderMapSvg } from '../shared/svg.ts';
 import { layoutMap } from '../shared/layout.ts';
 
 const person = (id: string, tierId: string, dgroupId: string | null = null) => ({
-  id, firstName: id, lastName: 'X', gender: null, splitValue: null, status: 'member', tierId, dgroupId, sort: 0,
+  id,
+  firstName: id,
+  lastName: 'X',
+  gender: null,
+  splitValue: null,
+  status: 'member',
+  tierId,
+  dgroupId,
+  sort: 0,
 });
 const data = (over: Partial<MapData> = {}): MapData => ({
   session: null,
@@ -26,9 +34,20 @@ const data = (over: Partial<MapData> = {}): MapData => ({
 
 describe('disciples and heat', () => {
   it('derives leader to member links, dedupes manual duplicates, skips the leader and unplaced people', () => {
-    const d = data({ disciples: [{ makerId: 'L', discipleId: 'm1' }, { makerId: 'm1', discipleId: 'z' }, { makerId: 'm1', discipleId: 'ghost' }] });
+    const d = data({
+      disciples: [
+        { makerId: 'L', discipleId: 'm1' },
+        { makerId: 'm1', discipleId: 'z' },
+        { makerId: 'm1', discipleId: 'ghost' },
+      ],
+    });
     const links = allDisciples(d);
-    expect(links.filter((l) => l.via === 'dgroup').map((l) => l.discipleId).sort()).toEqual(['m1', 'm2']);
+    expect(
+      links
+        .filter((l) => l.via === 'dgroup')
+        .map((l) => l.discipleId)
+        .sort(),
+    ).toEqual(['m1', 'm2']);
     expect(links.filter((l) => l.makerId === 'L' && l.discipleId === 'm1')).toHaveLength(1);
     expect(links.find((l) => l.discipleId === 'z')?.via).toBe('map');
     expect(links.some((l) => l.discipleId === 'ghost')).toBe(false);
@@ -79,9 +98,19 @@ describe('UndoStack', () => {
   it('undoes, redoes, clears redo on a new change and caps at 100', async () => {
     let n = 0;
     const s = new UndoStack();
-    const step = (label: string) => ({ label, run: () => { n++; }, inverse: () => { n--; } });
-    n++; s.record(step('one'));
-    n++; s.record(step('two'));
+    const step = (label: string) => ({
+      label,
+      run: () => {
+        n++;
+      },
+      inverse: () => {
+        n--;
+      },
+    });
+    n++;
+    s.record(step('one'));
+    n++;
+    s.record(step('two'));
     expect(s.undoLabel).toBe('two');
     await s.undo();
     expect(n).toBe(1);
@@ -100,8 +129,23 @@ describe('UndoStack', () => {
 describe('svg', () => {
   it('renders every placed person and escapes names', () => {
     const d = data();
-    const layout = layoutMap(d.people.map((p) => ({ id: p.id, tierId: p.tierId, dgroupId: p.dgroupId, sort: p.sort, split: null })), d.tiers.map((t) => ({ ...t })), [{ id: 'g1', name: 'Alpha', split: 'male', sort: 0 }], 'all', 700);
-    const svg = renderMapSvg({ layout, names: { L: 'A & <B>' }, fills: {}, lines: [{ a: 'L', b: 'm1', kind: 'disciple' }, { a: 'z', b: 'q', kind: 'planned' }], title: 'Guys' });
+    const layout = layoutMap(
+      d.people.map((p) => ({ id: p.id, tierId: p.tierId, dgroupId: p.dgroupId, sort: p.sort, split: null })),
+      d.tiers.map((t) => ({ ...t })),
+      [{ id: 'g1', name: 'Alpha', split: 'male', sort: 0 }],
+      'all',
+      700,
+    );
+    const svg = renderMapSvg({
+      layout,
+      names: { L: 'A & <B>' },
+      fills: {},
+      lines: [
+        { a: 'L', b: 'm1', kind: 'disciple' },
+        { a: 'z', b: 'q', kind: 'planned' },
+      ],
+      title: 'Guys',
+    });
     expect(svg.match(/<circle/g)).toHaveLength(5);
     expect(svg).toContain('A &amp; &lt;B&gt;');
     expect(svg).toContain('stroke-dasharray="6 4"');
@@ -121,7 +165,11 @@ describe('planMove', () => {
   });
   it('reorders inside a tier, changing only what shifts', () => {
     const items = planMove(d, 'c', { tierId: 'v', dgroupId: null, beforeId: 'a' });
-    expect(items.map((i) => [i.personId, i.sort]).sort()).toEqual([['a', 1], ['b', 2], ['c', 0]]);
+    expect(items.map((i) => [i.personId, i.sort]).sort()).toEqual([
+      ['a', 1],
+      ['b', 2],
+      ['c', 0],
+    ]);
   });
   it('does nothing when dropped where it already is', () => {
     expect(planMove(d, 'b', { tierId: 'v', dgroupId: null, beforeId: 'c' })).toEqual([]);
@@ -136,7 +184,10 @@ describe('planMove', () => {
   it('moves into a group and the snapshot restores the old state', () => {
     const items = planMove(d, 'b', { tierId: 'g', dgroupId: 'g1', beforeId: 'm1' });
     expect(items.find((i) => i.personId === 'b')).toMatchObject({ tierId: 'g', dgroupId: 'g1', sort: 0 });
-    const back = snapshot(d, items.map((i) => i.personId));
+    const back = snapshot(
+      d,
+      items.map((i) => i.personId),
+    );
     expect(back.find((i) => i.personId === 'b')).toMatchObject({ tierId: 'v', sort: 1 });
   });
 });

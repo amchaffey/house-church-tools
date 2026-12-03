@@ -16,7 +16,14 @@ const mk = (id: string, tierId: string, dgroupId: string | null, split: string |
   split,
   sort,
 });
-const people = [mk('a', 't1', 'g1', 'male', 1), mk('b', 't1', 'g1', 'male', 0), mk('c', 't1', 'g2', 'female'), mk('d', 't1', null, 'male'), mk('e', 't2', null, 'female'), mk('f', 't2', null, null)];
+const people = [
+  mk('a', 't1', 'g1', 'male', 1),
+  mk('b', 't1', 'g1', 'male', 0),
+  mk('c', 't1', 'g2', 'female'),
+  mk('d', 't1', null, 'male'),
+  mk('e', 't2', null, 'female'),
+  mk('f', 't2', null, null),
+];
 
 describe('layoutMap', () => {
   it('stacks bands in tier order without overlap', () => {
@@ -64,7 +71,9 @@ describe('layoutMap', () => {
   it('shows an empty Unassigned box only on request', () => {
     const none = people.filter((p) => p.dgroupId);
     expect(layoutMap(none, tiers, groups, 'all', 800).containers.some((c) => c.kind === 'unassigned')).toBe(false);
-    expect(layoutMap(none, tiers, groups, 'all', 800, { showEmptyUnassigned: true }).containers.some((c) => c.kind === 'unassigned')).toBe(true);
+    expect(layoutMap(none, tiers, groups, 'all', 800, { showEmptyUnassigned: true }).containers.some((c) => c.kind === 'unassigned')).toBe(
+      true,
+    );
   });
 });
 

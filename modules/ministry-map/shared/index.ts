@@ -52,7 +52,13 @@ export const PlacementApply = z.object({
 });
 export type PlacementApply = z.infer<typeof PlacementApply>;
 
-export const ConnectionInput = z.object({ sessionId: z.string(), a: z.string(), b: z.string(), kind: Kind, note: z.string().max(500).optional() });
+export const ConnectionInput = z.object({
+  sessionId: z.string(),
+  a: z.string(),
+  b: z.string(),
+  kind: Kind,
+  note: z.string().max(500).optional(),
+});
 export const ConnectionRef = z.object({ sessionId: z.string(), a: z.string(), b: z.string() });
 export const DiscipleInput = z.object({ makerId: z.string(), discipleId: z.string() });
 

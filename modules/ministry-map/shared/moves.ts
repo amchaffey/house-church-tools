@@ -15,7 +15,11 @@ export function containerMembers(data: P, tierId: string, dgroupId: string | nul
  * Placement changes for moving a person to a container, ahead of `beforeId` (null = at the end).
  * Returns only the rows that change: the person, and everyone whose sort shifts in the target and the old container.
  */
-export function planMove(data: P, personId: string, target: { tierId: string; dgroupId: string | null; beforeId: string | null }): PlacementItem[] {
+export function planMove(
+  data: P,
+  personId: string,
+  target: { tierId: string; dgroupId: string | null; beforeId: string | null },
+): PlacementItem[] {
   const person = data.people.find((p) => p.id === personId);
   const tier = data.tiers.find((t) => t.id === target.tierId);
   if (!person || !tier) return [];
@@ -51,5 +55,7 @@ export function planMove(data: P, personId: string, target: { tierId: string; dg
 /** The current placement of these people, for undo. */
 export function snapshot(data: Pick<MapData, 'people'>, ids: string[]): PlacementItem[] {
   const want = new Set(ids);
-  return data.people.filter((p) => want.has(p.id)).map((p) => ({ personId: p.id, tierId: p.tierId, dgroupId: p.dgroupId ?? null, sort: p.sort }));
+  return data.people
+    .filter((p) => want.has(p.id))
+    .map((p) => ({ personId: p.id, tierId: p.tierId, dgroupId: p.dgroupId ?? null, sort: p.sort }));
 }

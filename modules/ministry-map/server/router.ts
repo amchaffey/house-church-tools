@@ -78,10 +78,15 @@ export const router = {
             await tx
               .insert(placement)
               .values({ personId: it.personId, communityId: context.communityId, tierId: it.tierId, dgroupId, sort: it.sort })
-              .onConflictDoUpdate({ target: placement.personId, set: { tierId: it.tierId, dgroupId, sort: it.sort, updatedAt: new Date() } });
+              .onConflictDoUpdate({
+                target: placement.personId,
+                set: { tierId: it.tierId, dgroupId, sort: it.sort, updatedAt: new Date() },
+              });
           }
           if (input.remove.length) {
-            await tx.delete(placement).where(and(eq(placement.communityId, context.communityId), inArray(placement.personId, input.remove)));
+            await tx
+              .delete(placement)
+              .where(and(eq(placement.communityId, context.communityId), inArray(placement.personId, input.remove)));
           }
         });
       }),
@@ -104,7 +109,15 @@ export const router = {
           if (!s) throw new ORPCError('NOT_FOUND', { message: 'Session not found' });
           await tx
             .insert(connection)
-            .values({ communityId: context.communityId, sessionId: s.id, aId: a, bId: b, kind: input.kind, note: input.note ?? '', createdBy: context.user.personId })
+            .values({
+              communityId: context.communityId,
+              sessionId: s.id,
+              aId: a,
+              bId: b,
+              kind: input.kind,
+              note: input.note ?? '',
+              createdBy: context.user.personId,
+            })
             .onConflictDoUpdate({ target: [connection.sessionId, connection.aId, connection.bId], set: { kind: input.kind } });
         });
       }),
@@ -116,7 +129,14 @@ export const router = {
         await context.tx((tx) =>
           tx
             .delete(connection)
-            .where(and(eq(connection.communityId, context.communityId), eq(connection.sessionId, input.sessionId), eq(connection.aId, a), eq(connection.bId, b))),
+            .where(
+              and(
+                eq(connection.communityId, context.communityId),
+                eq(connection.sessionId, input.sessionId),
+                eq(connection.aId, a),
+                eq(connection.bId, b),
+              ),
+            ),
         );
       }),
   },
@@ -131,7 +151,12 @@ export const router = {
         await context.tx((tx) =>
           tx
             .insert(discipleship)
-            .values({ communityId: context.communityId, makerId: input.makerId, discipleId: input.discipleId, createdBy: context.user.personId })
+            .values({
+              communityId: context.communityId,
+              makerId: input.makerId,
+              discipleId: input.discipleId,
+              createdBy: context.user.personId,
+            })
             .onConflictDoNothing(),
         );
       }),
@@ -142,7 +167,13 @@ export const router = {
         await context.tx((tx) =>
           tx
             .delete(discipleship)
-            .where(and(eq(discipleship.communityId, context.communityId), eq(discipleship.makerId, input.makerId), eq(discipleship.discipleId, input.discipleId))),
+            .where(
+              and(
+                eq(discipleship.communityId, context.communityId),
+                eq(discipleship.makerId, input.makerId),
+                eq(discipleship.discipleId, input.discipleId),
+              ),
+            ),
         );
       }),
   },
@@ -170,7 +201,13 @@ export const router = {
           return await context.tx(async (tx) => {
             const [r] = await tx
               .insert(session)
-              .values({ communityId: context.communityId, name, startedAt: context.now(), status: 'open', startedBy: context.user.personId })
+              .values({
+                communityId: context.communityId,
+                name,
+                startedAt: context.now(),
+                status: 'open',
+                startedBy: context.user.personId,
+              })
               .returning();
             return toSession(r!);
           });
@@ -207,7 +244,9 @@ export const router = {
       .can(A)
       .input(z.object({ ids: z.array(z.string()).min(1).max(200) }))
       .handler(async ({ context, input }) => {
-        await context.tx((tx) => tx.delete(session).where(and(eq(session.communityId, context.communityId), inArray(session.id, input.ids))));
+        await context.tx((tx) =>
+          tx.delete(session).where(and(eq(session.communityId, context.communityId), inArray(session.id, input.ids))),
+        );
       }),
   },
 
@@ -317,7 +356,11 @@ export const router = {
       .handler(async ({ context, input }) => {
         const heat = [...input.heat].sort((a, b) => a.min - b.min);
         if (heat[0]?.min !== 0) throw new ORPCError('BAD_REQUEST', { message: 'The first heat step must start at 0' });
-        const labels = Object.fromEntries(Object.entries(input.split.labels).map(([k, v]) => [k.trim().toLowerCase(), v.trim()]).filter(([k]) => k));
+        const labels = Object.fromEntries(
+          Object.entries(input.split.labels)
+            .map(([k, v]) => [k.trim().toLowerCase(), v.trim()])
+            .filter(([k]) => k),
+        );
         return context.settings.set({ ...input, heat, split: { ...input.split, labels } });
       }),
     saveTier: api
@@ -340,10 +383,20 @@ export const router = {
             if (!r) throw new ORPCError('NOT_FOUND', { message: 'Tier not found' });
             return r.id;
           }
-          const [m] = await tx.select({ n: sql<number>`coalesce(max(${tier.sort}), -1)` }).from(tier).where(eq(tier.communityId, context.communityId));
+          const [m] = await tx
+            .select({ n: sql<number>`coalesce(max(${tier.sort}), -1)` })
+            .from(tier)
+            .where(eq(tier.communityId, context.communityId));
           const [r] = await tx
             .insert(tier)
-            .values({ communityId: context.communityId, name: input.name, description: input.description, holdsGroups: input.holdsGroups, overlooked: input.overlooked, sort: (m?.n ?? -1) + 1 })
+            .values({
+              communityId: context.communityId,
+              name: input.name,
+              description: input.description,
+              holdsGroups: input.holdsGroups,
+              overlooked: input.overlooked,
+              sort: (m?.n ?? -1) + 1,
+            })
             .returning();
           return r!.id;
         });
@@ -354,7 +407,10 @@ export const router = {
       .handler(async ({ context, input }) => {
         await context.tx(async (tx) => {
           for (const [i, tid] of input.ids.entries()) {
-            await tx.update(tier).set({ sort: i }).where(and(eq(tier.id, tid), eq(tier.communityId, context.communityId)));
+            await tx
+              .update(tier)
+              .set({ sort: i })
+              .where(and(eq(tier.id, tid), eq(tier.communityId, context.communityId)));
           }
         });
       }),
@@ -383,10 +439,19 @@ export const router = {
             if (!r) throw new ORPCError('NOT_FOUND', { message: 'D-Group not found' });
             return r.id;
           }
-          const [m] = await tx.select({ n: sql<number>`coalesce(max(${dgroup.sort}), -1)` }).from(dgroup).where(eq(dgroup.communityId, context.communityId));
+          const [m] = await tx
+            .select({ n: sql<number>`coalesce(max(${dgroup.sort}), -1)` })
+            .from(dgroup)
+            .where(eq(dgroup.communityId, context.communityId));
           const [r] = await tx
             .insert(dgroup)
-            .values({ communityId: context.communityId, name: input.name, splitValue, leaderPersonId: input.leaderPersonId, sort: (m?.n ?? -1) + 1 })
+            .values({
+              communityId: context.communityId,
+              name: input.name,
+              splitValue,
+              leaderPersonId: input.leaderPersonId,
+              sort: (m?.n ?? -1) + 1,
+            })
             .returning();
           return r!.id;
         });

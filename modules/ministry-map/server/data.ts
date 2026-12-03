@@ -1,6 +1,14 @@
 import type { Db, ModuleContext, Person } from '@hct/kernel-sdk';
 import { and, asc, eq, inArray, isNull } from '@hct/kernel-sdk/db';
-import { MinistryMapSettings, type ConnectionDto, type GroupDto, type MapData, type PersonDto, type SessionDto, type TierDto } from '../shared/index.ts';
+import {
+  MinistryMapSettings,
+  type ConnectionDto,
+  type GroupDto,
+  type MapData,
+  type PersonDto,
+  type SessionDto,
+  type TierDto,
+} from '../shared/index.ts';
 import { connection, dgroup, discipleship, placement, session, tier } from './schema.ts';
 
 export const DEFAULT_TIERS = [
@@ -47,7 +55,14 @@ export const toSession = (r: typeof session.$inferSelect): SessionDto => ({
 
 export async function loadTiers(tx: Db, communityId: string): Promise<TierDto[]> {
   const rows = await tx.select().from(tier).where(eq(tier.communityId, communityId)).orderBy(asc(tier.sort), asc(tier.name));
-  return rows.map((r) => ({ id: r.id, name: r.name, description: r.description, sort: r.sort, holdsGroups: r.holdsGroups, overlooked: r.overlooked }));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    sort: r.sort,
+    holdsGroups: r.holdsGroups,
+    overlooked: r.overlooked,
+  }));
 }
 
 export async function loadGroups(tx: Db, communityId: string): Promise<GroupDto[]> {
@@ -103,7 +118,9 @@ export async function loadMap(ctx: ModuleContext, sessionId?: string | null): Pr
       sort: pl.sort,
     });
   }
-  const connections: ConnectionDto[] = base.conns.filter((c) => live.has(c.aId) && live.has(c.bId)).map((c) => ({ a: c.aId, b: c.bId, kind: c.kind, note: c.note }));
+  const connections: ConnectionDto[] = base.conns
+    .filter((c) => live.has(c.aId) && live.has(c.bId))
+    .map((c) => ({ a: c.aId, b: c.bId, kind: c.kind, note: c.note }));
   return {
     session: base.current ? toSession(base.current) : null,
     openSession: base.open ? toSession(base.open) : null,
@@ -111,7 +128,9 @@ export async function loadMap(ctx: ModuleContext, sessionId?: string | null): Pr
     groups: base.groups,
     people,
     connections,
-    disciples: base.manual.filter((d) => live.has(d.makerId) && live.has(d.discipleId)).map((d) => ({ makerId: d.makerId, discipleId: d.discipleId })),
+    disciples: base.manual
+      .filter((d) => live.has(d.makerId) && live.has(d.discipleId))
+      .map((d) => ({ makerId: d.makerId, discipleId: d.discipleId })),
     settings,
   };
 }

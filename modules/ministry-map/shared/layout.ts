@@ -139,12 +139,14 @@ export function layoutMap(
       });
     } else {
       const maxCols = Math.max(1, Math.floor((w - 2 * PAD - 2 * BOX_PAD) / CELL_W));
-      const specs: { dgroupId: string | null; name: string; kind: 'box' | 'unassigned'; members: LayoutPerson[] }[] = visGroups.map((g) => ({
-        dgroupId: g.id,
-        name: g.name,
-        kind: 'box',
-        members: inTier.filter((p) => p.dgroupId === g.id),
-      }));
+      const specs: { dgroupId: string | null; name: string; kind: 'box' | 'unassigned'; members: LayoutPerson[] }[] = visGroups.map(
+        (g) => ({
+          dgroupId: g.id,
+          name: g.name,
+          kind: 'box',
+          members: inTier.filter((p) => p.dgroupId === g.id),
+        }),
+      );
       const known = new Set(visGroups.map((g) => g.id));
       const loose = inTier.filter((p) => !p.dgroupId || !known.has(p.dgroupId));
       if (loose.length > 0 || opts.showEmptyUnassigned) {
