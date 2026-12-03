@@ -120,3 +120,16 @@ export const enabledModules = async (db: Db, communityId: string) =>
       .from(communityModule)
       .where(and(eq(communityModule.communityId, communityId), eq(communityModule.enabled, true)))
   ).map((r) => r.moduleKey);
+
+/** Idempotent: add default person statuses that older house churches lack (e.g. Not attending), without touching edits. */
+export async function ensureDefaultStatuses(db: Db, communityId: string) {
+  const have = await db.select().from(listItem).where(and(eq(listItem.communityId, communityId), eq(listItem.list, 'status')));
+  const keys = new Set(have.map((r) => r.key));
+  const missing = DEFAULT_STATUSES.filter(([key]) => !keys.has(key));
+  if (!missing.length) return;
+  const position = have.reduce((m, r) => Math.max(m, r.position), -1) + 1;
+  await db
+    .insert(listItem)
+    .values(missing.map(([key, label], i) => ({ communityId, list: 'status' as const, key, label, position: position + i })))
+    .onConflictDoNothing();
+}
