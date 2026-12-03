@@ -47,7 +47,12 @@ export function createAuth(
         : {},
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     user: { additionalFields: { personId: { type: 'string', required: false, input: false } } },
-    advanced: { database: { generateId: () => uuidv7() }, useSecureCookies: env.APP_URL.startsWith('https') },
+    advanced: {
+      database: { generateId: () => uuidv7() },
+      useSecureCookies: env.APP_URL.startsWith('https'),
+      // Behind Fly's proxy the real client address is in Fly-Client-IP (X-Forwarded-For can be spoofed); used for rate limits.
+      ipAddress: { ipAddressHeaders: ['fly-client-ip'] },
+    },
     databaseHooks: {
       user: {
         create: {
@@ -119,5 +124,16 @@ export async function ensureFirstRun(db: Db, env: Env): Promise<{ personId: stri
   await getOrCreateChurch(db);
   const [p] = await db.insert(person).values({ firstName: 'Church', lastName: 'Admin', email, communityId: null }).returning();
   await db.insert(grant).values({ communityId: null, personId: p!.id, permission: 'church.admin' });
+  return { personId: p!.id, token: await createInviteToken(db, p!.id) };
+}
+
+/** First run, developer: DEVELOPER_EMAIL gets a directory person (no house church, no grants) so the reserved address always belongs to a seeded person. */
+export async function ensureDeveloperPerson(db: Db, env: Env): Promise<{ personId: string; token: string } | null> {
+  const email = env.DEVELOPER_EMAIL?.trim().toLowerCase();
+  if (!email) return null;
+  const [existing] = await db.select().from(person).where(sql`lower(${person.email}) = ${email}`);
+  if (existing) return null;
+  await getOrCreateChurch(db);
+  const [p] = await db.insert(person).values({ firstName: 'Developer', lastName: '', email, communityId: null }).returning();
   return { personId: p!.id, token: await createInviteToken(db, p!.id) };
 }

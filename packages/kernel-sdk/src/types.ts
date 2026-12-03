@@ -201,6 +201,23 @@ export interface EventsService {
   publish(tx: Db, type: string, payload: unknown, actor?: Ref): Promise<void>;
 }
 
+export interface OutboxService {
+  /**
+   * Record a side effect your module would have performed, instead of performing it (the Dev outbox, visible to the developer).
+   * Use it when `ctx.release.mode === 'develop'`: e.g. hold a Google Calendar write
+   * (`await ctx.outbox.hold('calendar', { subject: 'Create event', ... })`) and return. `payload` is stored as-is (JSON).
+   */
+  hold(kind: 'job' | 'calendar', payload: { subject?: string } & Record<string, unknown>): Promise<void>;
+}
+
+/** The kernel services that read and write core tables, bound to a transaction you opened with `ctx.tx` (see `ctx.inTx`). */
+export interface TxServices {
+  directory: DirectoryService;
+  meetings: MeetingsService;
+  notes: NotesService;
+  settings: SettingsService;
+}
+
 export interface CapabilitiesService {
   /** Single-provider capability. Returns null when no provider is available (degrade silently). */
   call<N extends SingleCapabilityName>(name: N, input: CapabilityInput<N>): Promise<CapabilityOutput<N> | null>;
@@ -232,6 +249,16 @@ export interface ModuleContext {
   canAny(permission: string): Promise<boolean>;
   /** Throws FORBIDDEN unless can(). */
   assertCan(permission: string, scope?: string): Promise<void>;
+  /** This module's release mode right now: 'develop' (hold side effects), 'test' (real, but emails only reach the developer) or 'live'. */
+  release: { mode: ReleaseMode };
+  /** Hold a side effect in the Dev outbox (see OutboxService). */
+  outbox: OutboxService;
+  /**
+   * The same `directory`, `meetings`, `notes` and `settings` services, but running inside `tx` (from `ctx.tx`), so your rows and the
+   * kernel's rows commit or roll back together, under the same row level security setting. The plain `ctx.directory` etc. use their own
+   * connection and are not part of your transaction.
+   */
+  inTx(tx: Db): TxServices;
   /** Check a permission for some other person (e.g. who may be notified). */
   personCan(personId: string, permission: string, scope?: string): Promise<boolean>;
   capabilities: CapabilitiesService;

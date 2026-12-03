@@ -27,9 +27,16 @@ export async function loadGrants(db: Db, personId: string, communityId: string |
     .select({ permission: grant.permission, scope: grant.scope, communityId: grant.communityId })
     .from(grant)
     .where(where);
-  // install-wide rows may only ever carry church.admin
+  return filterGrantRows(rows);
+}
+
+/**
+ * Install-wide rows (community null) may only ever carry church.admin, and church.admin is only ever install-wide:
+ * a church.admin row tied to a house church (e.g. written straight into a group) grants nothing.
+ */
+export function filterGrantRows(rows: { permission: string; scope: string | null; communityId: string | null }[]): GrantRule[] {
   return rows
-    .filter((r) => r.communityId !== null || r.permission === 'church.admin')
+    .filter((r) => (r.communityId === null ? r.permission === 'church.admin' : r.permission !== 'church.admin'))
     .map((r) => ({ permission: r.permission, scope: r.scope }));
 }
 

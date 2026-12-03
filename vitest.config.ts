@@ -1,6 +1,6 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   test: {
     include: [
       'packages/*/tests/**/*.test.{ts,tsx}',
@@ -9,5 +9,7 @@ export default defineConfig({
       'apps/*/tests/**/*.test.ts',
     ],
     environment: 'node',
+    // .env (DATABASE_URL, ...) for tests that use the local database; real environment variables win.
+    env: { ...loadEnv(mode, process.cwd(), ''), ...(process.env as Record<string, string>) },
   },
-});
+}));

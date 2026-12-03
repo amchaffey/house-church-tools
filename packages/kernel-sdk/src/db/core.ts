@@ -351,9 +351,15 @@ export const meeting = core.table(
     title: text('title'),
     location: text('location'),
     note: text('note'),
+    /** The pattern day (house church local date) this meeting was planned for. Kept when the meeting is moved, so the sweep never recreates it. */
+    patternDate: date('pattern_date', { mode: 'string' }),
     createdAt: createdAt(),
   },
-  (t) => [unique('meeting_start_uq').on(t.communityId, t.startsAt), index('meeting_start_idx').on(t.startsAt)],
+  (t) => [
+    unique('meeting_start_uq').on(t.communityId, t.startsAt),
+    unique('meeting_pattern_date_uq').on(t.communityId, t.patternDate),
+    index('meeting_start_idx').on(t.startsAt),
+  ],
 );
 
 /* ---- Notify / events ---- */
@@ -387,3 +393,19 @@ export const eventOutbox = core.table('event_outbox', {
   occurredAt: ts('occurred_at').notNull().defaultNow(),
   dispatchedAt: ts('dispatched_at'),
 });
+
+/** Delivery of one event to one module: delivered, failed (will retry), dead (gave up), held (module in Develop; replayed once released). */
+export const eventDelivery = core.table(
+  'event_delivery',
+  {
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => eventOutbox.id, { onDelete: 'cascade' }),
+    moduleKey: text('module_key').notNull(),
+    status: text('status', { enum: ['delivered', 'failed', 'dead', 'held'] }).notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.moduleKey] }), index('event_delivery_status_idx').on(t.status)],
+);
