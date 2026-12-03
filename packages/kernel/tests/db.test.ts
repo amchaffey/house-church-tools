@@ -1,6 +1,18 @@
 import { defineEmail } from '@hct/kernel-sdk';
 import { EmailShell } from '@hct/kernel-sdk/email';
-import { eq, eventDelivery, eventOutbox, grant, moduleRelease, moduleSeeded } from '@hct/kernel-sdk/db';
+import {
+  authAccount,
+  authSession,
+  authUser,
+  authVerification,
+  eq,
+  eventDelivery,
+  invite,
+  eventOutbox,
+  grant,
+  moduleRelease,
+  moduleSeeded,
+} from '@hct/kernel-sdk/db';
 import { sql } from 'drizzle-orm';
 import { createElement } from 'react';
 import { z } from 'zod';
@@ -110,6 +122,28 @@ describe.skipIf(!ready)('directory households', () => {
     const updated = await dir.updatePerson(c.people[0]!.id, { email: email('new') });
     expect(updated.email).toMatch(/^new-/);
   });
+
+  it('a changed sign-in email also drops linked social accounts, unused invites and pending tokens', async () => {
+    const c = await makeCommunity(db, 'D4', [{ firstName: 'A', email: email('before') }]);
+    const pid = c.people[0]!.id;
+    const uid = `u-${rid()}`;
+    await db.insert(authUser).values({ id: uid, name: 'A', email: c.people[0]!.email!, emailVerified: true, personId: pid } as never);
+    await db.insert(authAccount).values([
+      { id: `${uid}-c`, userId: uid, accountId: uid, providerId: 'credential' },
+      { id: `${uid}-g`, userId: uid, accountId: 'g1', providerId: 'google' },
+    ]);
+    await db.insert(authSession).values({ id: `${uid}-s`, userId: uid, token: `t-${uid}`, expiresAt: new Date(Date.now() + 1e6) } as never);
+    await db
+      .insert(authVerification)
+      .values({ id: `${uid}-v`, identifier: `reset-password:${uid}`, value: uid, expiresAt: new Date(Date.now() + 1e6) });
+    await db.insert(invite).values({ personId: pid, tokenHash: `h-${uid}` });
+    await createDirectory(db, c.communityId).updatePerson(pid, { email: email('after') });
+    expect((await db.select().from(authAccount).where(eq(authAccount.userId, uid))).map((a) => a.providerId)).toEqual(['credential']);
+    expect(await db.select().from(authSession).where(eq(authSession.userId, uid))).toHaveLength(0);
+    expect(await db.select().from(authVerification).where(eq(authVerification.value, uid))).toHaveLength(0);
+    const inv = await db.select().from(invite).where(eq(invite.personId, pid));
+    expect(inv.every((i) => i.usedAt)).toBe(true);
+  });
 });
 
 describe.skipIf(!ready)('seeding and sweeps', () => {
@@ -122,7 +156,9 @@ describe.skipIf(!ready)('seeding and sweeps', () => {
     await Promise.all([1, 2, 3, 4].map(() => seedModuleDefaults(db, registry, communityId)));
     const rows = await db.select().from(grant).where(eq(grant.communityId, communityId));
     expect(rows.filter((g) => g.permission === `${id}.access`)).toHaveLength(1);
-    expect(await db.select().from(moduleSeeded).where(eq(moduleSeeded.communityId, communityId))).toHaveLength(1);
+    expect(
+      (await db.select().from(moduleSeeded).where(eq(moduleSeeded.communityId, communityId))).filter((r) => r.moduleKey === id),
+    ).toHaveLength(1);
   });
 
   it('sweep skips while another run holds the advisory lock', async () => {
@@ -194,7 +230,20 @@ describe.skipIf(!ready)('leaders and bulk invite', () => {
     await db.delete(grant).where(sql`${grant.communityId} = ${communityId} and ${grant.permission} = 'core.notes.leaders'`);
     await ensureLeaderGrants(db, communityId);
     await ensureLeaderGrants(db, communityId);
-    expect(await count()).toBe(1);
+    expect(await count()).toBe(0); // an admin's removal sticks
+  });
+  it('the backfill grants once for a house church created before the grant existed', async () => {
+    const { ensureLeaderGrants } = await import('../src/communities.ts');
+    const { communityId } = await createCommunity(db, new ModuleRegistry([]), { name: 'L2' });
+    await db.delete(grant).where(sql`${grant.communityId} = ${communityId} and ${grant.permission} = 'core.notes.leaders'`);
+    await db
+      .delete(moduleSeeded)
+      .where(sql`${moduleSeeded.communityId} = ${communityId} and ${moduleSeeded.moduleKey} = 'core:leaders-notes-grant'`);
+    await ensureLeaderGrants(db, communityId);
+    await ensureLeaderGrants(db, communityId);
+    expect(
+      (await db.select().from(grant).where(eq(grant.communityId, communityId))).filter((g) => g.permission === 'core.notes.leaders'),
+    ).toHaveLength(1);
   });
   it('emailInUse sees every house church and answers only yes or no', async () => {
     const e = email('taken');

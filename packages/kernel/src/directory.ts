@@ -1,6 +1,19 @@
 import type { Db, DirectoryGroup, DirectoryService, FieldDef, Household, PeopleQuery, Person, PersonInput } from '@hct/kernel-sdk';
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from '@hct/kernel-sdk/db';
-import { authSession, authUser, fieldDef, group, groupMember, household, householdMember, listItem, person } from '@hct/kernel-sdk/db';
+import {
+  authAccount,
+  authSession,
+  authUser,
+  authVerification,
+  invite,
+  fieldDef,
+  group,
+  groupMember,
+  household,
+  householdMember,
+  listItem,
+  person,
+} from '@hct/kernel-sdk/db';
 import { ORPCError } from '@orpc/server';
 
 /** Status key for people who no longer come: hidden from default lists and pickers. */
@@ -204,12 +217,17 @@ export function createDirectory(db: Db, communityId: string, opts: DirectoryOpti
         .orderBy(asc(group.name));
       if (!gs.length) return [];
       const ms = await db
-        .select()
+        .select({ groupId: groupMember.groupId, personId: groupMember.personId })
         .from(groupMember)
+        .innerJoin(person, eq(person.id, groupMember.personId))
         .where(
-          inArray(
-            groupMember.groupId,
-            gs.map((g) => g.id),
+          and(
+            inArray(
+              groupMember.groupId,
+              gs.map((g) => g.id),
+            ),
+            inCommunity,
+            isNull(person.archivedAt),
           ),
         );
       return gs.map((g) => ({
@@ -251,6 +269,16 @@ export function createDirectory(db: Db, communityId: string, opts: DirectoryOpti
             await tx.update(authUser).set({ email: newEmail, updatedAt: new Date() }).where(eq(authUser.id, user.id));
             // A changed sign-in email ends every open session of that account.
             await tx.delete(authSession).where(eq(authSession.userId, user.id));
+            // ...and so does everything else that could still sign in as the old identity: linked social accounts
+            // (the password account stays: it is keyed to the user), unused invites, pending reset/verification tokens.
+            await tx.delete(authAccount).where(and(eq(authAccount.userId, user.id), ne(authAccount.providerId, 'credential')));
+            await tx
+              .update(invite)
+              .set({ usedAt: new Date() })
+              .where(and(eq(invite.personId, id), isNull(invite.usedAt)));
+            await tx
+              .delete(authVerification)
+              .where(or(eq(authVerification.value, user.id), eq(authVerification.identifier, normEmail(before.email) ?? '')));
           }
         }
         const [r] = await tx.update(person).set(values).where(eq(person.id, id)).returning();

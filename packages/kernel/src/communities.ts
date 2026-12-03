@@ -29,19 +29,23 @@ export const DEFAULT_MEETING_KINDS = [
   ['no_childcare', 'No childcare'],
 ] as const;
 
-/** Leaders can read notes marked Leaders. Idempotent backfill for house churches created before this grant existed. */
+const LEADERS_NOTES_MARKER = 'core:leaders-notes-grant';
+
+/** Leaders can read notes marked Leaders. Backfill for house churches created before this grant existed: runs once (marker), so an admin's removal sticks. */
 export async function ensureLeaderGrants(db: Db, communityId: string) {
+  const [claimed] = await db
+    .insert(moduleSeeded)
+    .values({ communityId, moduleKey: LEADERS_NOTES_MARKER })
+    .onConflictDoNothing()
+    .returning();
+  if (!claimed) return;
   const [leaders] = await db
     .select()
     .from(group)
     .where(and(eq(group.communityId, communityId), eq(group.kind, 'leaders')));
   if (!leaders) return;
-  const [has] = await db
-    .select({ id: grant.id })
-    .from(grant)
-    .where(and(eq(grant.groupId, leaders.id), eq(grant.permission, 'core.notes.leaders')))
-    .limit(1);
-  if (!has) await db.insert(grant).values({ communityId, groupId: leaders.id, permission: 'core.notes.leaders' });
+  await db.insert(grant).values({ communityId, groupId: leaders.id, permission: 'core.notes.leaders' });
+  await db.insert(moduleSeeded).values({ communityId, moduleKey: LEADERS_NOTES_MARKER }).onConflictDoNothing();
 }
 
 export async function getOrCreateChurch(db: Db, name = 'My Church') {
@@ -108,6 +112,7 @@ export async function createCommunity(db: Db, registry: ModuleRegistry, input: N
   await db.insert(grant).values({ communityId, groupId: admins.id, permission: '*' });
   const leaders = gs.find((g) => g.kind === 'leaders')!;
   await db.insert(grant).values({ communityId, groupId: leaders.id, permission: 'core.notes.leaders' });
+  await db.insert(moduleSeeded).values({ communityId, moduleKey: LEADERS_NOTES_MARKER }).onConflictDoNothing();
   await db
     .insert(listItem)
     .values([

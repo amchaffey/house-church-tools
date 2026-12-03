@@ -45,6 +45,8 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
     const given = Buffer.from(c.req.header('x-wake-secret') ?? '');
     const want = Buffer.from(secret);
     if (given.length !== want.length || !timingSafeEqual(given, want)) return c.json({ message: 'Not found' }, 404);
+    // A sweep can outlast Bun's idle timeout: switch it off for this request.
+    (c.env as { timeout?: (req: Request, s: number) => void } | undefined)?.timeout?.(c.req.raw, 0);
     await kernel.sweep();
     return c.json({ ok: true });
   });

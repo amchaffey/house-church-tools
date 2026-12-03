@@ -221,7 +221,7 @@ export class Kernel {
         if ((opts?.crossCommunityUpdate || opts?.churchAdmin) && !(manifest && crossCommunityUpdate(manifest)))
           throw new Error(`Module "${o.moduleId}" has not declared tenancy.crossCommunityUpdate`);
         if (opts?.churchAdmin && !(user && evaluateCan(await myGrants(), 'church.admin')))
-          throw new Error('churchAdmin transactions are only for church admins');
+          throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
         const r = await k.db.transaction(async (tx) => {
           await tx.execute(
             sql`select set_config('app.community_id', ${communityId}, true), set_config('app.cross_community', ${opts?.crossCommunity ? 'on' : 'off'}, true), set_config('app.cross_update', ${opts?.crossCommunityUpdate ? 'on' : 'off'}, true), set_config('app.church_admin', ${opts?.churchAdmin ? 'on' : 'off'}, true)`,
