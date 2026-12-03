@@ -41,40 +41,89 @@ const P: [string, string, number, 'adult' | 'child', string, string, string, str
 
 const hhIds: string[] = [];
 for (const [name, address] of HH) {
-  const [ex] = await db.select().from(household).where(and(eq(household.communityId, communityId), eq(household.name, name)));
+  const [ex] = await db
+    .select()
+    .from(household)
+    .where(and(eq(household.communityId, communityId), eq(household.name, name)));
   hhIds.push(ex?.id ?? (await db.insert(household).values({ communityId, name, address }).returning())[0]!.id);
 }
 const groupIds = new Map<string, string>();
 for (const g of ['Shepherds', 'Worship team', 'Teachers', 'Meal team']) {
-  const [ex] = await db.select().from(group).where(and(eq(group.communityId, communityId), eq(group.name, g)));
+  const [ex] = await db
+    .select()
+    .from(group)
+    .where(and(eq(group.communityId, communityId), eq(group.name, g)));
   groupIds.set(g, ex?.id ?? (await db.insert(group).values({ communityId, name: g }).returning())[0]!.id);
 }
-const [leaders] = await db.select().from(group).where(and(eq(group.communityId, communityId), eq(group.kind, 'leaders')));
+const [leaders] = await db
+  .select()
+  .from(group)
+  .where(and(eq(group.communityId, communityId), eq(group.kind, 'leaders')));
 groupIds.set('Leaders', leaders!.id);
 
 const defs = [
   { key: 'childcare_cleared', label: 'Childcare cleared', type: 'boolean' as const, showInDirectory: true, options: [] as string[] },
   { key: 'baptized', label: 'Baptized', type: 'boolean' as const, showInDirectory: false, options: [] },
   { key: 'tshirt', label: 'T-shirt size', type: 'select' as const, showInDirectory: false, options: ['S', 'M', 'L', 'XL'] },
-  { key: 'gifts', label: 'Spiritual gifts', type: 'multiselect' as const, showInDirectory: false, options: ['Teaching', 'Hospitality', 'Mercy', 'Service'] },
+  {
+    key: 'gifts',
+    label: 'Spiritual gifts',
+    type: 'multiselect' as const,
+    showInDirectory: false,
+    options: ['Teaching', 'Hospitality', 'Mercy', 'Service'],
+  },
   { key: 'invited_by', label: 'Invited by', type: 'person' as const, showInDirectory: false, options: [] },
 ];
 for (const [i, d] of defs.entries())
-  await db.insert(fieldDef).values({ ...d, communityId, position: i }).onConflictDoNothing();
+  await db
+    .insert(fieldDef)
+    .values({ ...d, communityId, position: i })
+    .onConflictDoNothing();
 
 const ids: Record<string, string> = {};
 for (const [first, last, h, role, status, email, phone, groups] of P) {
-  const [ex] = email ? await db.select().from(person).where(eq(person.email, email)) : await db.select().from(person).where(and(eq(person.firstName, first), eq(person.lastName, last)));
+  const [ex] = email
+    ? await db.select().from(person).where(eq(person.email, email))
+    : await db
+        .select()
+        .from(person)
+        .where(and(eq(person.firstName, first), eq(person.lastName, last)));
   const custom = role === 'adult' && status === 'member' ? { childcare_cleared: first.length % 2 === 0, baptized: true, tshirt: 'M' } : {};
-  const p = ex ?? (await db.insert(person).values({ communityId, firstName: first, lastName: last, email: email || null, phone: phone || null, status, custom, birthday: '1988-03-14' }).returning())[0]!;
+  const p =
+    ex ??
+    (
+      await db
+        .insert(person)
+        .values({
+          communityId,
+          firstName: first,
+          lastName: last,
+          email: email || null,
+          phone: phone || null,
+          status,
+          custom,
+          birthday: '1988-03-14',
+        })
+        .returning()
+    )[0]!;
   ids[first] = p.id;
   if (h >= 0) await db.insert(householdMember).values({ householdId: hhIds[h]!, personId: p.id, role }).onConflictDoNothing();
-  for (const g of groups) await db.insert(groupMember).values({ groupId: groupIds.get(g)!, personId: p.id }).onConflictDoNothing();
+  for (const g of groups)
+    await db
+      .insert(groupMember)
+      .values({ groupId: groupIds.get(g)!, personId: p.id })
+      .onConflictDoNothing();
 }
 const [hasNote] = await db.select().from(note).where(eq(note.personId, ids.Grace!));
 if (!hasNote)
   await db.insert(note).values([
-    { communityId, personId: ids.Grace!, authorId: ids.Tom!, body: 'Asked about leading the new D-Group in spring. Wants to talk after Christmas.', visibility: 'leaders' },
+    {
+      communityId,
+      personId: ids.Grace!,
+      authorId: ids.Tom!,
+      body: 'Asked about leading the new D-Group in spring. Wants to talk after Christmas.',
+      visibility: 'leaders',
+    },
     { communityId, personId: ids.Grace!, authorId: ids.Carmen!, body: 'Welcomed the Ahmeds, offered rides.', visibility: 'community' },
   ]);
 console.log(`Sample data ready: ${P.length} people, ${HH.length} households.`);

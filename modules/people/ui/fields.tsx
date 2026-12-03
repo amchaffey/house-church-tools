@@ -28,9 +28,17 @@ export function FieldInput(props: { def: FieldDefDto; value: unknown; onChange: 
       <Label htmlFor={id}>{def.label}</Label>
       {def.type === 'text' ? <Input id={id} value={(value as string) ?? ''} onChange={(e) => props.onChange(e.target.value)} /> : null}
       {def.type === 'number' ? (
-        <Input id={id} type="number" inputMode="decimal" value={(value as number | string | undefined) ?? ''} onChange={(e) => props.onChange(e.target.value)} />
+        <Input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          value={(value as number | string | undefined) ?? ''}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
       ) : null}
-      {def.type === 'date' ? <Input id={id} type="date" value={(value as string) ?? ''} onChange={(e) => props.onChange(e.target.value)} /> : null}
+      {def.type === 'date' ? (
+        <Input id={id} type="date" value={(value as string) ?? ''} onChange={(e) => props.onChange(e.target.value)} />
+      ) : null}
       {def.type === 'select' ? (
         <Select
           aria-label={def.label}
@@ -45,16 +53,17 @@ export function FieldInput(props: { def: FieldDefDto; value: unknown; onChange: 
             const cur = Array.isArray(value) ? (value as string[]) : [];
             return (
               <label key={o} className="flex min-h-9 items-center gap-2 text-[15px]">
-                <Checkbox checked={cur.includes(o)} onCheckedChange={(c) => props.onChange(c === true ? [...cur, o] : cur.filter((x) => x !== o))} />
+                <Checkbox
+                  checked={cur.includes(o)}
+                  onCheckedChange={(c) => props.onChange(c === true ? [...cur, o] : cur.filter((x) => x !== o))}
+                />
                 {o}
               </label>
             );
           })}
         </div>
       ) : null}
-      {def.type === 'person' ? (
-        <PersonPicker id={id} value={(value as string) || null} onChange={(v) => props.onChange(v ?? '')} />
-      ) : null}
+      {def.type === 'person' ? <PersonPicker id={id} value={(value as string) || null} onChange={(v) => props.onChange(v ?? '')} /> : null}
     </div>
   );
 }

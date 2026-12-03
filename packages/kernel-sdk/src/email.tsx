@@ -104,7 +104,9 @@ export function EmailShell(props: {
 
 export function EmailHeading(props: { children: ReactNode }) {
   return (
-    <Text style={{ fontSize: 22, lineHeight: '29px', fontWeight: 700, letterSpacing: '-0.01em', margin: '0 0 10px', color: EMAIL_COLORS.ink }}>
+    <Text
+      style={{ fontSize: 22, lineHeight: '29px', fontWeight: 700, letterSpacing: '-0.01em', margin: '0 0 10px', color: EMAIL_COLORS.ink }}
+    >
       {props.children}
     </Text>
   );
@@ -155,10 +157,7 @@ export function EmailButton(props: { href: string; children: ReactNode; variant?
 }
 
 /** Two answers side by side on desktop, stacked on phones ("I'm coming" / "Can't make it"). */
-export function EmailButtons(props: {
-  primary: { href: string; label: string };
-  secondary: { href: string; label: string };
-}) {
+export function EmailButtons(props: { primary: { href: string; label: string }; secondary: { href: string; label: string } }) {
   return (
     <Section style={{ margin: '0 0 16px' }}>
       <Row>
@@ -186,7 +185,9 @@ export function EmailMeetingBox(props: { heading: ReactNode; rows: [label: strin
       </Row>
       {props.rows.map(([label, value]) => (
         <Row key={label} style={{ borderTop: `1px solid ${EMAIL_COLORS.hairline}` }}>
-          <Column style={{ width: 96, padding: '9px 0 9px 14px', color: EMAIL_COLORS.muted, fontSize: 14, verticalAlign: 'top' }}>{label}</Column>
+          <Column style={{ width: 96, padding: '9px 0 9px 14px', color: EMAIL_COLORS.muted, fontSize: 14, verticalAlign: 'top' }}>
+            {label}
+          </Column>
           <Column style={{ padding: '9px 14px 9px 10px', fontSize: 15, verticalAlign: 'top' }}>{value}</Column>
         </Row>
       ))}

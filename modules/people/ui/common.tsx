@@ -26,7 +26,8 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 
 export function useStatusLabel() {
   const meta = useMeta();
-  return (key: string) => meta.data?.statuses.find((s) => s.key === key)?.label ?? key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  return (key: string) =>
+    meta.data?.statuses.find((s) => s.key === key)?.label ?? key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
 
 export function formatBirthday(iso: string | null | undefined) {

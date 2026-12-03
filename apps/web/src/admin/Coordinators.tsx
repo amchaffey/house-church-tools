@@ -24,14 +24,21 @@ export function Coordinators() {
     onSuccess: refresh,
     onError: (e) => toast(errText(e)),
   });
-  const remove = useMutation({ mutationFn: (id: string) => kernel.grants.remove({ id }), onSuccess: refresh, onError: (e) => toast(errText(e)) });
+  const remove = useMutation({
+    mutationFn: (id: string) => kernel.grants.remove({ id }),
+    onSuccess: refresh,
+    onError: (e) => toast(errText(e)),
+  });
   const editRow = RESPONSIBILITIES.find((r) => r.key === editing);
 
   return (
     <AdminFrame>
-      <PageHeader title="Coordinators" description="Who runs what. Each row is a permission grant (for schedules, limited to one schedule type), so changing it here changes the grant." />
+      <PageHeader
+        title="Coordinators"
+        description="Who runs what. Each row is a permission grant (for schedules, limited to one schedule type), so changing it here changes the grant."
+      />
       {perms.isPending ? (
-        <div className="h-40 animate-pulse rounded-lg border bg-card" aria-label="Loading" />
+        <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
       ) : rows.length === 0 ? (
         <EmptyState icon={CalendarClock} text="No tool here has coordinators yet. They appear when Scheduling or Meals is installed." />
       ) : (
@@ -85,14 +92,23 @@ export function Coordinators() {
       )}
       <Sheet open={!!editRow} onOpenChange={(o) => !o && setEditing(null)}>
         {editRow ? (
-          <SheetContent title={`${editRow.label} coordinators`} description="Anyone listed can coordinate this responsibility." footer={<Button onClick={() => setEditing(null)}>Done</Button>}>
+          <SheetContent
+            title={`${editRow.label} coordinators`}
+            description="Anyone listed can coordinate this responsibility."
+            footer={<Button onClick={() => setEditing(null)}>Done</Button>}
+          >
             <div className="flex flex-col gap-3">
               {holders(editRow).length === 0 ? <p className="text-[14px] text-muted-foreground">No one yet.</p> : null}
               {holders(editRow).map((g) => (
                 <div key={g.id} className="flex items-center gap-2.5">
                   <Avatar person={{ id: g.personId as string, name: nameOf(g.personId as string) }} size={24} />
                   <span className="flex-1">{nameOf(g.personId as string)}</span>
-                  <button type="button" aria-label={`Remove ${nameOf(g.personId as string)}`} className="rounded-md p-2 hover:bg-muted" onClick={() => remove.mutate(g.id)}>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${nameOf(g.personId as string)}`}
+                    className="rounded-md p-2 hover:bg-muted"
+                    onClick={() => remove.mutate(g.id)}
+                  >
                     <X className="size-4" />
                   </button>
                 </div>

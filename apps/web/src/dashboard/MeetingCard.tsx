@@ -3,7 +3,8 @@ import { Slot, useCapability, useModuleUis, useMe } from '@hct/kernel-sdk/client
 import { UiLink, cn } from '@hct/ui';
 import { MapPin } from 'lucide-react';
 
-export const fmt = (d: Date, tz: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: tz, ...o }).format(d);
+export const fmt = (d: Date, tz: string, o: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, ...o }).format(d);
 
 /** Date block (weekday, day, month) in the accent colors; struck through when cancelled. */
 export function MeetingDate(props: { meeting: Pick<MeetingSummary, 'startsAt' | 'status'>; tz: string; className?: string }) {
@@ -32,7 +33,13 @@ export function MeetingCard(props: { meeting: MeetingSummary; tz: string; title:
   const available = new Set(me.modules.map((m) => m.id));
   const hasActions = uis.some((m) => available.has(m.id) && m.ui.slots?.['meeting.actions']);
   return (
-    <section aria-label="Next meeting" className={cn('grid overflow-hidden rounded-lg border bg-card', hasActions ? 'min-[760px]:grid-cols-[150px_minmax(0,1fr)_300px]' : 'min-[760px]:grid-cols-[150px_minmax(0,1fr)]')}>
+    <section
+      aria-label="Next meeting"
+      className={cn(
+        'grid overflow-hidden rounded-lg border bg-card',
+        hasActions ? 'min-[760px]:grid-cols-[150px_minmax(0,1fr)_300px]' : 'min-[760px]:grid-cols-[150px_minmax(0,1fr)]',
+      )}
+    >
       <div className="flex items-center gap-4 bg-accent px-5 py-4 text-primary min-[760px]:flex-col min-[760px]:justify-center min-[760px]:gap-0.5">
         <MeetingDate meeting={meeting} tz={tz} />
       </div>

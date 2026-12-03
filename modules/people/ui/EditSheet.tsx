@@ -39,7 +39,12 @@ const blank = (status: string): Form => ({
 });
 
 /** Add or edit a person: required first and last name, then everything optional, then every custom field by type. */
-export function PersonSheet(props: { open: boolean; onOpenChange: (o: boolean) => void; person?: PersonRow; onSaved?: (id: string) => void }) {
+export function PersonSheet(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  person?: PersonRow;
+  onSaved?: (id: string) => void;
+}) {
   const meta = useMeta();
   const qc = useQueryClient();
   const { person } = props;
@@ -71,7 +76,11 @@ export function PersonSheet(props: { open: boolean; onOpenChange: (o: boolean) =
   const save = useMutation({
     mutationFn: async () => {
       const household =
-        f.household === NONE ? null : f.household === NEW ? { newName: f.newHousehold.trim() || f.lastName.trim(), role: f.role } : { householdId: f.household, role: f.role };
+        f.household === NONE
+          ? null
+          : f.household === NEW
+            ? { newName: f.newHousehold.trim() || f.lastName.trim(), role: f.role }
+            : { householdId: f.household, role: f.role };
       const body = {
         firstName: f.firstName,
         lastName: f.lastName,
@@ -136,7 +145,12 @@ export function PersonSheet(props: { open: boolean; onOpenChange: (o: boolean) =
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>Status</Label>
-            <Select aria-label="Status" value={f.status} onValueChange={(v) => set('status', v)} options={statuses.map((s) => ({ value: s.key, label: s.label }))} />
+            <Select
+              aria-label="Status"
+              value={f.status}
+              onValueChange={(v) => set('status', v)}
+              options={statuses.map((s) => ({ value: s.key, label: s.label }))}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="p-email">Email</Label>
@@ -160,7 +174,12 @@ export function PersonSheet(props: { open: boolean; onOpenChange: (o: boolean) =
               ]}
             />
             {f.household === NEW ? (
-              <Input aria-label="New household name" placeholder={f.lastName ? `${f.lastName} household` : 'Household name'} value={f.newHousehold} onChange={(e) => set('newHousehold', e.target.value)} />
+              <Input
+                aria-label="New household name"
+                placeholder={f.lastName ? `${f.lastName} household` : 'Household name'}
+                value={f.newHousehold}
+                onChange={(e) => set('newHousehold', e.target.value)}
+              />
             ) : null}
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -193,7 +212,13 @@ export function PersonSheet(props: { open: boolean; onOpenChange: (o: boolean) =
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="p-address">Address</Label>
-            <Input id="p-address" placeholder="Uses the household address" value={f.address} onChange={(e) => set('address', e.target.value)} autoComplete="off" />
+            <Input
+              id="p-address"
+              placeholder="Uses the household address"
+              value={f.address}
+              onChange={(e) => set('address', e.target.value)}
+              autoComplete="off"
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="p-birthday">Birthday</Label>

@@ -29,7 +29,8 @@ export const passwordResetEmail = defineEmail({
   name: 'Password reset',
   trigger: 'You select "Forgot password?"',
   subject: 'Reset your password',
-  opening: 'Hi {first_name}, someone asked to reset your password. Select the button to choose a new one. The link works once and expires in 1 hour.',
+  opening:
+    'Hi {first_name}, someone asked to reset your password. Select the button to choose a new one. The link works once and expires in 1 hour.',
   variables: ['first_name'],
   props: z.object({ url: z.string() }),
   render: ({ props, opening, community, recipient, appUrl }) => (

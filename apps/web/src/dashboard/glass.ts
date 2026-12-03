@@ -64,9 +64,29 @@ export function mixHex(hex: string, to: string, k: number): [number, number, num
 }
 
 type Weighted = [string, number][];
-const COOL: Weighted = [['#1F5FBF', 5], ['#2F7BE0', 5], ['#4A97EE', 4], ['#7DB9F5', 3], ['#2F5E9E', 3], ['#3B3FA0', 2], ['#6B3FA6', 1], ['#137A7A', 1], ['#A9D3FA', 2]];
-const WARM: Weighted = [['#FFF4D6', 4], ['#FBE7A6', 3], ['#F5F1E8', 3], ['#E9C45A', 1]];
-const HOT: Weighted = [['#C7261C', 3], ['#E2491F', 2], ['#B57A0E', 1], ['#B8396E', 1]];
+const COOL: Weighted = [
+  ['#1F5FBF', 5],
+  ['#2F7BE0', 5],
+  ['#4A97EE', 4],
+  ['#7DB9F5', 3],
+  ['#2F5E9E', 3],
+  ['#3B3FA0', 2],
+  ['#6B3FA6', 1],
+  ['#137A7A', 1],
+  ['#A9D3FA', 2],
+];
+const WARM: Weighted = [
+  ['#FFF4D6', 4],
+  ['#FBE7A6', 3],
+  ['#F5F1E8', 3],
+  ['#E9C45A', 1],
+];
+const HOT: Weighted = [
+  ['#C7261C', 3],
+  ['#E2491F', 2],
+  ['#B57A0E', 1],
+  ['#B8396E', 1],
+];
 
 export function drawGlass(cv: HTMLCanvasElement, seed: number): Glass | null {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -156,14 +176,25 @@ export function drawGlass(cv: HTMLCanvasElement, seed: number): Glass | null {
   const oy = -rnd() * ph;
   for (let y = oy; y < H; y += ph)
     for (let x = ox; x < W; x += pw)
-      split([[x, y], [x + pw, y], [x + pw, y + ph], [x, y + ph]], 0);
+      split(
+        [
+          [x, y],
+          [x + pw, y],
+          [x + pw, y + ph],
+          [x, y + ph],
+        ],
+        0,
+      );
 
   const out: Glass = { pieces: [], ox, oy, pw, ph };
   g.fillStyle = '#0d0e12';
   g.fillRect(0, 0, W, H);
   const path = (P: Pt[]) => {
     g.beginPath();
-    P.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    P.forEach(([x, y], i) => {
+      if (i) g.lineTo(x, y);
+      else g.moveTo(x, y);
+    });
     g.closePath();
   };
   for (const P of pieces) {
@@ -213,7 +244,10 @@ export function drawLight(cv: HTMLCanvasElement, GL: Glass, x: number, y: number
   const lit: [Piece, number][] = [];
   const path = (P: Pt[]) => {
     g.beginPath();
-    P.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+    P.forEach(([px, py], i) => {
+      if (i) g.lineTo(px, py);
+      else g.moveTo(px, py);
+    });
     g.closePath();
   };
   for (const p of GL.pieces) {

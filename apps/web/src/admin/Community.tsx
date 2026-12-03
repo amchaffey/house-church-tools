@@ -18,7 +18,16 @@ export function Community() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['community'], queryFn: () => kernel.community.get() });
   const c = q.data;
-  const [f, setF] = useState({ name: '', timezone: 'America/Chicago', meetingWeekday: 5, everyNWeeks: 1, startTime: '18:30', endTime: '21:30', patternStart: '', patternEnd: '' });
+  const [f, setF] = useState({
+    name: '',
+    timezone: 'America/Chicago',
+    meetingWeekday: 5,
+    everyNWeeks: 1,
+    startTime: '18:30',
+    endTime: '21:30',
+    patternStart: '',
+    patternEnd: '',
+  });
   useEffect(() => {
     if (c)
       setF({
@@ -42,7 +51,12 @@ export function Community() {
     onError: (e) => toast(errText(e)),
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
-  if (!c) return <AdminFrame><div className="h-40 animate-pulse rounded-lg border bg-card" aria-label="Loading" /></AdminFrame>;
+  if (!c)
+    return (
+      <AdminFrame>
+        <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
+      </AdminFrame>
+    );
   const tzs = [...new Set([f.timezone, ...zones()])];
   return (
     <AdminFrame>
@@ -72,7 +86,12 @@ export function Community() {
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
                 <Label>Meets on</Label>
-                <Select aria-label="Meets on" value={String(f.meetingWeekday)} onValueChange={(v) => set('meetingWeekday', Number(v))} options={DAYS.map((d, i) => ({ value: String(i), label: d }))} />
+                <Select
+                  aria-label="Meets on"
+                  value={String(f.meetingWeekday)}
+                  onValueChange={(v) => set('meetingWeekday', Number(v))}
+                  options={DAYS.map((d, i) => ({ value: String(i), label: d }))}
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Every</Label>
@@ -106,9 +125,17 @@ export function Community() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Time zone</Label>
-              <Select aria-label="Time zone" value={f.timezone} onValueChange={(v) => set('timezone', v)} options={tzs.map((z) => ({ value: z, label: z }))} />
+              <Select
+                aria-label="Time zone"
+                value={f.timezone}
+                onValueChange={(v) => set('timezone', v)}
+                options={tzs.map((z) => ({ value: z, label: z }))}
+              />
             </div>
-            <p className="text-[13px] text-muted-foreground">Meetings are created about 26 weeks ahead from this pattern. Cancel or change one meeting from its own page. Leave the dates empty to repeat with no end.</p>
+            <p className="text-[13px] text-muted-foreground">
+              Meetings are created about 26 weeks ahead from this pattern. Cancel or change one meeting from its own page. Leave the dates
+              empty to repeat with no end.
+            </p>
             <div>
               <Button type="submit" disabled={update.isPending}>
                 Save
@@ -120,17 +147,26 @@ export function Community() {
           <div className="grid gap-4 p-4 pt-2 sm:p-5 sm:pt-2">
             <div className="flex flex-wrap items-center gap-3">
               <span className="min-w-[180px] flex-1 text-[13px] text-muted-foreground">
-                The dashboard background is stained glass drawn in code from the tool colors, in the style of our church's windows. Pattern {c.glassSeed}.
+                The dashboard background is stained glass drawn in code from the tool colors, in the style of our church's windows. Pattern{' '}
+                {c.glassSeed}.
               </span>
               <Button variant="outline" size="sm" onClick={() => update.mutate({ glassSeed: Math.floor(Math.random() * 99991) + 1 })}>
                 <RefreshCw /> New pattern
               </Button>
             </div>
             <label className="flex items-start gap-3">
-              <Switch checked={c.glassEnabled} onCheckedChange={(v) => update.mutate({ glassEnabled: v })} aria-label="Stained-glass background" className="mt-0.5" />
+              <Switch
+                checked={c.glassEnabled}
+                onCheckedChange={(v) => update.mutate({ glassEnabled: v })}
+                aria-label="Stained-glass background"
+                className="mt-0.5"
+              />
               <span>
                 Show the stained-glass background
-                <span className="block text-[13px] text-muted-foreground">Light shines through it: it follows your mouse, otherwise crosses the screen like the sun (moon in dark mode). Off automatically for people who ask their device for reduced motion.</span>
+                <span className="block text-[13px] text-muted-foreground">
+                  Light shines through it: it follows your mouse, otherwise crosses the screen like the sun (moon in dark mode). Off
+                  automatically for people who ask their device for reduced motion.
+                </span>
               </span>
             </label>
           </div>

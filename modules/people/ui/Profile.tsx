@@ -69,7 +69,7 @@ function Profile({ personId }: { personId: string }) {
     onSuccess: refresh,
   });
 
-  if (q.isPending) return <div className="h-64 animate-pulse rounded-lg border bg-card" aria-label="Loading" />;
+  if (q.isPending) return <div className="h-64 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />;
   if (q.isError || !data || !person)
     return (
       <EmptyState
@@ -146,7 +146,7 @@ function Profile({ personId }: { personId: string }) {
         </p>
       ) : null}
 
-      <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Actions">
+      <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Actions">
         <Slot name="person.actions" props={{ person: personRef(person.id) }} />
         <Button variant="outline" size="sm" onClick={() => setNoting(true)}>
           <NotebookPen /> Note
@@ -162,15 +162,33 @@ function Profile({ personId }: { personId: string }) {
           <Card title="Contact">
             <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-2 text-[14px]">
               <dt className="text-muted-foreground">Email</dt>
-              <dd className="break-words">{person.email ? <a className="text-primary hover:underline" href={`mailto:${person.email}`}>{person.email}</a> : <None />}</dd>
+              <dd className="break-words">
+                {person.email ? (
+                  <a className="text-primary hover:underline" href={`mailto:${person.email}`}>
+                    {person.email}
+                  </a>
+                ) : (
+                  <None />
+                )}
+              </dd>
               <dt className="text-muted-foreground">Phone</dt>
-              <dd className="tabular">{person.phone ? <a className="text-primary hover:underline" href={`tel:${person.phone}`}>{person.phone}</a> : <None />}</dd>
+              <dd className="tabular">
+                {person.phone ? (
+                  <a className="text-primary hover:underline" href={`tel:${person.phone}`}>
+                    {person.phone}
+                  </a>
+                ) : (
+                  <None />
+                )}
+              </dd>
               <dt className="text-muted-foreground">Address</dt>
               <dd>
                 {person.effectiveAddress ? (
                   <>
                     {person.effectiveAddress}
-                    {!person.address && data.household?.address ? <span className="text-[13px] text-muted-foreground"> (household)</span> : null}
+                    {!person.address && data.household?.address ? (
+                      <span className="text-[13px] text-muted-foreground"> (household)</span>
+                    ) : null}
                   </>
                 ) : (
                   <None />
@@ -196,7 +214,11 @@ function Profile({ personId }: { personId: string }) {
                 <div className="mb-2 font-semibold">{data.household.name}</div>
                 <div className="grid gap-2">
                   {data.household.members.map((m) => (
-                    <UiLink key={m.personId} to={`/people/person/${m.personId}`} className="flex items-center gap-2 text-[14px] hover:underline">
+                    <UiLink
+                      key={m.personId}
+                      to={`/people/person/${m.personId}`}
+                      className="flex items-center gap-2 text-[14px] hover:underline"
+                    >
                       <Avatar person={{ id: m.personId, name: m.name }} size={24} />
                       {m.name}
                       <span className="text-[13px] text-muted-foreground">{m.role}</span>
@@ -327,7 +349,9 @@ function Notes(props: { personId: string; notes: NoteDto[]; onAdd: () => void; o
           <Plus /> Note
         </Button>
       </div>
-      {props.notes.length === 0 ? <p className="border-t px-4 py-4 text-[14px] text-muted-foreground sm:px-5">No notes you can see yet.</p> : null}
+      {props.notes.length === 0 ? (
+        <p className="border-t px-4 py-4 text-[14px] text-muted-foreground sm:px-5">No notes you can see yet.</p>
+      ) : null}
       {props.notes.map((n) => (
         <div key={n.id} className="grid gap-1 border-t px-4 py-3 sm:px-5">
           <div className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
@@ -415,7 +439,9 @@ function SignInCard(props: { personId: string; isAdmin: boolean; isMe: boolean }
             {s.providers.length ? ` with ${s.providers.map((p) => (p === 'google' ? 'Google' : 'a password')).join(' and ')}` : ''}.
           </div>
           <div className="text-[13px] text-muted-foreground">
-            {s.lastSignIn ? `Last signed in ${new Date(s.lastSignIn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Not signed in yet'}
+            {s.lastSignIn
+              ? `Last signed in ${new Date(s.lastSignIn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+              : 'Not signed in yet'}
           </div>
         </>
       ) : s.status === 'invited' ? (

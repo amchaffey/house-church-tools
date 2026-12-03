@@ -56,18 +56,19 @@ export interface ImportReport {
 export function parseBirthday(raw: string): string | null | undefined {
   const s = raw.trim();
   if (!s) return null;
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s);
   let y: number;
   let mo: number;
   let d: number;
-  if (m) {
-    y = Number(m[1]);
-    mo = Number(m[2]);
-    d = Number(m[3]);
-  } else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s))) {
-    mo = Number(m[1]);
-    d = Number(m[2]);
-    y = Number(m[3]);
+  if (iso) {
+    y = Number(iso[1]);
+    mo = Number(iso[2]);
+    d = Number(iso[3]);
+  } else if (us) {
+    mo = Number(us[1]);
+    d = Number(us[2]);
+    y = Number(us[3]);
     if (y < 100) y += y > 30 ? 1900 : 2000;
   } else return undefined;
   const dt = new Date(Date.UTC(y, mo - 1, d));

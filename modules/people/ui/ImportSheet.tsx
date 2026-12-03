@@ -48,7 +48,9 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
     setFileName(f.name);
     const { rows: r, unknown, missing } = csvToImportRows(parseCsv(await f.text()));
     if (missing.length) {
-      setError(`The first row needs these columns: first, last (and optionally phone, email, address, birthday). Missing: ${missing.join(', ')}.`);
+      setError(
+        `The first row needs these columns: first, last (and optionally phone, email, address, birthday). Missing: ${missing.join(', ')}.`,
+      );
       return;
     }
     if (r.length === 0) {
@@ -84,10 +86,17 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
       >
         <div className="flex flex-col gap-4">
           <p className="text-[15px]">
-            Export the sheet as CSV with the columns <b>first, last, phone, email, address, birthday</b> in the first row. People are added as members.
-            Anyone whose email is already in the directory is skipped and listed below.
+            Export the sheet as CSV with the columns <b>first, last, phone, email, address, birthday</b> in the first row. People are added
+            as members. Anyone whose email is already in the directory is skipped and listed below.
           </p>
-          <input ref={file} type="file" accept=".csv,text/csv" className="sr-only" aria-label="CSV file" onChange={(e) => onFile(e.target.files?.[0])} />
+          <input
+            ref={file}
+            type="file"
+            accept=".csv,text/csv"
+            className="sr-only"
+            aria-label="CSV file"
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
           <Button variant="outline" onClick={() => file.current?.click()}>
             <FileUp /> {fileName || 'Choose a CSV file'}
           </Button>
@@ -114,10 +123,16 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
                 ) : null}
               </div>
               {report.duplicates.length > 0 ? (
-                <Problems title="Duplicate emails (left out)" items={report.duplicates.map((d) => ({ line: d.line, text: `${d.name}, ${d.email}`, why: d.reason }))} />
+                <Problems
+                  title="Duplicate emails (left out)"
+                  items={report.duplicates.map((d) => ({ line: d.line, text: `${d.name}, ${d.email}`, why: d.reason }))}
+                />
               ) : null}
               {report.skipped.length > 0 ? (
-                <Problems title="Rows left out" items={report.skipped.map((d) => ({ line: d.line, text: `${d.name}${d.email ? `, ${d.email}` : ''}`, why: d.reason }))} />
+                <Problems
+                  title="Rows left out"
+                  items={report.skipped.map((d) => ({ line: d.line, text: `${d.name}${d.email ? `, ${d.email}` : ''}`, why: d.reason }))}
+                />
               ) : null}
               {report.warnings.length > 0 ? (
                 <Problems title="Check these" items={report.warnings.map((d) => ({ line: d.line, text: d.name, why: d.message }))} />

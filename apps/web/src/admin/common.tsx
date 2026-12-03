@@ -37,15 +37,29 @@ export function usePersonList() {
   return useQuery({ queryKey: ['admin', 'accounts'], queryFn: () => kernel.accounts.list() });
 }
 
-export function PersonSelect(props: { value: string | null; onChange: (id: string | null) => void; exclude?: string[]; placeholder?: string; label?: string }) {
+export function PersonSelect(props: {
+  value: string | null;
+  onChange: (id: string | null) => void;
+  exclude?: string[];
+  placeholder?: string;
+  label?: string;
+}) {
   const q = usePersonList();
   const [open, setOpen] = useState(false);
   const [s, setS] = useState('');
-  const list = (q.data ?? []).filter((p) => !props.exclude?.includes(p.personId) && (!s || p.name.toLowerCase().includes(s.toLowerCase()))).slice(0, 8);
+  const list = (q.data ?? [])
+    .filter((p) => !props.exclude?.includes(p.personId) && (!s || p.name.toLowerCase().includes(s.toLowerCase())))
+    .slice(0, 8);
   const cur = q.data?.find((p) => p.personId === props.value);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger aria-label={props.label ?? props.placeholder ?? 'Choose a person'} className={cn('flex h-10 w-full items-center justify-between gap-2 rounded-md border bg-card px-3 text-left', !cur && 'text-muted-foreground')}>
+      <PopoverTrigger
+        aria-label={props.label ?? props.placeholder ?? 'Choose a person'}
+        className={cn(
+          'flex h-10 w-full items-center justify-between gap-2 rounded-md border bg-card px-3 text-left',
+          !cur && 'text-muted-foreground',
+        )}
+      >
         <span className="truncate">{cur?.name ?? props.placeholder ?? 'Choose a person'}</span>
         <ChevronDown className="size-4 text-muted-foreground" />
       </PopoverTrigger>

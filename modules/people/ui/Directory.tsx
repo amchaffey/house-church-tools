@@ -82,7 +82,11 @@ export function Directory() {
     <>
       <PageHeader
         title="Directory"
-        description={people.data ? `${total} ${total === 1 ? 'person' : 'people'} in ${households.data?.households.length ?? 0} households.` : undefined}
+        description={
+          people.data
+            ? `${total} ${total === 1 ? 'person' : 'people'} in ${households.data?.households.length ?? 0} households.`
+            : undefined
+        }
         action={
           canEdit ? (
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -160,11 +164,15 @@ export function Directory() {
       </div>
 
       {people.isPending ? (
-        <div className="h-64 animate-pulse rounded-lg border bg-card" aria-label="Loading" />
+        <div className="h-64 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
       ) : people.isError ? (
         <EmptyState text="Could not load the directory." action={<Button onClick={() => people.refetch()}>Try again</Button>} />
       ) : rows.length === 0 ? (
-        <EmptyState icon={UserRound} text={q || group !== 'any' || status !== 'all' ? 'No one matches.' : 'No people yet.'} action={canEdit && !q ? <Button onClick={() => setAdding(true)}>Add person</Button> : undefined} />
+        <EmptyState
+          icon={UserRound}
+          text={q || group !== 'any' || status !== 'all' ? 'No one matches.' : 'No people yet.'}
+          action={canEdit && !q ? <Button onClick={() => setAdding(true)}>Add person</Button> : undefined}
+        />
       ) : (
         <>
           {/* desktop table */}
@@ -183,7 +191,11 @@ export function Directory() {
                 {rows.map((p) => (
                   <tr key={p.id} onClick={() => open(p)} className="cursor-pointer border-t hover:bg-accent/60">
                     <td className="px-3 py-2.5">
-                      <UiLink to={`/people/person/${p.id}`} className="flex items-center gap-2.5 font-medium whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <UiLink
+                        to={`/people/person/${p.id}`}
+                        className="flex items-center gap-2.5 font-medium whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <Avatar person={{ id: p.id, name: p.name }} size={24} />
                         {p.name}
                         {p.role === 'child' ? <Badge>child</Badge> : null}

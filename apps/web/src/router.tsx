@@ -2,6 +2,7 @@ import { ShellProvider, setLinkToken, useMe, type RegisteredModuleUi } from '@hc
 import { AppTopBar, ToolLayout, Toaster, UiProvider, type SidebarItem, type UiLinkProps } from '@hct/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, createRootRoute, createRoute, createRouter, useNavigate, useRouterState } from '@tanstack/react-router';
+import { KeyRound, Shield, Code } from 'lucide-react';
 import { type ComponentType, useEffect } from 'react';
 import { coreRoutes } from './core-routes.tsx';
 import { kernel, authClient } from './lib.ts';
@@ -49,12 +50,19 @@ function Shell() {
   const me = q.data;
   const seg = path.split('/')[1] ?? '';
   const current = moduleUis.find((m) => m.id === seg);
+  const core =
+    seg === 'admin'
+      ? { hue: 'stone', icon: Shield, label: 'Admin' }
+      : seg === 'developer'
+        ? { hue: 'stone', icon: Code, label: 'Developer' }
+        : undefined;
   return (
     <ShellProvider me={me} moduleUis={moduleUis}>
       <div className="flex min-h-screen flex-col">
         <AppTopBar
           communityName={me.user.communityName ?? undefined}
-          tool={current ? { hue: current.ui.tile.hue, icon: current.ui.tile.icon, label: current.ui.tile.label } : undefined}
+          tool={current ? { hue: current.ui.tile.hue, icon: current.ui.tile.icon, label: current.ui.tile.label } : core}
+          extraItems={[{ key: 'account', label: 'Password and sign-in', to: '/account', icon: KeyRound }]}
           user={{ id: me.user.id, name: me.user.name, email: me.user.email, isDeveloper: me.user.isDeveloper }}
           onSignOut={async () => {
             await authClient.signOut();

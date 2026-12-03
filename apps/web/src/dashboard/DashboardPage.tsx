@@ -73,7 +73,7 @@ export function DashboardPage() {
           <>
             <div className="mt-5 mb-7">
               {meetings.isPending ? (
-                <div className="h-40 animate-pulse rounded-lg border bg-card" aria-label="Loading" />
+                <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
               ) : next ? (
                 <MeetingCard meeting={next} tz={tz} title={next.title ?? 'House church'} />
               ) : (
@@ -96,9 +96,30 @@ export function DashboardPage() {
                 ) : (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[1100px]:grid-cols-4">
                     {tiles.map((t, n) => (
-                      <Tile key={t.key} n={n} animate={animate} to={t.to} hue={t.ui.tile.hue} icon={t.ui.tile.icon} label={t.ui.tile.label} mode={t.mode} Status={t.ui.tile.Status} />
+                      <Tile
+                        key={t.key}
+                        n={n}
+                        animate={animate}
+                        to={t.to}
+                        hue={t.ui.tile.hue}
+                        icon={t.ui.tile.icon}
+                        label={t.ui.tile.label}
+                        mode={t.mode}
+                        Status={t.ui.tile.Status}
+                      />
                     ))}
-                    {showAdmin ? <Tile n={tiles.length} animate={animate} to="/admin" hue="stone" icon={Shield} label="Admin" mode="live" status="Accounts, groups, emails" /> : null}
+                    {showAdmin ? (
+                      <Tile
+                        n={tiles.length}
+                        animate={animate}
+                        to="/admin"
+                        hue="stone"
+                        icon={Shield}
+                        label="Admin"
+                        mode="live"
+                        status="Accounts, groups, emails"
+                      />
+                    ) : null}
                   </div>
                 )}
               </section>
@@ -108,7 +129,9 @@ export function DashboardPage() {
                   Upcoming house church meetings
                 </h2>
                 <div className="rounded-lg border bg-card">
-                  {later.length === 0 ? <p className="px-4 py-4 text-[14px] text-muted-foreground">Nothing else is scheduled yet.</p> : null}
+                  {later.length === 0 ? (
+                    <p className="px-4 py-4 text-[14px] text-muted-foreground">Nothing else is scheduled yet.</p>
+                  ) : null}
                   {later.map((m, i) => (
                     <UpcomingRow key={m.id} meeting={m} tz={tz} first={i === 0} />
                   ))}

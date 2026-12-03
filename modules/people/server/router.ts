@@ -8,7 +8,12 @@ import { emailTaken, fullName, isUniqueViolation, mergeCustom, pickCustom, visib
 const id = z.object({ id: z.string() });
 const EDIT = 'people.person.edit';
 
-function personDto(p: Person, hh: Map<string, { id: string; name: string; address: string | null; role: string }>, groupsByPerson: Map<string, string[]>, defs: Awaited<ReturnType<typeof visibleFieldDefs>>) {
+function personDto(
+  p: Person,
+  hh: Map<string, { id: string; name: string; address: string | null; role: string }>,
+  groupsByPerson: Map<string, string[]>,
+  defs: Awaited<ReturnType<typeof visibleFieldDefs>>,
+) {
   const h = hh.get(p.id);
   return {
     id: p.id,
@@ -215,7 +220,12 @@ export const router = {
         const [u] = await tx.select().from(authUser).where(eq(authUser.personId, input.id));
         if (!u) {
           const [inv] = await tx.select({ id: invite.id }).from(invite).where(eq(invite.personId, input.id)).limit(1);
-          return { status: inv ? ('invited' as const) : ('not_invited' as const), email: p.email, providers: [] as string[], lastSignIn: null as Date | null };
+          return {
+            status: inv ? ('invited' as const) : ('not_invited' as const),
+            email: p.email,
+            providers: [] as string[],
+            lastSignIn: null as Date | null,
+          };
         }
         const accounts = await tx.select({ providerId: authAccount.providerId }).from(authAccount).where(eq(authAccount.userId, u.id));
         const [last] = await tx
@@ -266,7 +276,9 @@ export const router = {
         // A person lives in one household: take them out of any other first.
         for (const h of await context.directory.listHouseholds())
           if (h.id !== input.id && h.members.some((m) => input.members.some((x) => x.personId === m.personId)))
-            await context.directory.updateHousehold(h.id, { members: h.members.filter((m) => !input.members.some((x) => x.personId === m.personId)) });
+            await context.directory.updateHousehold(h.id, {
+              members: h.members.filter((m) => !input.members.some((x) => x.personId === m.personId)),
+            });
         if (input.id) return context.directory.updateHousehold(input.id, { name: input.name, address, members: input.members });
         return context.directory.createHousehold({ name: input.name, address, members: input.members });
       }),

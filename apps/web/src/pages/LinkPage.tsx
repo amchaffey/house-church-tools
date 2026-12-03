@@ -4,7 +4,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { kernel } from '../lib.ts';
 import { moduleUis } from '../modules.ts';
-import { AuthCard } from './AuthCard.tsx';
+import { Button, LandingFrame } from '@hct/ui';
 
 /**
  * Signed email link landing page (/a/<token>). Opening it (GET) changes nothing: it verifies the link and
@@ -17,32 +17,26 @@ export function LinkPage() {
     setLinkToken(token);
     return () => setLinkToken(null);
   }, [token]);
-  if (q.isPending) return <AuthCard title="One moment">Loading…</AuthCard>;
+  if (q.isPending) return <LandingFrame>Loading…</LandingFrame>;
   if (q.isError || !q.data)
     return (
-      <AuthCard title="Link not valid">
-        <p>
-          This link is not valid.{' '}
-          <Link to="/" className="text-primary">
-            Open the app
-          </Link>
-          .
-        </p>
-      </AuthCard>
+      <LandingFrame>
+        <h1 className="text-[20px]">This link is not valid</h1>
+        <Button asChild>
+          <Link to="/">Open the app</Link>
+        </Button>
+      </LandingFrame>
     );
   const link = q.data;
   const Page = moduleUis.find((m) => m.id === link.module)?.ui.linkPages?.[link.action];
   if (!link.available || !Page)
     return (
-      <AuthCard title="Not available">
-        <p>
-          Not available to you.{' '}
-          <Link to="/" className="text-primary">
-            Open the app
-          </Link>
-          .
-        </p>
-      </AuthCard>
+      <LandingFrame communityName={link.communityName}>
+        <h1 className="text-[20px]">Not available to you</h1>
+        <Button asChild>
+          <Link to="/">Open the app</Link>
+        </Button>
+      </LandingFrame>
     );
-  return <Page token={token} link={link} />;
+  return <Page token={token} link={link} communityName={link.communityName} />;
 }

@@ -1,4 +1,17 @@
-import { Avatar, Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Input, PageHeader, UiLink, toast } from '@hct/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  EmptyState,
+  Input,
+  PageHeader,
+  UiLink,
+  toast,
+} from '@hct/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MailPlus, MoreHorizontal, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -58,7 +71,7 @@ export function Accounts() {
         </Button>
       </div>
       {q.isPending ? (
-        <div className="h-48 animate-pulse rounded-lg border bg-card" aria-label="Loading" />
+        <div className="h-48 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
       ) : rows.length === 0 ? (
         <EmptyState text="No one matches." />
       ) : (
@@ -84,7 +97,13 @@ export function Accounts() {
                     <td className="px-3 py-2.5">
                       <Badge variant={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">{p.lastSignIn ? new Date(p.lastSignIn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : <span className="text-muted-foreground">never</span>}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      {p.lastSignIn ? (
+                        new Date(p.lastSignIn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+                      ) : (
+                        <span className="text-muted-foreground">never</span>
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-right">
                       <RowActions p={p} invite={invite.mutate} reset={reset.mutate} signOut={signOut.mutate} />
                     </td>
@@ -109,7 +128,9 @@ export function Accounts() {
           </ul>
         </>
       )}
-      <p className="mt-3 text-[13px] text-muted-foreground">Someone with no email has no sign-in yet. Add their email on their profile first.</p>
+      <p className="mt-3 text-[13px] text-muted-foreground">
+        Someone with no email has no sign-in yet. Add their email on their profile first.
+      </p>
     </AdminFrame>
   );
 }

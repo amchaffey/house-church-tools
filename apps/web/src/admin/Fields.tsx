@@ -1,4 +1,19 @@
-import { Badge, Button, Checkbox, Dialog, DialogContent, EmptyState, Input, Label, PageHeader, Select, Sheet, SheetContent, Textarea, toast } from '@hct/ui';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  EmptyState,
+  Input,
+  Label,
+  PageHeader,
+  Select,
+  Sheet,
+  SheetContent,
+  Textarea,
+  toast,
+} from '@hct/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -20,7 +35,12 @@ const VISIBLE = [
   { value: 'leaders', label: 'Leaders and admins' },
   { value: 'admins', label: 'Admins only' },
 ];
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, 'f_$1');
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/^(\d)/, 'f_$1');
 
 interface FieldRow {
   id: string;
@@ -154,7 +174,13 @@ function FieldSheet({ value, onClose }: { value: FieldRow | 'new' | null; onClos
         key: cur?.key ?? slug(label),
         label,
         type,
-        options: type === 'select' || type === 'multiselect' ? options.split(/[\n,]/).map((o) => o.trim()).filter(Boolean) : [],
+        options:
+          type === 'select' || type === 'multiselect'
+            ? options
+                .split(/[\n,]/)
+                .map((o) => o.trim())
+                .filter(Boolean)
+            : [],
         showInDirectory: show,
         visibleTo,
       }),
@@ -209,7 +235,12 @@ function FieldSheet({ value, onClose }: { value: FieldRow | 'new' | null; onClos
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Type</Label>
-              <Select aria-label="Type" value={type} onValueChange={(v) => setType(v as FieldType)} options={TYPES.map(([value, label]) => ({ value, label }))} />
+              <Select
+                aria-label="Type"
+                value={type}
+                onValueChange={(v) => setType(v as FieldType)}
+                options={TYPES.map(([value, label]) => ({ value, label }))}
+              />
             </div>
             {type === 'select' || type === 'multiselect' ? (
               <div className="flex flex-col gap-1.5">
@@ -219,7 +250,12 @@ function FieldSheet({ value, onClose }: { value: FieldRow | 'new' | null; onClos
             ) : null}
             <div className="flex flex-col gap-1.5">
               <Label>Who sees it</Label>
-              <Select aria-label="Who sees it" value={visibleTo} onValueChange={(v) => setVisibleTo(v as FieldRow['visibleTo'])} options={VISIBLE} />
+              <Select
+                aria-label="Who sees it"
+                value={visibleTo}
+                onValueChange={(v) => setVisibleTo(v as FieldRow['visibleTo'])}
+                options={VISIBLE}
+              />
             </div>
             <label className="flex items-center gap-2.5">
               <Checkbox checked={show} onCheckedChange={(v) => setShow(v === true)} /> Show as a column in the directory
@@ -228,7 +264,10 @@ function FieldSheet({ value, onClose }: { value: FieldRow | 'new' | null; onClos
         </SheetContent>
       </Sheet>
       <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent title={`Delete ${cur?.label ?? 'field'}?`} description="The field disappears from profiles. Values people already entered stay stored but are no longer shown.">
+        <DialogContent
+          title={`Delete ${cur?.label ?? 'field'}?`}
+          description="The field disappears from profiles. Values people already entered stay stored but are no longer shown."
+        >
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setConfirm(false)}>
               Cancel
@@ -249,13 +288,18 @@ function ListSheet({ which, onClose }: { which: 'status' | 'meeting_kind' | null
   const [newLabel, setNewLabel] = useState('');
   const rows = (lists.data ?? []).filter((i) => i.list === which);
   const save = useMutation({
-    mutationFn: (v: { key: string; label: string; position: number; archived: boolean }) => kernel.lists.save({ list: which as 'status', ...v }),
+    mutationFn: (v: { key: string; label: string; position: number; archived: boolean }) =>
+      kernel.lists.save({ list: which as 'status', ...v }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'lists'] }),
     onError: (e) => toast(errText(e)),
   });
   return (
     <Sheet open={which !== null} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent title={which === 'status' ? 'Statuses' : 'Meeting kinds'} description="Rename, hide or add. Hidden items stay on old records." footer={<Button onClick={onClose}>Done</Button>}>
+      <SheetContent
+        title={which === 'status' ? 'Statuses' : 'Meeting kinds'}
+        description="Rename, hide or add. Hidden items stay on old records."
+        footer={<Button onClick={onClose}>Done</Button>}
+      >
         <div className="flex flex-col gap-3">
           {rows.map((r) => (
             <ListRow key={r.id} row={r} onSave={(v) => save.mutate(v)} />
@@ -281,12 +325,22 @@ function ListSheet({ which, onClose }: { which: 'status' | 'meeting_kind' | null
   );
 }
 
-function ListRow(props: { row: { key: string; label: string; position: number; archived: boolean }; onSave: (v: { key: string; label: string; position: number; archived: boolean }) => void }) {
+function ListRow(props: {
+  row: { key: string; label: string; position: number; archived: boolean };
+  onSave: (v: { key: string; label: string; position: number; archived: boolean }) => void;
+}) {
   const { row } = props;
   const [label, setLabel] = useState(row.label);
   return (
     <div className="flex items-center gap-2">
-      <Input aria-label={`Name of ${row.label}`} value={label} disabled={row.archived} onChange={(e) => setLabel(e.target.value)} onBlur={() => label.trim() && label !== row.label && props.onSave({ ...row, label: label.trim() })} className={row.archived ? 'line-through' : ''} />
+      <Input
+        aria-label={`Name of ${row.label}`}
+        value={label}
+        disabled={row.archived}
+        onChange={(e) => setLabel(e.target.value)}
+        onBlur={() => label.trim() && label !== row.label && props.onSave({ ...row, label: label.trim() })}
+        className={row.archived ? 'line-through' : ''}
+      />
       <Button variant="ghost" size="sm" onClick={() => props.onSave({ ...row, archived: !row.archived })}>
         {row.archived ? 'Show' : 'Hide'}
       </Button>

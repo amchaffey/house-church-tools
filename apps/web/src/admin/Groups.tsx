@@ -44,7 +44,7 @@ export function Groups() {
         }
       />
       {q.isPending ? (
-        <div className="h-40 animate-pulse rounded-lg border bg-card" aria-label="Loading" />
+        <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full border-collapse text-[14px]">
@@ -116,7 +116,11 @@ export function GroupPage() {
     onSuccess: refresh,
     onError: (e) => toast(errText(e)),
   });
-  const removeGrant = useMutation({ mutationFn: (id: string) => kernel.grants.remove({ id }), onSuccess: refresh, onError: (e) => toast(errText(e)) });
+  const removeGrant = useMutation({
+    mutationFn: (id: string) => kernel.grants.remove({ id }),
+    onSuccess: refresh,
+    onError: (e) => toast(errText(e)),
+  });
   const setMembers = useMutation({
     mutationFn: (ids: string[]) => kernel.groups.setMembers({ id: groupId, personIds: ids }),
     onSuccess: refresh,
@@ -130,7 +134,12 @@ export function GroupPage() {
     },
   });
 
-  if (groups.isPending) return <AdminFrame><div className="h-40 animate-pulse rounded-lg border bg-card" aria-label="Loading" /></AdminFrame>;
+  if (groups.isPending)
+    return (
+      <AdminFrame>
+        <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
+      </AdminFrame>
+    );
   if (!g)
     return (
       <AdminFrame>
@@ -165,16 +174,27 @@ export function GroupPage() {
         }
       />
       <div className="grid gap-4 min-[900px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Card title="Permissions" description={isAdmins ? 'Admins hold everything. This cannot be changed.' : 'Each tool declares its own. Ticked means members of this group hold it. Changes apply on the next request.'}>
+        <Card
+          title="Permissions"
+          description={
+            isAdmins
+              ? 'Admins hold everything. This cannot be changed.'
+              : 'Each tool declares its own. Ticked means members of this group hold it. Changes apply on the next request.'
+          }
+        >
           <div className="mt-2">
             {[...byModule.entries()].map(([mod, list]) => {
               const ui = uis.find((m) => m.id === mod);
               return (
                 <div key={mod}>
-                  <div className="bg-muted px-4 py-2.5 text-[14px] font-semibold sm:px-5">{ui?.ui.tile.label ?? (mod === 'core' ? 'Admin and notes' : mod.replace(/^./, (c) => c.toUpperCase()))}</div>
+                  <div className="bg-muted px-4 py-2.5 text-[14px] font-semibold sm:px-5">
+                    {ui?.ui.tile.label ?? (mod === 'core' ? 'Admin and notes' : mod.replace(/^./, (c) => c.toUpperCase()))}
+                  </div>
                   {list.map((p) => {
                     const mine = g.grants.filter((x) => x.permission === p.key);
-                    const scopes = [...new Set([...KNOWN_SCOPES.map((s) => s.key), ...mine.map((x) => x.scope).filter((x): x is string => !!x)])];
+                    const scopes = [
+                      ...new Set([...KNOWN_SCOPES.map((s) => s.key), ...mine.map((x) => x.scope).filter((x): x is string => !!x)]),
+                    ];
                     return (
                       <div key={p.key} className="border-t px-4 py-2.5 sm:px-5">
                         <label className="grid grid-cols-[24px_minmax(0,1fr)] items-center gap-2.5">
@@ -185,16 +205,27 @@ export function GroupPage() {
                             aria-label={p.label}
                           />
                           <span>
-                            <span className="block">{p.label}{p.scoped ? ' (all schedules)' : ''}</span>
+                            <span className="block">
+                              {p.label}
+                              {p.scoped ? ' (all schedules)' : ''}
+                            </span>
                             <code className="text-[12px] text-muted-foreground">{p.key}</code>
                           </span>
                         </label>
                         {p.scoped && !isAdmins ? (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[34px]" role="group" aria-label={`${p.label}: only these schedules`}>
+                          <div
+                            className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[34px]"
+                            role="group"
+                            aria-label={`${p.label}: only these schedules`}
+                          >
                             <span className="text-[13px] text-muted-foreground">Or only:</span>
                             {scopes.map((sc) => (
                               <label key={sc} className="flex min-h-8 items-center gap-1.5 text-[14px]">
-                                <Checkbox checked={mine.some((x) => x.scope === sc)} onCheckedChange={(v) => toggle(p.key, sc, v === true)} aria-label={`${p.label}: ${scopeLabel(sc)}`} />
+                                <Checkbox
+                                  checked={mine.some((x) => x.scope === sc)}
+                                  onCheckedChange={(v) => toggle(p.key, sc, v === true)}
+                                  aria-label={`${p.label}: ${scopeLabel(sc)}`}
+                                />
                                 {scopeLabel(sc)}
                               </label>
                             ))}
@@ -225,20 +256,33 @@ export function GroupPage() {
                   <UiLink to={`/people/person/${m.id}`} className="flex-1 hover:underline">
                     {m.name}
                   </UiLink>
-                  <button type="button" aria-label={`Remove ${m.name}`} className="rounded-md p-2 hover:bg-muted" onClick={() => setMembers.mutate(g.memberIds.filter((x) => x !== m.id))}>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${m.name}`}
+                    className="rounded-md p-2 hover:bg-muted"
+                    onClick={() => setMembers.mutate(g.memberIds.filter((x) => x !== m.id))}
+                  >
                     <X className="size-4" />
                   </button>
                 </div>
               ))}
               <div className="border-t px-4 pt-3 pb-2 sm:px-5">
-                <PersonSelect value={null} placeholder="Add a person" exclude={g.memberIds} onChange={(id) => id && setMembers.mutate([...g.memberIds, id])} />
+                <PersonSelect
+                  value={null}
+                  placeholder="Add a person"
+                  exclude={g.memberIds}
+                  onChange={(id) => id && setMembers.mutate([...g.memberIds, id])}
+                />
               </div>
             </div>
           )}
         </Card>
       </div>
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <DialogContent title={`Delete ${g.name}?`} description="Its members lose the permissions this group gave them. People stay in the directory.">
+        <DialogContent
+          title={`Delete ${g.name}?`}
+          description="Its members lose the permissions this group gave them. People stay in the directory."
+        >
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setConfirmDelete(false)}>
               Cancel

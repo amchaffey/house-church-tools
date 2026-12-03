@@ -133,11 +133,13 @@ export const kernelRouter = {
 
   /** The next meetings (and the one in progress), cancelled ones included so lists can show them struck through. */
   meetings: {
-    upcoming: authed.input(z.object({ limit: z.number().int().min(1).max(30).default(6) }).default({ limit: 6 })).handler(async ({ context, input }) => {
-      if (!context.user.communityId) return [];
-      const ctx = context.kernel.context({ moduleId: 'core', communityId: context.user.communityId, user: context.user });
-      return ctx.meetings.list({ from: new Date(Date.now() - 4 * 3600_000), includeCancelled: true, limit: input.limit });
-    }),
+    upcoming: authed
+      .input(z.object({ limit: z.number().int().min(1).max(30).default(6) }).default({ limit: 6 }))
+      .handler(async ({ context, input }) => {
+        if (!context.user.communityId) return [];
+        const ctx = context.kernel.context({ moduleId: 'core', communityId: context.user.communityId, user: context.user });
+        return ctx.meetings.list({ from: new Date(Date.now() - 4 * 3600_000), includeCancelled: true, limit: input.limit });
+      }),
   },
 
   invite: {
@@ -421,7 +423,13 @@ export const kernelRouter = {
         if (!context.kernel.registry.email(input.key)) throw new ORPCError('NOT_FOUND', { message: 'Unknown email' });
         const [me] = await context.kernel.db.select().from(person).where(eq(person.id, context.user.personId));
         const { key, ...override } = input;
-        return previewEmail(context.kernel.notifyDeps(), context.communityId, key, { firstName: me?.firstName ?? 'Friend', email: me?.email ?? null }, override);
+        return previewEmail(
+          context.kernel.notifyDeps(),
+          context.communityId,
+          key,
+          { firstName: me?.firstName ?? 'Friend', email: me?.email ?? null },
+          override,
+        );
       }),
     smtpConfigured: houseAdmin.handler(({ context }) => ({ configured: context.kernel.mailer.configured })),
   },

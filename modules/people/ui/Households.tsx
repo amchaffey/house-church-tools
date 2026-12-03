@@ -20,7 +20,11 @@ export function Households() {
     <>
       <PageHeader
         title="Households"
-        description={q.data ? `${hs.length} households, plus ${alone.length} ${alone.length === 1 ? 'person' : 'people'} living on their own.` : undefined}
+        description={
+          q.data
+            ? `${hs.length} households, plus ${alone.length} ${alone.length === 1 ? 'person' : 'people'} living on their own.`
+            : undefined
+        }
         action={
           canEdit ? (
             <Button onClick={() => setEditing('new')}>
@@ -30,9 +34,13 @@ export function Households() {
         }
       />
       {q.isPending ? (
-        <div className="h-48 animate-pulse rounded-lg border bg-card" aria-label="Loading" />
+        <div className="h-48 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
       ) : hs.length === 0 ? (
-        <EmptyState icon={House} text="No households yet. A household groups the people who live together." action={canEdit ? <Button onClick={() => setEditing('new')}>Add household</Button> : undefined} />
+        <EmptyState
+          icon={House}
+          text="No households yet. A household groups the people who live together."
+          action={canEdit ? <Button onClick={() => setEditing('new')}>Add household</Button> : undefined}
+        />
       ) : (
         <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
           {hs.map((h) => (
@@ -50,7 +58,11 @@ export function Households() {
               ) : null}
               <div className="grid gap-1.5">
                 {h.members.map((m) => (
-                  <UiLink key={m.personId} to={`/people/person/${m.personId}`} className="flex items-center gap-2 text-[14px] hover:underline">
+                  <UiLink
+                    key={m.personId}
+                    to={`/people/person/${m.personId}`}
+                    className="flex items-center gap-2 text-[14px] hover:underline"
+                  >
                     <Avatar person={{ id: m.personId, name: m.name }} size={24} />
                     {m.name.split(' ')[0]}
                     <span className="text-[13px] text-muted-foreground">{m.role}</span>
@@ -73,7 +85,11 @@ export function Households() {
           <h2 className="mb-2 text-[16px]">Living on their own</h2>
           <div className="flex flex-wrap gap-2">
             {alone.map((p) => (
-              <UiLink key={p.id} to={`/people/person/${p.id}`} className="flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1 text-[14px] hover:bg-muted">
+              <UiLink
+                key={p.id}
+                to={`/people/person/${p.id}`}
+                className="flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1 text-[14px] hover:bg-muted"
+              >
                 <Avatar person={p} size={24} /> {p.name}
               </UiLink>
             ))}
@@ -167,14 +183,21 @@ function HouseholdSheet({ value, onClose }: { value: HouseholdDto | 'new' | null
                   <Select
                     aria-label={`Role of ${m.name}`}
                     value={m.role}
-                    onValueChange={(r) => setMembers(members.map((x) => (x.personId === m.personId ? { ...x, role: r as 'adult' | 'child' } : x)))}
+                    onValueChange={(r) =>
+                      setMembers(members.map((x) => (x.personId === m.personId ? { ...x, role: r as 'adult' | 'child' } : x)))
+                    }
                     options={[
                       { value: 'adult', label: 'Adult' },
                       { value: 'child', label: 'Child' },
                     ]}
                   />
                 </div>
-                <button type="button" aria-label={`Remove ${m.name}`} className="rounded-md p-2 hover:bg-muted" onClick={() => setMembers(members.filter((x) => x.personId !== m.personId))}>
+                <button
+                  type="button"
+                  aria-label={`Remove ${m.name}`}
+                  className="rounded-md p-2 hover:bg-muted"
+                  onClick={() => setMembers(members.filter((x) => x.personId !== m.personId))}
+                >
                   <X className="size-4" />
                 </button>
               </div>

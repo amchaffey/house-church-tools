@@ -1,0 +1,75 @@
+import { useMe } from '@hct/kernel-sdk/client';
+import { Button, Input, Label, PageHeader, toast } from '@hct/ui';
+import { useState } from 'react';
+import { authClient } from '../lib.ts';
+
+/** Password and sign-in: change the password, or get an email link to set one (Google-only accounts). */
+export function AccountPage() {
+  const me = useMe();
+  const [cur, setCur] = useState('');
+  const [next, setNext] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <main className="mx-auto w-full max-w-[640px] px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader title="Password and sign-in" description={`You sign in as ${me.user.email}, with Google or a password.`} />
+      <section className="mb-4 rounded-lg border bg-card p-4 sm:p-5">
+        <h2 className="mb-3 text-[16px]">Change password</h2>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setErr(null);
+            setBusy(true);
+            const r = await authClient.changePassword({ currentPassword: cur, newPassword: next, revokeOtherSessions: true });
+            setBusy(false);
+            if (r.error) setErr('The current password does not match, or the new one is too short (8 or more characters).');
+            else {
+              setCur('');
+              setNext('');
+              toast('Password changed');
+            }
+          }}
+        >
+          <Label htmlFor="cur">Current password</Label>
+          <Input id="cur" type="password" required autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
+          <Label htmlFor="new">New password (8 or more characters)</Label>
+          <Input
+            id="new"
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+          />
+          {err ? (
+            <p role="alert" className="text-[13px] text-destructive">
+              {err}
+            </p>
+          ) : null}
+          <div>
+            <Button type="submit" disabled={busy}>
+              Change password
+            </Button>
+          </div>
+        </form>
+      </section>
+      <section className="rounded-lg border bg-card p-4 sm:p-5">
+        <h2 className="mb-1 text-[16px]">No password yet, or forgot it?</h2>
+        <p className="mb-3 text-[14px] text-muted-foreground">
+          We email {me.user.email} a link that works once for 1 hour. If you sign in with Google you do not need one.
+        </p>
+        <Button
+          variant="outline"
+          onClick={async () => {
+            await authClient.requestPasswordReset({ email: me.user.email, redirectTo: '/reset-password' });
+            toast('Link sent');
+          }}
+        >
+          Email me a link
+        </Button>
+      </section>
+    </main>
+  );
+}

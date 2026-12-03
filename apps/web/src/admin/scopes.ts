@@ -9,7 +9,8 @@ export const KNOWN_SCOPES: { key: string; label: string }[] = [
   { key: 'childcare', label: 'Childcare' },
 ];
 
-export const scopeLabel = (key: string | null) => (key === null ? 'All schedules' : (KNOWN_SCOPES.find((s) => s.key === key)?.label ?? key));
+export const scopeLabel = (key: string | null) =>
+  key === null ? 'All schedules' : (KNOWN_SCOPES.find((s) => s.key === key)?.label ?? key);
 
 /** Coordinator rows: a grant of `permission` (scoped to `scope` when set). Shown only when the permission exists. */
 export const RESPONSIBILITIES: { key: string; label: string; permission: string; scope: string | null; hue: string; note?: string }[] = [
