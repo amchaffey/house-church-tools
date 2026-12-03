@@ -29,14 +29,6 @@ export const DEFAULT_MEETING_KINDS = [
   ['no_childcare', 'No childcare'],
 ] as const;
 
-/** Adds statuses introduced after a house church was created (idempotent; never overwrites an edited label). */
-export async function ensureDefaultStatuses(db: Db, communityId: string) {
-  await db
-    .insert(listItem)
-    .values(DEFAULT_STATUSES.map(([key, label], position) => ({ communityId, list: 'status' as const, key, label, position })))
-    .onConflictDoNothing();
-}
-
 /** Leaders can read notes marked Leaders. Idempotent backfill for house churches created before this grant existed. */
 export async function ensureLeaderGrants(db: Db, communityId: string) {
   const [leaders] = await db
