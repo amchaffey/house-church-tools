@@ -19,7 +19,7 @@ export interface CapabilityContract<I extends z.ZodType = z.ZodType, O extends z
   output: O;
 }
 
-const cap = <I extends z.ZodType, O extends z.ZodType, M extends boolean>(c: CapabilityContract<I, O, M>) => c;
+const cap = <I extends z.ZodType, O extends z.ZodType, const M extends boolean>(c: CapabilityContract<I, O, M>) => c;
 
 export const capabilityContracts = {
   /** Sections for a person's profile / prayer email. Each provider applies its own viewer rules. */
