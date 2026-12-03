@@ -155,7 +155,7 @@ const songs = {
               or(
                 eq(song.communityId, cid),
                 eq(song.shared, true),
-                sql`exists (select 1 from songbook.set_item i where i.song_id = ${song.id})`,
+                sql`exists (select 1 from songbook.set_item i where i.song_id = songbook.song.id)`,
               ),
             ),
           );
@@ -414,10 +414,10 @@ const sets = {
           meetingId: songSet.meetingId,
           pinned: songSet.pinned,
           updatedAt: songSet.updatedAt,
-          count: sql<number>`(select count(*)::int from songbook.set_item i where i.set_id = ${songSet.id})`,
+          count: sql<number>`(select count(*)::int from songbook.set_item i where i.set_id = songbook.song_set.id)`,
           titles: sql<
             string[]
-          >`coalesce((select array_agg(s.title order by i.position) from songbook.set_item i join songbook.song s on s.id = i.song_id where i.set_id = ${songSet.id}), '{}')`,
+          >`coalesce((select array_agg(s.title order by i.position) from songbook.set_item i join songbook.song s on s.id = i.song_id where i.set_id = songbook.song_set.id), '{}')`,
         })
         .from(songSet)
         .orderBy(desc(songSet.pinned), desc(sql`coalesce(${songSet.forDate}::timestamptz, ${songSet.updatedAt})`));
