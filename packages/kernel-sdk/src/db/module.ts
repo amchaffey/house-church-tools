@@ -21,7 +21,8 @@ export const schemaNameFor = (moduleId: string) => moduleId.replace(/-/g, '_');
  * `tenancy: { crossCommunityRead: true }`, i.e. the Songbook's shared songs).
  */
 export interface CrossOpts {
-  crossCommunityRead?: boolean;
+  /** Rows of other house churches may be read (in a `crossCommunity` transaction) only while `column` (a boolean column, plain identifier) is true. */
+  crossCommunityRead?: { column: string };
   /** Rows of other house churches may be updated while `column` (a boolean column, plain identifier) is true. */
   crossCommunityUpdate?: { column: string };
 }
@@ -29,7 +30,6 @@ export interface CrossOpts {
 export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, opts: CrossOpts = {}) {
   // plain SQL (no column interpolation): drizzle-kit drops interpolated columns from policy expressions
   const match = sql`community_id = nullif(current_setting('app.community_id', true), '')::uuid`;
-  const cross = sql`current_setting('app.cross_community', true) = 'on'`;
   return [
     pgPolicy(`${name}_community`, {
       as: 'permissive',
@@ -37,7 +37,16 @@ export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, o
       using: match,
       withCheck: match,
     }),
-    ...(opts.crossCommunityRead ? [pgPolicy(`${name}_cross_read`, { as: 'permissive', for: 'select', using: cross })] : []),
+    // Policy names carry the column so scripts/db-push.ts can repair them.
+    ...(opts.crossCommunityRead
+      ? [
+          pgPolicy(`${name}_cross_read_${opts.crossCommunityRead.column}`, {
+            as: 'permissive',
+            for: 'select',
+            using: sql`current_setting('app.cross_community', true) = 'on' and ${sql.raw(opts.crossCommunityRead.column)}`,
+          }),
+        ]
+      : []),
     // UPDATE (never insert/delete) of another house church's rows, only where `<column>` is true (Songbook: `shared`), and only
     // in a transaction opened with `crossCommunityUpdate: true` (or `churchAdmin: true`, which the kernel allows only for
     // church admins and which may also clear the flag). Policy names carry the column so scripts/db-push.ts can repair them.

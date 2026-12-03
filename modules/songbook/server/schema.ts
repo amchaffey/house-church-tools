@@ -4,7 +4,7 @@ import { boolean, customType, date, index, integer, text, timestamp, uniqueIndex
 
 // Songs are the one cross-house-church table: readable everywhere (the module filters to own + shared), and a shared
 // song can be edited for everyone through the cross-community UPDATE policy.
-const songDb = moduleDb('songbook', { crossCommunityRead: true, crossCommunityUpdate: { column: 'shared' } });
+const songDb = moduleDb('songbook', { crossCommunityRead: { column: 'shared' }, crossCommunityUpdate: { column: 'shared' } });
 const { schema, table, id, communityId, createdAt } = songDb;
 const setDb = moduleDb('songbook');
 

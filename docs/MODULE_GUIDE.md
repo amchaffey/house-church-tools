@@ -141,7 +141,7 @@ your own queries too (the transaction already scopes it; core `ctx.directory` et
 
 - Use `meetingId()` only when you need a meeting link (add `.$defaultFn`-free nullable variants with plain drizzle columns if needed).
 - For a table with no community column (very rare) use `schema.table(...)` directly; it gets no RLS.
-- Cross-community reads (Songbook shared songs): `moduleDb('songbook', { crossCommunityRead: true })`, manifest
+- Cross-community reads (Songbook shared songs): `moduleDb('songbook', { crossCommunityRead: { column: 'shared' } })`, manifest
   `tenancy: { kind: 'community', crossCommunityRead: true }`, and read with `ctx.tx(fn, { crossCommunity: true })`. Cross-house-church UPDATE of a
   shared flag column: `moduleDb(id, { crossCommunityUpdate: { column: 'shared' } })`, manifest `crossCommunityUpdate: true`, and
   `ctx.tx(fn, { crossCommunityUpdate: true })` (rows where the flag is true only); `{ churchAdmin: true }` (kernel allows church admins only) may also clear it.
