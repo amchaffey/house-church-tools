@@ -8,7 +8,7 @@ import type { ModuleManifest } from '@hct/kernel-sdk';
 // import calendar from '@hct/module-calendar/server';
 // import meals from '@hct/module-meals/server';
 // import ministryMap from '@hct/module-ministry-map/server';
-// import people from '@hct/module-people/server';
+import people from '@hct/module-people/server';
 // import pipeline from '@hct/module-pipeline/server';
 // import prayer from '@hct/module-prayer/server';
 // import scheduling from '@hct/module-scheduling/server';
@@ -20,7 +20,7 @@ export const modules: ModuleManifest[] = [
   // calendar,
   // meals,
   // ministryMap,
-  // people,
+  people,
   // pipeline,
   // prayer,
   // scheduling,

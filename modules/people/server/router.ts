@@ -1,0 +1,354 @@
+import { ORPCError, api } from '@hct/kernel-sdk';
+import type { ModuleContext, Person } from '@hct/kernel-sdk';
+import { and, authAccount, authSession, authUser, desc, eq, invite } from '@hct/kernel-sdk/db';
+import { z } from 'zod';
+import { type ImportReport, ImportRow, NOT_ATTENDING, NoteVisibility, PersonFields, parseBirthday } from '../shared/index.ts';
+import { emailTaken, fullName, isUniqueViolation, mergeCustom, pickCustom, visibleFieldDefs } from './lib.ts';
+
+const id = z.object({ id: z.string() });
+const EDIT = 'people.person.edit';
+
+function personDto(p: Person, hh: Map<string, { id: string; name: string; address: string | null; role: string }>, groupsByPerson: Map<string, string[]>, defs: Awaited<ReturnType<typeof visibleFieldDefs>>) {
+  const h = hh.get(p.id);
+  return {
+    id: p.id,
+    firstName: p.firstName,
+    lastName: p.lastName,
+    name: fullName(p),
+    email: p.email,
+    phone: p.phone,
+    address: p.address,
+    effectiveAddress: p.address ?? h?.address ?? null,
+    birthday: p.birthday,
+    gender: p.gender,
+    status: p.status,
+    archived: !!p.archivedAt,
+    custom: pickCustom(defs, p.custom),
+    householdId: h?.id ?? null,
+    householdName: h?.name ?? null,
+    role: (h?.role ?? null) as 'adult' | 'child' | null,
+    groupIds: groupsByPerson.get(p.id) ?? [],
+  };
+}
+
+async function lookups(ctx: ModuleContext) {
+  const [households, groups, statuses, defs] = await Promise.all([
+    ctx.directory.listHouseholds(),
+    ctx.directory.listGroups(),
+    ctx.directory.listStatuses(),
+    visibleFieldDefs(ctx),
+  ]);
+  const hh = new Map<string, { id: string; name: string; address: string | null; role: string }>();
+  for (const h of households) for (const m of h.members) hh.set(m.personId, { id: h.id, name: h.name, address: h.address, role: m.role });
+  const groupsByPerson = new Map<string, string[]>();
+  for (const g of groups) for (const pid of g.memberIds) groupsByPerson.set(pid, [...(groupsByPerson.get(pid) ?? []), g.id]);
+  return { households, groups, statuses, defs, hh, groupsByPerson };
+}
+
+/** Put `personId` into (or take it out of) households as asked. */
+async function applyHousehold(
+  ctx: ModuleContext,
+  personId: string,
+  address: string | null,
+  choice: { householdId?: string | null; newName?: string | null; role: 'adult' | 'child' } | null,
+) {
+  const current = await ctx.directory.householdOfPerson(personId);
+  if (choice && choice.householdId && current?.id === choice.householdId) {
+    if (current.members.find((m) => m.personId === personId)?.role !== choice.role)
+      await ctx.directory.updateHousehold(current.id, {
+        members: current.members.map((m) => (m.personId === personId ? { ...m, role: choice.role } : m)),
+      });
+    return;
+  }
+  if (current) await ctx.directory.updateHousehold(current.id, { members: current.members.filter((m) => m.personId !== personId) });
+  if (!choice) return;
+  if (choice.householdId) {
+    const h = await ctx.directory.getHousehold(choice.householdId);
+    if (!h) throw new ORPCError('NOT_FOUND', { message: 'Household not found' });
+    await ctx.directory.updateHousehold(h.id, { members: [...h.members, { personId, role: choice.role }] });
+  } else if (choice.newName) {
+    await ctx.directory.createHousehold({ name: choice.newName, address, members: [{ personId, role: choice.role }] });
+  }
+}
+
+export const router = {
+  /** Lists for forms and filters: statuses, groups, custom fields this viewer may see, households. */
+  meta: api.can('people.access').handler(async ({ context }) => {
+    const l = await lookups(context);
+    return {
+      canEdit: await context.can(EDIT),
+      statuses: l.statuses,
+      groups: l.groups.map((g) => ({ id: g.id, name: g.name, kind: g.kind })),
+      fields: l.defs,
+      households: l.households.map((h) => ({ id: h.id, name: h.name, address: h.address })),
+    };
+  }),
+
+  /** Everyone in the directory (filtering and search happen in the browser; houses of worship are small). */
+  list: api.can('people.access').handler(async ({ context }) => {
+    const [people, l] = await Promise.all([context.directory.listPeople({ includeNotAttending: true, limit: 2000 }), lookups(context)]);
+    return people.map((p) => personDto(p, l.hh, l.groupsByPerson, l.defs));
+  }),
+
+  stats: api.can('people.access').handler(async ({ context }) => {
+    const people = await context.directory.listPeople({ includeNotAttending: true, limit: 5000 });
+    const count = (s: string) => people.filter((p) => p.status === s).length;
+    return { total: people.filter((p) => p.status !== NOT_ATTENDING).length, visitors: count('visitor') };
+  }),
+
+  get: api
+    .can('people.access')
+    .input(id)
+    .handler(async ({ context, input }) => {
+      const p = await context.directory.getPerson(input.id);
+      if (!p) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      const l = await lookups(context);
+      const household = await context.directory.householdOfPerson(p.id);
+      const members = household ? await context.directory.getPeople(household.members.map((m) => m.personId)) : [];
+      const notes = await context.notes.listFor(p.id);
+      const authors = await context.directory.getPeople([...new Set(notes.map((n) => n.authorId).filter((x): x is string => !!x))]);
+      return {
+        person: personDto(p, l.hh, l.groupsByPerson, l.defs),
+        household: household
+          ? {
+              id: household.id,
+              name: household.name,
+              address: household.address,
+              members: household.members.map((m) => {
+                const mp = members.find((x) => x.id === m.personId);
+                return { personId: m.personId, name: mp ? fullName(mp) : 'Unknown', role: m.role };
+              }),
+            }
+          : null,
+        notes: notes.map((n) => ({
+          id: n.id,
+          body: n.body,
+          visibility: n.visibility,
+          createdAt: n.createdAt,
+          authorId: n.authorId,
+          authorName: n.authorId === context.user.personId ? 'You' : (authors.find((a) => a.id === n.authorId)?.firstName ?? 'Someone'),
+          mine: n.authorId === context.user.personId,
+        })),
+        canEdit: await context.can(EDIT),
+        isMe: p.id === context.user.personId,
+      };
+    }),
+
+  create: api
+    .can(EDIT)
+    .input(PersonFields)
+    .handler(async ({ context, input }) => {
+      const defs = await visibleFieldDefs(context);
+      try {
+        const p = await context.directory.createPerson({
+          firstName: input.firstName,
+          lastName: input.lastName,
+          status: input.status ?? 'member',
+          email: input.email,
+          phone: input.phone,
+          address: input.address,
+          birthday: input.birthday,
+          gender: input.gender,
+          custom: mergeCustom(defs, {}, input.custom),
+        });
+        if (input.household) await applyHousehold(context, p.id, p.address, input.household);
+        return { id: p.id };
+      } catch (e) {
+        if (isUniqueViolation(e)) throw emailTaken();
+        throw e;
+      }
+    }),
+
+  update: api
+    .can(EDIT)
+    .input(PersonFields.extend({ id: z.string() }))
+    .handler(async ({ context, input }) => {
+      const cur = await context.directory.getPerson(input.id);
+      if (!cur) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      const defs = await visibleFieldDefs(context);
+      try {
+        await context.directory.updatePerson(input.id, {
+          firstName: input.firstName,
+          lastName: input.lastName,
+          status: input.status ?? cur.status,
+          email: input.email,
+          phone: input.phone,
+          address: input.address,
+          birthday: input.birthday,
+          gender: input.gender,
+          custom: mergeCustom(defs, cur.custom, input.custom),
+        });
+      } catch (e) {
+        if (isUniqueViolation(e)) throw emailTaken();
+        throw e;
+      }
+      if (input.household !== undefined) await applyHousehold(context, input.id, input.address ?? null, input.household);
+      return { id: input.id };
+    }),
+
+  setStatus: api
+    .can(EDIT)
+    .input(z.object({ id: z.string(), status: z.string() }))
+    .handler(async ({ context, input }) => {
+      const statuses = await context.directory.listStatuses();
+      if (!statuses.some((s) => s.key === input.status)) throw new ORPCError('BAD_REQUEST', { message: 'Unknown status' });
+      await context.directory.updatePerson(input.id, { status: input.status });
+    }),
+
+  archive: api
+    .can(EDIT)
+    .input(z.object({ id: z.string(), archived: z.boolean() }))
+    .handler(async ({ context, input }) => {
+      if (input.id === context.user.personId) throw new ORPCError('BAD_REQUEST', { message: 'You cannot archive yourself' });
+      await context.directory.archivePerson(input.id, input.archived);
+    }),
+
+  /** Sign-in status of one person: shown to house church admins and to the person themselves. */
+  signIn: api
+    .can('people.access')
+    .input(id)
+    .handler(async ({ context, input }) => {
+      if (input.id !== context.user.personId && !(await context.can('admin.manage'))) return null;
+      const p = await context.directory.getPerson(input.id);
+      if (!p) return null;
+      return context.tx(async (tx) => {
+        const [u] = await tx.select().from(authUser).where(eq(authUser.personId, input.id));
+        if (!u) {
+          const [inv] = await tx.select({ id: invite.id }).from(invite).where(eq(invite.personId, input.id)).limit(1);
+          return { status: inv ? ('invited' as const) : ('not_invited' as const), email: p.email, providers: [] as string[], lastSignIn: null as Date | null };
+        }
+        const accounts = await tx.select({ providerId: authAccount.providerId }).from(authAccount).where(eq(authAccount.userId, u.id));
+        const [last] = await tx
+          .select({ at: authSession.createdAt })
+          .from(authSession)
+          .where(and(eq(authSession.userId, u.id)))
+          .orderBy(desc(authSession.createdAt))
+          .limit(1);
+        return {
+          status: 'active' as const,
+          email: p.email,
+          providers: accounts.map((a) => (a.providerId === 'credential' ? 'password' : a.providerId)),
+          lastSignIn: last?.at ?? null,
+        };
+      });
+    }),
+
+  households: {
+    list: api.can('people.access').handler(async ({ context }) => {
+      const hs = await context.directory.listHouseholds();
+      const people = await context.directory.listPeople({ includeNotAttending: true, limit: 5000 });
+      const inHousehold = new Set(hs.flatMap((h) => h.members.map((m) => m.personId)));
+      return {
+        households: hs.map((h) => ({
+          id: h.id,
+          name: h.name,
+          address: h.address,
+          members: h.members.map((m) => {
+            const p = people.find((x) => x.id === m.personId);
+            return { personId: m.personId, name: p ? fullName(p) : 'Unknown', role: m.role };
+          }),
+        })),
+        alone: people.filter((p) => !inHousehold.has(p.id)).map((p) => ({ id: p.id, name: fullName(p) })),
+      };
+    }),
+    save: api
+      .can(EDIT)
+      .input(
+        z.object({
+          id: z.string().optional(),
+          name: z.string().trim().min(1, 'Name is required'),
+          address: z.string().trim().nullish(),
+          members: z.array(z.object({ personId: z.string(), role: z.enum(['adult', 'child']) })).default([]),
+        }),
+      )
+      .handler(async ({ context, input }) => {
+        const address = input.address || null;
+        // A person lives in one household: take them out of any other first.
+        for (const h of await context.directory.listHouseholds())
+          if (h.id !== input.id && h.members.some((m) => input.members.some((x) => x.personId === m.personId)))
+            await context.directory.updateHousehold(h.id, { members: h.members.filter((m) => !input.members.some((x) => x.personId === m.personId)) });
+        if (input.id) return context.directory.updateHousehold(input.id, { name: input.name, address, members: input.members });
+        return context.directory.createHousehold({ name: input.name, address, members: input.members });
+      }),
+  },
+
+  notes: {
+    add: api
+      .can('people.access')
+      .input(z.object({ personId: z.string(), body: z.string().trim().min(1), visibility: NoteVisibility.default('private') }))
+      .handler(async ({ context, input }) => {
+        if (!(await context.directory.getPerson(input.personId))) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+        const n = await context.notes.add(input);
+        return { id: n.id };
+      }),
+    update: api
+      .can('people.access')
+      .input(z.object({ id: z.string(), body: z.string().trim().min(1).optional(), visibility: NoteVisibility.optional() }))
+      .handler(async ({ context, input }) => {
+        const { id: noteId, ...patch } = input;
+        await context.notes.update(noteId, patch).catch(() => {
+          throw new ORPCError('NOT_FOUND', { message: 'Note not found or not yours' });
+        });
+      }),
+    remove: api
+      .can('people.access')
+      .input(id)
+      .handler(async ({ context, input }) => {
+        await context.notes.remove(input.id);
+      }),
+  },
+
+  /** One-time import of the Directory sheet. `dryRun` reports what would happen without writing. */
+  importCsv: api
+    .can(EDIT)
+    .input(z.object({ rows: z.array(ImportRow).max(2000), dryRun: z.boolean().default(false) }))
+    .handler(async ({ context, input }): Promise<ImportReport> => {
+      const report: ImportReport = { created: 0, skipped: [], duplicates: [], warnings: [] };
+      const existing = await context.directory.listPeople({ includeArchived: true, includeNotAttending: true, limit: 5000 });
+      const seen = new Set(existing.map((p) => p.email?.toLowerCase()).filter((e): e is string => !!e));
+      let line = 0;
+      for (const row of input.rows) {
+        line++;
+        const firstName = row.first.trim();
+        const lastName = row.last.trim();
+        const email = row.email.trim().toLowerCase();
+        const name = `${firstName} ${lastName}`.trim() || '(no name)';
+        if (!firstName && !lastName) {
+          report.skipped.push({ line, name, email, reason: 'No name' });
+          continue;
+        }
+        if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+          report.skipped.push({ line, name, email, reason: 'Email address is not valid' });
+          continue;
+        }
+        if (email && seen.has(email)) {
+          report.duplicates.push({ line, name, email, reason: 'Email is already in the directory or earlier in this file' });
+          continue;
+        }
+        const birthday = parseBirthday(row.birthday);
+        if (birthday === undefined) report.warnings.push({ line, name, message: `Birthday "${row.birthday}" not understood; left blank` });
+        if (!input.dryRun) {
+          try {
+            await context.directory.createPerson({
+              firstName: firstName || lastName,
+              lastName: firstName ? lastName : '',
+              email: email || null,
+              phone: row.phone.trim() || null,
+              address: row.address.trim() || null,
+              birthday: birthday ?? null,
+              status: 'member',
+            });
+          } catch (e) {
+            if (isUniqueViolation(e)) {
+              report.duplicates.push({ line, name, email, reason: 'Email belongs to someone in another house church' });
+              continue;
+            }
+            throw e;
+          }
+        }
+        if (email) seen.add(email);
+        report.created++;
+      }
+      return report;
+    }),
+};

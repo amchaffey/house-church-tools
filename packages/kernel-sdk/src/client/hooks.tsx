@@ -27,6 +27,9 @@ function useShell() {
   return v;
 }
 
+/** Every registered module UI (tile hue/icon/label, slots), e.g. to label a `profile.summary` section by its tool. */
+export const useModuleUis = () => useShell().moduleUis;
+
 /** The signed-in user, grants and available modules. */
 export const useMe = () => useShell().me;
 

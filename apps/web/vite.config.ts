@@ -22,6 +22,9 @@ export default defineConfig({
       workbox: { navigateFallbackDenylist: [/^\/api\//, /^\/internal\//] },
     }),
   ],
-  server: { port: 5173, proxy: { '/api': 'http://localhost:3000' } },
+  server: {
+    port: Number(process.env.WEB_PORT ?? 5173),
+    proxy: { '/api': `http://localhost:${process.env.API_PORT ?? 3000}`, '/internal': `http://localhost:${process.env.API_PORT ?? 3000}` },
+  },
   build: { outDir: 'dist', sourcemap: false },
 });
