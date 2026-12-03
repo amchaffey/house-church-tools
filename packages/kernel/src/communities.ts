@@ -1,5 +1,19 @@
 import type { Db } from '@hct/kernel-sdk';
-import { and, church, community, communityModule, eq, grant, group, groupMember, listItem, moduleSeeded, person } from '@hct/kernel-sdk/db';
+import {
+  and,
+  church,
+  community,
+  communityModule,
+  eq,
+  grant,
+  group,
+  groupMember,
+  listItem,
+  moduleSeeded,
+  person,
+  sql,
+} from '@hct/kernel-sdk/db';
+import { ORPCError } from '@orpc/server';
 import type { ModuleRegistry } from './registry.ts';
 
 export const DEFAULT_STATUSES = [
@@ -21,21 +35,25 @@ export async function getOrCreateChurch(db: Db, name = 'My Church') {
   return n!;
 }
 
-/** Seed once per (community, module): the module's defaultGrants for Everyone and Leaders. */
+/**
+ * Seed once per (community, module): the module's defaultGrants for Everyone and Leaders. One transaction; the `module_seeded`
+ * insert is the claim, so two concurrent sweeps cannot seed twice.
+ */
 export async function seedModuleDefaults(db: Db, registry: ModuleRegistry, communityId: string) {
-  const done = new Set((await db.select().from(moduleSeeded).where(eq(moduleSeeded.communityId, communityId))).map((r) => r.moduleKey));
-  const groups = await db.select().from(group).where(eq(group.communityId, communityId));
-  const byKind = (k: string) => groups.find((g) => g.kind === k);
-  for (const m of registry.modules.values()) {
-    if (done.has(m.id)) continue;
-    const rows: { communityId: string; groupId: string; permission: string }[] = [];
+  await db.transaction(async (tx) => {
+    const groups = await tx.select().from(group).where(eq(group.communityId, communityId));
+    const byKind = (k: string) => groups.find((g) => g.kind === k);
     const everyone = byKind('everyone');
     const leaders = byKind('leaders');
-    for (const p of m.defaultGrants?.everyone ?? []) if (everyone) rows.push({ communityId, groupId: everyone.id, permission: p });
-    for (const p of m.defaultGrants?.leaders ?? []) if (leaders) rows.push({ communityId, groupId: leaders.id, permission: p });
-    if (rows.length) await db.insert(grant).values(rows);
-    await db.insert(moduleSeeded).values({ communityId, moduleKey: m.id });
-  }
+    for (const m of registry.modules.values()) {
+      const claimed = await tx.insert(moduleSeeded).values({ communityId, moduleKey: m.id }).onConflictDoNothing().returning();
+      if (!claimed.length) continue;
+      const rows: { communityId: string; groupId: string; permission: string }[] = [];
+      for (const p of m.defaultGrants?.everyone ?? []) if (everyone) rows.push({ communityId, groupId: everyone.id, permission: p });
+      for (const p of m.defaultGrants?.leaders ?? []) if (leaders) rows.push({ communityId, groupId: leaders.id, permission: p });
+      if (rows.length) await tx.insert(grant).values(rows).onConflictDoNothing();
+    }
+  });
 }
 
 export interface NewCommunity {
@@ -47,7 +65,15 @@ export interface NewCommunity {
 }
 
 /** Creates a house church with Everyone/Admins/Leaders, the default grants and lists. Returns ids (invites are the caller's job). */
-export async function createCommunity(db: Db, registry: ModuleRegistry, input: NewCommunity) {
+export async function createCommunity(db: Db, registry: ModuleRegistry, input: NewCommunity, opts: { reservedEmails?: string[] } = {}) {
+  const reserved = new Set((opts.reservedEmails ?? []).map((e) => e.toLowerCase()));
+  // Validate every admin before anything is created: no people from another house church, no reserved emails for new people.
+  for (const a of input.admins ?? []) {
+    const email = a.email.trim().toLowerCase();
+    const [existing] = await db.select().from(person).where(sql`lower(${person.email}) = ${email}`);
+    if (existing?.communityId) throw new ORPCError('BAD_REQUEST', { message: `${email} already belongs to a house church` });
+    if (!existing && reserved.has(email)) throw new ORPCError('BAD_REQUEST', { message: 'That email address is reserved' });
+  }
   const ch = await getOrCreateChurch(db);
   const [c] = await db
     .insert(community)
@@ -76,7 +102,7 @@ export async function createCommunity(db: Db, registry: ModuleRegistry, input: N
   const adminPeople: string[] = [];
   for (const a of input.admins ?? []) {
     const email = a.email.trim().toLowerCase();
-    const [existing] = await db.select().from(person).where(eq(person.email, email));
+    const [existing] = await db.select().from(person).where(sql`lower(${person.email}) = ${email}`);
     const p =
       existing ?? (await db.insert(person).values({ communityId, firstName: a.firstName, lastName: a.lastName, email }).returning())[0]!;
     if (existing && !existing.communityId) await db.update(person).set({ communityId }).where(eq(person.id, p.id));

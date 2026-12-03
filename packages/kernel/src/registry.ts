@@ -30,6 +30,12 @@ export class ModuleRegistry {
     for (const key of Object.keys(m.permissions)) {
       if (!key.startsWith(`${m.id}.`)) throw new Error(`Permission "${key}" must start with "${m.id}."`);
     }
+    for (const [who, keys] of Object.entries(m.defaultGrants ?? {})) {
+      for (const key of keys ?? []) {
+        if (key === '*' || key === 'church.admin' || !key.startsWith(`${m.id}.`))
+          throw new Error(`defaultGrants.${who} key "${key}" of "${m.id}" must start with "${m.id}." (never "*" or church.admin)`);
+      }
+    }
     if (!m.permissions[`${m.id}.access`]) throw new Error(`Module "${m.id}" must declare "${m.id}.access"`);
     for (const t of Object.values(m.db ?? {})) {
       if (is(t, PgTable)) {
