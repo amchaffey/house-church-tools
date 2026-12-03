@@ -185,7 +185,7 @@ function SettingsForm({
         </div>
         <div>
           <Label>Trial calendar</Label>
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <div className="flex-1">
               <Select
                 value={s.trialCalendarId ?? undefined}
@@ -195,7 +195,7 @@ function SettingsForm({
                 disabled={!connected}
               />
             </div>
-            <Button variant="outline" disabled={!connected} onClick={onCreateTrial}>
+            <Button className="self-start" variant="outline" disabled={!connected} onClick={onCreateTrial}>
               Create "House Church (trial)"
             </Button>
           </div>
