@@ -234,16 +234,14 @@ describe.skipIf(!ready)('modules working together', () => {
 
     it("calendar.events: Agenda meetings come through, and Calendar's desired set merges them with fragments", async () => {
       const startsAt = new Date(Date.now() + 5 * 86_400_000);
-      await db
-        .insert(agendaT.meeting)
-        .values({
-          communityId,
-          title: 'Leaders meeting',
-          startsAt,
-          picksDueOn: '2026-12-01',
-          finalizeDueOn: '2026-12-02',
-          status: 'scheduled',
-        } as never);
+      await db.insert(agendaT.meeting).values({
+        communityId,
+        title: 'Leaders meeting',
+        startsAt,
+        picksDueOn: '2026-12-01',
+        finalizeDueOn: '2026-12-02',
+        status: 'scheduled',
+      } as never);
       const events = (await makerCtx('calendar').capabilities.callAll('calendar.events', {
         range: { from: new Date(), to: new Date(Date.now() + 30 * 86_400_000) },
       })) as { key: string; title: string }[];
