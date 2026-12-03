@@ -93,7 +93,16 @@ export function TrackPage() {
             {d.changes.map((c) => (
               <li key={c.id} className="rounded-md border bg-card p-3">
                 <div className="flex items-center gap-2 text-[13px] text-muted-foreground tabular">
-                  {fmt(c.at)} · {c.fromStage === null ? <>Started at <StageChip stage={c.toStage} /></> : <><StageChip stage={c.fromStage} /> to <StageChip stage={c.toStage} /></>}
+                  {fmt(c.at)} ·{' '}
+                  {c.fromStage === null ? (
+                    <>
+                      Started at <StageChip stage={c.toStage} />
+                    </>
+                  ) : (
+                    <>
+                      <StageChip stage={c.fromStage} /> to <StageChip stage={c.toStage} />
+                    </>
+                  )}
                 </div>
                 {c.note ? <p className="mt-1">{c.note}</p> : null}
               </li>
@@ -132,7 +141,10 @@ export function TrackPage() {
         >
           <div className="flex flex-col gap-3">
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" aria-label="Note" />
-            <Button disabled={move.isPending} onClick={() => ask && move.mutate({ id, direction: ask, note: note || undefined, launched: launching || undefined })}>
+            <Button
+              disabled={move.isPending}
+              onClick={() => ask && move.mutate({ id, direction: ask, note: note || undefined, launched: launching || undefined })}
+            >
               {launching ? 'Yes, they launched' : ask === 'back' ? 'Move back' : 'Advance'}
             </Button>
           </div>

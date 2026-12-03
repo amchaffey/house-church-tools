@@ -12,13 +12,14 @@ function Side({ stage, items, className }: { stage: number; items: Item[]; class
   const stages = useQuery(orpc.settings.queryOptions());
   const st = stages.data?.[stage - 1];
   return (
-    <section className={cn('rounded-lg border p-3', className)} style={{ background: stageTint(stage), borderColor: STAGE_COLOR[stage - 1] }}>
+    <section
+      className={cn('rounded-lg border p-3', className)}
+      style={{ background: stageTint(stage), borderColor: STAGE_COLOR[stage - 1] }}
+    >
       <h2 className="flex flex-wrap items-baseline gap-x-2 font-semibold" style={{ color: STAGE_COLOR[stage - 1] }}>
         {st?.name ?? `D${stage}`} <span className="text-[13px]">{st?.posture}</span>
       </h2>
-      <p className="mb-2 text-[13px] text-muted-foreground">
-        {st ? `${st.confidence}, ${st.competence.toLowerCase()}` : ''}
-      </p>
+      <p className="mb-2 text-[13px] text-muted-foreground">{st ? `${st.confidence}, ${st.competence.toLowerCase()}` : ''}</p>
       {stage === 2 ? (
         <p className="mb-2 rounded-md bg-card/70 p-2 text-[13px]">They need vision, time and grace. Draw closer; do not back off.</p>
       ) : null}
@@ -29,7 +30,9 @@ function Side({ stage, items, className }: { stage: number; items: Item[]; class
             <div className="text-[13px] text-muted-foreground">
               <span className={cn(t.skill.removed && 'line-through')}>{t.skill.label}</span>
               {' · '}
-              <span className="tabular">{t.daysInStage} {t.daysInStage === 1 ? 'day' : 'days'}</span>
+              <span className="tabular">
+                {t.daysInStage} {t.daysInStage === 1 ? 'day' : 'days'}
+              </span>
               {t.status === 'launched' ? ' · launched' : ''}
             </div>
           </Link>

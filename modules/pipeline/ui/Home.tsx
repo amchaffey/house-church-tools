@@ -54,11 +54,7 @@ export function Home() {
   const remove = useMutation({ ...orpc.discipleRemove.mutationOptions(), onSuccess: done });
   return (
     <>
-      <PageHeader
-        title="My disciples"
-        description="Only you can see this page and what you record here."
-        action={<AddDisciple />}
-      />
+      <PageHeader title="My disciples" description="Only you can see this page and what you record here." action={<AddDisciple />} />
       {list.data?.length === 0 ? <EmptyState icon={Users} text="No disciples yet. Add someone you disciple to start." /> : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {list.data?.map((d) => (
@@ -82,7 +78,9 @@ export function Home() {
               </div>
               <div className="mt-2 text-[13px] text-muted-foreground tabular">
                 {d.focusCount} {d.focusCount === 1 ? 'focus' : 'focuses'}
-                {d.lastNoteAt ? ` · last note ${new Date(d.lastNoteAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}
+                {d.lastNoteAt
+                  ? ` · last note ${new Date(d.lastNoteAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+                  : ''}
               </div>
               <div className="mt-3">
                 <Button

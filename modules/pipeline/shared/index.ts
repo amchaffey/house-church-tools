@@ -42,7 +42,12 @@ export const MoveInput = z.object({ id, direction: z.enum(['up', 'down']) });
 export const LevelAdd = z.object({ name: label });
 export const LevelRename = z.object({ id, name: label });
 export const ColumnAdd = z.object({ name: label, kind: z.enum(['role', 'growth']).default('growth') });
-export const ColumnUpdate = z.object({ id, name: label.optional(), kind: z.enum(['role', 'growth']).optional(), offersSquare: z.boolean().optional() });
+export const ColumnUpdate = z.object({
+  id,
+  name: label.optional(),
+  kind: z.enum(['role', 'growth']).optional(),
+  offersSquare: z.boolean().optional(),
+});
 export const OptionAdd = z.object({ levelId: id, columnId: id, label, help: z.string().trim().max(500).optional() });
 export const OptionUpdate = z.object({ id, label: label.optional(), help: z.string().trim().max(500).nullable().optional() });
 export const ArchiveInput = z.object({ id, archived: z.boolean().default(true) });

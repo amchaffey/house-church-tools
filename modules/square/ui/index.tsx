@@ -16,7 +16,12 @@ function Status() {
 }
 
 /** Contribution to pipeline.focus.added.followups. */
-function Followup(props: { person: { type: string; id: string }; focus: { type: string; id: string }; label: string; mode: 'added' | 'detail' }) {
+function Followup(props: {
+  person: { type: string; id: string };
+  focus: { type: string; id: string };
+  label: string;
+  mode: 'added' | 'detail';
+}) {
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const track = useQuery(orpc.focusTrack.queryOptions({ input: { focusId: props.focus.id } }));

@@ -19,7 +19,9 @@ export const track = table(
     /** The skill's label when the track was started, shown struck through if the Ref is gone. */
     skillLabel: text('skill_label'),
     stage: integer('stage').notNull().default(1),
-    status: text('status', { enum: ['active', 'launched', 'closed'] }).notNull().default('active'),
+    status: text('status', { enum: ['active', 'launched', 'closed'] })
+      .notNull()
+      .default('active'),
     startedAt: ts('started_at').notNull().defaultNow(),
     stageSince: ts('stage_since').notNull().defaultNow(),
   },
@@ -36,7 +38,9 @@ export const track = table(
 export const stageChange = table('stage_change', {
   id: id(),
   communityId: communityId(),
-  trackId: uuid('track_id').notNull().references(() => track.id, { onDelete: 'cascade' }),
+  trackId: uuid('track_id')
+    .notNull()
+    .references(() => track.id, { onDelete: 'cascade' }),
   /** Null on the first row (the track starting). */
   fromStage: integer('from_stage'),
   toStage: integer('to_stage').notNull(),

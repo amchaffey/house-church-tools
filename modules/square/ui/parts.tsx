@@ -20,7 +20,11 @@ export function MiniSquare({ stage }: { stage: number }) {
     <div
       key={n}
       className={cn('flex items-center justify-center rounded-sm text-[12px] font-semibold', area)}
-      style={{ background: n === stage ? STAGE_COLOR[n - 1] : stageTint(n), color: n === stage ? 'white' : STAGE_COLOR[n - 1], opacity: n === stage ? 1 : 0.55 }}
+      style={{
+        background: n === stage ? STAGE_COLOR[n - 1] : stageTint(n),
+        color: n === stage ? 'white' : STAGE_COLOR[n - 1],
+        opacity: n === stage ? 1 : 0.55,
+      }}
     >
       D{n}
     </div>
@@ -52,7 +56,10 @@ export function StartDialog(props: {
   const [stage, setStage] = useState('1');
   const mine = useQuery({ ...orpc.disciples.queryOptions(), enabled: props.open && !props.discipleId });
   const found = useQuery({ ...orpc.search.queryOptions({ input: { q } }), enabled: props.open && !props.discipleId && q.length >= 2 });
-  const prefilled = useQuery({ ...orpc.person.queryOptions({ input: { personId: props.discipleId ?? '' } }), enabled: props.open && !!props.discipleId });
+  const prefilled = useQuery({
+    ...orpc.person.queryOptions({ input: { personId: props.discipleId ?? '' } }),
+    enabled: props.open && !!props.discipleId,
+  });
   const stages = useQuery(orpc.settings.queryOptions());
   const start = useMutation({
     ...orpc.start.mutationOptions(),
@@ -97,7 +104,12 @@ export function StartDialog(props: {
             {props.skillRef ? (
               <p className="py-2">{props.skillLabel?.split(' · ')[0] ?? 'Pipeline focus'}</p>
             ) : (
-              <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="For example, sharing the gospel" aria-label="Skill" />
+              <Input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="For example, sharing the gospel"
+                aria-label="Skill"
+              />
             )}
           </div>
           <div>

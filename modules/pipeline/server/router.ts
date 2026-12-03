@@ -52,7 +52,12 @@ async function connections(ctx: AuthedContext, tx: Db, opts: { includeHidden?: b
   return { connections: out, rows: byPerson };
 }
 
-async function getOrCreateDiscipleship(ctx: AuthedContext, tx: Db, discipleId: string, patch: Partial<typeof discipleship.$inferInsert> = {}) {
+async function getOrCreateDiscipleship(
+  ctx: AuthedContext,
+  tx: Db,
+  discipleId: string,
+  patch: Partial<typeof discipleship.$inferInsert> = {},
+) {
   const maker = me(ctx);
   if (discipleId === maker) throw new ORPCError('BAD_REQUEST', { message: 'You cannot add yourself' });
   const person = await ctx.directory.getPerson(discipleId);
@@ -115,7 +120,11 @@ async function move<T extends { id: string; position: string }>(
   void tx;
 }
 
-const lastPosition = (rows: { position: string }[]) => rows.map((r) => r.position).sort().at(-1) ?? null;
+const lastPosition = (rows: { position: string }[]) =>
+  rows
+    .map((r) => r.position)
+    .sort()
+    .at(-1) ?? null;
 
 export const router = {
   /* ============================ template (shared by the house church) ============================ */
@@ -166,7 +175,10 @@ export const router = {
     .input(ArchiveInput)
     .handler(async ({ context, input }) => {
       await context.tx((tx) =>
-        tx.update(level).set({ archivedAt: input.archived ? context.now() : null }).where(eq(level.id, input.id)),
+        tx
+          .update(level)
+          .set({ archivedAt: input.archived ? context.now() : null })
+          .where(eq(level.id, input.id)),
       );
     }),
 
@@ -179,7 +191,13 @@ export const router = {
         const rows = await tx.select().from(column).where(eq(column.pipelineId, p.id));
         const [r] = await tx
           .insert(column)
-          .values({ communityId: context.communityId, pipelineId: p.id, name: input.name, kind: input.kind, position: between(lastPosition(rows), null) })
+          .values({
+            communityId: context.communityId,
+            pipelineId: p.id,
+            name: input.name,
+            kind: input.kind,
+            position: between(lastPosition(rows), null),
+          })
           .returning();
         return r!;
       }),
@@ -207,7 +225,10 @@ export const router = {
     .input(ArchiveInput)
     .handler(async ({ context, input }) => {
       await context.tx((tx) =>
-        tx.update(column).set({ archivedAt: input.archived ? context.now() : null }).where(eq(column.id, input.id)),
+        tx
+          .update(column)
+          .set({ archivedAt: input.archived ? context.now() : null })
+          .where(eq(column.id, input.id)),
       );
     }),
 
@@ -261,7 +282,10 @@ export const router = {
     .input(ArchiveInput)
     .handler(async ({ context, input }) => {
       await context.tx((tx) =>
-        tx.update(option).set({ archivedAt: input.archived ? context.now() : null }).where(eq(option.id, input.id)),
+        tx
+          .update(option)
+          .set({ archivedAt: input.archived ? context.now() : null })
+          .where(eq(option.id, input.id)),
       );
     }),
 
@@ -383,7 +407,13 @@ export const router = {
         const d = await accessibleDiscipleship(context, tx, input.personId);
         await tx
           .insert(roleState)
-          .values({ communityId: context.communityId, discipleshipId: d.id, optionId: input.optionId, active: input.active, changedAt: context.now() })
+          .values({
+            communityId: context.communityId,
+            discipleshipId: d.id,
+            optionId: input.optionId,
+            active: input.active,
+            changedAt: context.now(),
+          })
           .onConflictDoUpdate({
             target: [roleState.discipleshipId, roleState.optionId],
             set: { active: input.active, changedAt: context.now() },
@@ -464,7 +494,13 @@ export const router = {
         await ownFocus(context, tx, input.focusId);
         const [n] = await tx
           .insert(focusNote)
-          .values({ communityId: context.communityId, focusId: input.focusId, at: context.now(), body: input.body, milestone: input.milestone })
+          .values({
+            communityId: context.communityId,
+            focusId: input.focusId,
+            at: context.now(),
+            body: input.body,
+            milestone: input.milestone,
+          })
           .returning();
         return n!;
       });

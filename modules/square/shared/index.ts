@@ -18,8 +18,7 @@ export const DEFAULT_STAGES: StageText[] = [
     confidence: 'High confidence',
     competence: 'Low competence',
     posture: 'Model',
-    guidance:
-      "They don't know what they don't know. Do it in front of them and let them do it soon; practice is what reveals the gaps.",
+    guidance: "They don't know what they don't know. Do it in front of them and let them do it soon; practice is what reveals the gaps.",
   },
   {
     name: 'D2',

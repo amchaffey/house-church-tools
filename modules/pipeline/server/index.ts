@@ -70,7 +70,15 @@ export default defineModule({
           .from(focus)
           .innerJoin(discipleship, eq(discipleship.id, focus.discipleshipId))
           .innerJoin(option, eq(option.id, focus.optionId))
-          .where(and(inArray(focus.id, ids.filter((i) => /^[0-9a-f-]{36}$/.test(i))), eq(discipleship.makerId, maker))),
+          .where(
+            and(
+              inArray(
+                focus.id,
+                ids.filter((i) => /^[0-9a-f-]{36}$/.test(i)),
+              ),
+              eq(discipleship.makerId, maker),
+            ),
+          ),
       );
       const people = await ctx.directory.getPeople([...new Set(rows.map((r) => r.discipleId))]);
       return rows.map((r) => {
@@ -114,4 +122,3 @@ export default defineModule({
   api: router,
   settings: PipelineSettings,
 });
-

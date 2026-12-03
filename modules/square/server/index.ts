@@ -1,7 +1,7 @@
 import { ref } from '@hct/contracts';
 import { defineModule } from '@hct/kernel-sdk';
 import { and, eq, inArray } from '@hct/kernel-sdk/db';
-import { SquareSettings } from '../shared/index.ts';
+import { DEFAULT_STAGES, SquareSettings } from '../shared/index.ts';
 import { resolveSkills, router } from './router.ts';
 import { track } from './schema.ts';
 import * as tables from './schema.ts';
@@ -36,7 +36,7 @@ export default defineModule({
           title: 'Discipleship Squares',
           sensitive: true,
           items: rows.map((r) => {
-            const st = settings.stages[r.stage - 1];
+            const st = (settings.stages ?? DEFAULT_STAGES)[r.stage - 1];
             return {
               label: labels.get(r.id)?.label ?? 'Skill',
               text: `${st?.name ?? `D${r.stage}`} · ${st?.posture ?? ''}`.trim(),
@@ -73,4 +73,3 @@ export default defineModule({
   api: router,
   settings: SquareSettings,
 });
-

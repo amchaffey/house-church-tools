@@ -4,6 +4,7 @@ import type { AuthedContext, ModuleContext } from '@hct/kernel-sdk';
 import { and, asc, desc, eq, inArray } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
 import {
+  DEFAULT_STAGES,
   FocusInput,
   ListInput,
   MoveInput,
@@ -48,7 +49,12 @@ export async function resolveSkills(ctx: ModuleContext, rows: Track[]) {
 const stripPerson = (label: string) => label.split(' · ')[0] ?? label;
 
 async function ownTrack(ctx: AuthedContext, id: string) {
-  const [row] = await ctx.tx((tx) => tx.select().from(track).where(and(eq(track.id, id), eq(track.makerId, me(ctx)))));
+  const [row] = await ctx.tx((tx) =>
+    tx
+      .select()
+      .from(track)
+      .where(and(eq(track.id, id), eq(track.makerId, me(ctx)))),
+  );
   if (!row) throw notFound();
   return row;
 }
@@ -63,14 +69,15 @@ async function names(ctx: ModuleContext, ids: string[]) {
 export const router = {
   settings: api.can('square.access').handler(async ({ context }) => {
     const s = await context.settings.get<z.infer<typeof SquareSettings>>();
-    return s.stages;
+    return s.stages ?? DEFAULT_STAGES;
   }),
   settingsSet: api
     .can('square.settings.manage')
     .input(z.object({ stages: z.array(z.unknown()).length(4) }))
     .handler(async ({ context, input }) => {
       const parsed = SquareSettings.safeParse({ stages: input.stages });
-      if (!parsed.success) throw new ORPCError('BAD_REQUEST', { message: 'Every stage needs a name, descriptors, a posture word and guidance' });
+      if (!parsed.success)
+        throw new ORPCError('BAD_REQUEST', { message: 'Every stage needs a name, descriptors, a posture word and guidance' });
       await context.settings.set(parsed.data);
       return parsed.data.stages;
     }),
@@ -87,7 +94,13 @@ export const router = {
           .where(and(eq(track.makerId, me(context)), inArray(track.status, [...statuses])))
           .orderBy(asc(track.stageSince)),
       );
-      const [who, skills] = await Promise.all([names(context, rows.map((r) => r.discipleId)), resolveSkills(context, rows)]);
+      const [who, skills] = await Promise.all([
+        names(
+          context,
+          rows.map((r) => r.discipleId),
+        ),
+        resolveSkills(context, rows),
+      ]);
       return rows.map((r) => ({
         id: r.id,
         discipleId: r.discipleId,
@@ -237,7 +250,10 @@ export const router = {
   /** People the caller can start a track for: Ministry Map disciples first. */
   disciples: api.can('square.access').handler(async ({ context }) => {
     const provided = (await context.capabilities.call('relations.disciplesOf', { makerPersonId: me(context) })) ?? [];
-    const who = await names(context, provided.map((d) => d.person.id));
+    const who = await names(
+      context,
+      provided.map((d) => d.person.id),
+    );
     return provided.map((d) => ({ id: d.person.id, name: who.get(d.person.id) ?? 'Someone' }));
   }),
   search: api
@@ -262,7 +278,10 @@ export const router = {
     .input(FocusInput)
     .handler(async ({ context, input }) => {
       const rows = await context.tx((tx) =>
-        tx.select().from(track).where(and(eq(track.makerId, me(context)), eq(track.status, 'active'))),
+        tx
+          .select()
+          .from(track)
+          .where(and(eq(track.makerId, me(context)), eq(track.status, 'active'))),
       );
       const t = rows.find((r) => r.skillRef?.type === 'pipeline.focus' && r.skillRef.id === input.focusId);
       return t ? { id: t.id, stage: t.stage } : null;
