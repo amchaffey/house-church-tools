@@ -57,7 +57,7 @@ export function PersonPicker(props: {
   const [q, setQ] = useState('');
   const current = people.data?.find((p) => p.id === props.value);
   const matches = (people.data ?? [])
-    .filter((p) => !props.exclude?.includes(p.id) && (!q || p.name.toLowerCase().includes(q.toLowerCase())))
+    .filter((p) => !props.exclude?.includes(p.id) && p.status !== 'not_attending' && (!q || p.name.toLowerCase().includes(q.toLowerCase())))
     .slice(0, 8);
   return (
     <Popover open={open} onOpenChange={setOpen}>

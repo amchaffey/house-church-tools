@@ -88,10 +88,31 @@ const HOT: Weighted = [
   ['#B8396E', 1],
 ];
 
-export function drawGlass(cv: HTMLCanvasElement, seed: number): Glass | null {
+/** Stable hash of small integers, and a tiny seeded generator: each panel draws from its own stream, so a pattern never depends on the screen height. */
+const hash = (...n: number[]) => {
+  let h = 2166136261;
+  for (const x of n) {
+    h ^= x | 0;
+    h = Math.imul(h, 16777619);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0x85ebca6b);
+  }
+  return h >>> 0;
+};
+const stream = (seed: number) => {
+  let a = seed >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+/** Paints the glass at `W` x `H` (H may be taller than the window, so height-only resizes need no repaint). */
+export function drawGlass(cv: HTMLCanvasElement, seed: number, W = window.innerWidth, H = window.innerHeight): Glass | null {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const W = window.innerWidth;
-  const H = window.innerHeight;
   cv.width = W * dpr;
   cv.height = H * dpr;
   cv.style.width = `${W}px`;
@@ -99,12 +120,8 @@ export function drawGlass(cv: HTMLCanvasElement, seed: number): Glass | null {
   const g = cv.getContext('2d');
   if (!g) return null;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  let s = seed >>> 0 || 1;
-  const rnd = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-  const pick = (a: Weighted) => {
+  const base = stream(hash(seed, 1));
+  const pick = (a: Weighted, rnd: () => number) => {
     let r = rnd() * a.reduce((t, x) => t + x[1], 0);
     for (const x of a) {
       r -= x[1];
@@ -113,32 +130,35 @@ export function drawGlass(cv: HTMLCanvasElement, seed: number): Glass | null {
     return a[0]![0];
   };
   // a soft column of warm light, like the center window
-  const cx = W * (0.35 + rnd() * 0.3);
+  const cx = W * (0.35 + base() * 0.3);
   const cw = Math.max(160, W * 0.16);
-  const colorAt = (x: number, y: number) => {
+  const REF = 900; // vertical position is measured against a fixed height, never the window's
+  const colorAt = (x: number, y: number, rnd: () => number) => {
     const d = Math.abs(x - cx) / cw;
-    const warmP = Math.max(0, 0.75 - d * 0.6) * (0.6 + 0.4 * (1 - y / H));
+    const yy = Math.min(1, Math.max(0, y / REF));
+    const warmP = Math.max(0, 0.75 - d * 0.6) * (0.6 + 0.4 * (1 - yy));
     const r = rnd();
-    if (r < warmP) return pick(WARM);
-    if (r < warmP + 0.05 + 0.05 * (y / H)) return pick(HOT);
-    return pick(COOL);
+    if (r < warmP) return pick(WARM, rnd);
+    if (r < warmP + 0.05 + 0.05 * yy) return pick(HOT, rnd);
+    return pick(COOL, rnd);
   };
 
-  const pieces: Pt[][] = [];
-  const split = (P: Pt[], depth: number) => {
+  type Raw = { P: Pt[]; col: string; hx: number; hy: number; dark: number };
+  const pieces: Raw[] = [];
+  const split = (P: Pt[], depth: number, rnd: () => number, out: Pt[][]) => {
     const [x0, y0, x1, y1] = bbox(P);
     const w = x1 - x0;
     const h = y1 - y0;
     const min = 12 + rnd() * 26;
     if ((w < min * 1.6 && h < min * 1.6) || depth > 9) {
-      pieces.push(P);
+      out.push(P);
       return;
     }
     const vert = w > h ? rnd() < 0.8 : rnd() < 0.2;
     const t = 0.3 + rnd() * 0.4;
     const tilt = rnd() < 0.12 ? (rnd() - 0.5) * 0.36 : (rnd() - 0.5) * 0.04;
     if ((vert ? w : h) * 0.3 < 9) {
-      pieces.push(P);
+      out.push(P);
       return;
     }
     let a: number;
@@ -164,18 +184,24 @@ export function drawGlass(cv: HTMLCanvasElement, seed: number): Glass | null {
       return Math.min(a1 - a0, b1 - b0) < 7;
     };
     if (A.length < 3 || B.length < 3 || thin(A) || thin(B)) {
-      pieces.push(P);
+      out.push(P);
       return;
     }
-    split(A, depth + 1);
-    split(B, depth + 1);
+    split(A, depth + 1, rnd, out);
+    split(B, depth + 1, rnd, out);
   };
   const pw = W < 700 ? 120 : 170;
   const ph = W < 700 ? 130 : 160;
-  const ox = -rnd() * pw;
-  const oy = -rnd() * ph;
-  for (let y = oy; y < H; y += ph)
-    for (let x = ox; x < W; x += pw)
+  const ox = -base() * pw;
+  const oy = -base() * ph;
+  let pj = 0;
+  for (let y = oy; y < H; y += ph, pj++) {
+    let pi = 0;
+    for (let x = ox; x < W; x += pw, pi++) {
+      // every panel is split and coloured by streams of its own (hash of seed, column, row)
+      const shape = stream(hash(seed, 2, pi, pj));
+      const paint = stream(hash(seed, 3, pi, pj));
+      const cells: Pt[][] = [];
       split(
         [
           [x, y],
@@ -184,7 +210,21 @@ export function drawGlass(cv: HTMLCanvasElement, seed: number): Glass | null {
           [x, y + ph],
         ],
         0,
+        shape,
+        cells,
       );
+      for (const P of cells) {
+        const [x0, y0, x1, y1] = bbox(P);
+        pieces.push({
+          P,
+          col: colorAt((x0 + x1) / 2, (y0 + y1) / 2, paint),
+          hx: x0 + (x1 - x0) * paint(),
+          hy: y0 + (y1 - y0) * paint(),
+          dark: 0.2 + paint() * 0.15,
+        });
+      }
+    }
+  }
 
   const out: Glass = { pieces: [], ox, oy, pw, ph };
   g.fillStyle = '#0d0e12';
@@ -197,16 +237,13 @@ export function drawGlass(cv: HTMLCanvasElement, seed: number): Glass | null {
     });
     g.closePath();
   };
-  for (const P of pieces) {
+  for (const { P, col, hx, hy, dark } of pieces) {
     const [x0, y0, x1, y1] = bbox(P);
     const mx = (x0 + x1) / 2;
     const my = (y0 + y1) / 2;
-    const col = colorAt(mx, my);
-    const hx = x0 + (x1 - x0) * rnd();
-    const hy = y0 + (y1 - y0) * rnd();
     const gr = g.createRadialGradient(hx, hy, 0, hx, hy, Math.max(x1 - x0, y1 - y0));
     gr.addColorStop(0, shade(col, 0.12));
-    gr.addColorStop(1, shade(col, -0.2 - rnd() * 0.15));
+    gr.addColorStop(1, shade(col, -dark));
     path(P);
     g.fillStyle = gr;
     g.fill();
@@ -215,7 +252,7 @@ export function drawGlass(cv: HTMLCanvasElement, seed: number): Glass | null {
   g.lineJoin = 'round';
   g.strokeStyle = '#141519';
   g.lineWidth = 2.6;
-  for (const P of pieces) {
+  for (const { P } of pieces) {
     path(P);
     g.stroke();
   }

@@ -148,7 +148,7 @@ function EmailSheet({ row, onClose }: { row: EmailRow | undefined; onClose: () =
     onError: (e) => toast(errText(e)),
   });
   const test = useMutation({
-    mutationFn: () => kernel.emails.sendTest({ key: row?.key as string }),
+    mutationFn: () => kernel.emails.sendTest({ key: row?.key as string, subject, opening }),
     onSuccess: (r) =>
       toast(
         r[0]?.status === 'console'

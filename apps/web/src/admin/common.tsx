@@ -48,7 +48,12 @@ export function PersonSelect(props: {
   const [open, setOpen] = useState(false);
   const [s, setS] = useState('');
   const list = (q.data ?? [])
-    .filter((p) => !props.exclude?.includes(p.personId) && (!s || p.name.toLowerCase().includes(s.toLowerCase())))
+    .filter(
+      (p) =>
+        !props.exclude?.includes(p.personId) &&
+        p.personStatus !== 'not_attending' &&
+        (!s || p.name.toLowerCase().includes(s.toLowerCase())),
+    )
     .slice(0, 8);
   const cur = q.data?.find((p) => p.personId === props.value);
   return (

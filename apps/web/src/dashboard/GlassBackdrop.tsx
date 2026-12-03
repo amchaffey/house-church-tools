@@ -30,14 +30,23 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
   useEffect(() => {
     if (!props.enabled || !img.current) return;
     const cv = img.current;
+    // Paint at the tallest height seen: a height-only resize (a phone's address bar) never redraws the pattern.
+    let w = window.innerWidth;
+    let h = window.innerHeight;
     const paint = () => {
-      glass.current = drawGlass(cv, props.seed);
+      glass.current = drawGlass(cv, props.seed, w, h);
     };
     paint();
     let t: ReturnType<typeof setTimeout>;
     const onResize = () => {
       clearTimeout(t);
-      t = setTimeout(paint, 150);
+      t = setTimeout(() => {
+        const nw = window.innerWidth;
+        if (nw === w && window.innerHeight <= h) return;
+        h = nw === w ? Math.max(h, window.innerHeight) : window.innerHeight;
+        w = nw;
+        paint();
+      }, 150);
     };
     window.addEventListener('resize', onResize);
     return () => {
@@ -51,7 +60,7 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
     if (!props.enabled || !lit.current || !root.current) return;
     const lc = lit.current;
     const bd = root.current;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sky = (t: number): [number, number] => {
       const u = (t % DAY) / DAY;
       return [window.innerWidth * (-0.08 + 1.16 * u), window.innerHeight * (0.78 - 0.62 * Math.sin(Math.PI * u))];
@@ -92,13 +101,21 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
         last = performance.now();
       }
     };
-    if (!reduced) {
+    const start = () => {
       window.addEventListener('pointermove', onMove, { passive: true });
       raf = requestAnimationFrame(tick);
-    }
-    return () => {
+    };
+    const stop = () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('pointermove', onMove);
+    };
+    // Follows the setting live: turning reduced motion on stops the light where it is.
+    const onMotion = () => (mql.matches ? stop() : start());
+    if (!mql.matches) start();
+    mql.addEventListener('change', onMotion);
+    return () => {
+      mql.removeEventListener('change', onMotion);
+      stop();
     };
   }, [props.enabled, props.seed]);
 
@@ -107,7 +124,7 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
     <div
       ref={root}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 -z-10"
+      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       style={{
         ['--x' as string]: '-999px',
         ['--y' as string]: '-999px',

@@ -15,6 +15,7 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
   const [fileName, setFileName] = useState('');
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
 
   const reset = () => {
     setRows(null);
@@ -22,6 +23,7 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
     setNotes([]);
     setError(null);
     setFileName('');
+    setDone(false);
   };
 
   const preview = useMutation({
@@ -35,9 +37,8 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
       setReport(r);
       qc.invalidateQueries({ queryKey: orpc.list.key() });
       qc.invalidateQueries({ queryKey: orpc.stats.key() });
+      setDone(true);
       toast(`${r.created} ${r.created === 1 ? 'person' : 'people'} added`);
-      props.onOpenChange(false);
-      reset();
     },
     onError: (e) => setError(e instanceof Error ? e.message : 'Import failed'),
   });
@@ -76,18 +77,20 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
         footer={
           <>
             <Button variant="outline" onClick={() => props.onOpenChange(false)}>
-              Cancel
+              {done ? 'Close' : 'Cancel'}
             </Button>
-            <Button disabled={!report || report.created === 0 || run.isPending} onClick={() => run.mutate()}>
-              {run.isPending ? 'Adding…' : report ? `Add ${report.created} ${report.created === 1 ? 'person' : 'people'}` : 'Add people'}
-            </Button>
+            {done ? null : (
+              <Button disabled={!report || report.created === 0 || run.isPending} onClick={() => run.mutate()}>
+                {run.isPending ? 'Adding…' : report ? `Add ${report.created} ${report.created === 1 ? 'person' : 'people'}` : 'Add people'}
+              </Button>
+            )}
           </>
         }
       >
         <div className="flex flex-col gap-4">
           <p className="text-[15px]">
             Export the sheet as CSV with the columns <b>first, last, phone, email, address, birthday</b> in the first row. People are added
-            as members. Anyone whose email is already in the directory is skipped and listed below.
+            as members. Anyone whose email, or name and phone or address, is already in the directory is skipped and listed below.
           </p>
           <input
             ref={file}
@@ -95,9 +98,10 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
             accept=".csv,text/csv"
             className="sr-only"
             aria-label="CSV file"
+            disabled={done}
             onChange={(e) => onFile(e.target.files?.[0])}
           />
-          <Button variant="outline" onClick={() => file.current?.click()}>
+          <Button variant="outline" disabled={done} onClick={() => file.current?.click()}>
             <FileUp /> {fileName || 'Choose a CSV file'}
           </Button>
           {error ? (
@@ -114,7 +118,7 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
           {report ? (
             <div className="flex flex-col gap-3">
               <div className="rounded-md bg-accent px-3 py-2 text-primary">
-                <b className="tabular">{report.created}</b> {report.created === 1 ? 'person' : 'people'} will be added.
+                <b className="tabular">{report.created}</b> {report.created === 1 ? 'person' : 'people'} {done ? 'added' : 'will be added'}.
                 {report.duplicates.length + report.skipped.length > 0 ? (
                   <>
                     {' '}
@@ -124,7 +128,7 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
               </div>
               {report.duplicates.length > 0 ? (
                 <Problems
-                  title="Duplicate emails (left out)"
+                  title="Possible duplicates (left out)"
                   items={report.duplicates.map((d) => ({ line: d.line, text: `${d.name}, ${d.email}`, why: d.reason }))}
                 />
               ) : null}

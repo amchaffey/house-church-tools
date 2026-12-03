@@ -33,6 +33,7 @@ export function DashboardPage() {
 
   const list = meetings.data ?? [];
   const next = list.find((m) => m.status !== 'cancelled');
+  const cancelled = list.filter((m) => m.status === 'cancelled' && (!next || m.startsAt < next.startsAt)).slice(0, 2);
   const later = list.filter((m) => m !== next && m.startsAt > (next?.startsAt ?? new Date(0))).slice(0, 5);
 
   const tiles = useMemo(() => {
@@ -49,7 +50,9 @@ export function DashboardPage() {
 
   return (
     <>
-      <GlassBackdrop seed={community.data?.glassSeed ?? 1} enabled={community.data?.glassEnabled ?? !!me.user.communityId} />
+      {community.data ? (
+        <GlassBackdrop seed={community.data.glassSeed ?? 1} enabled={community.data.glassEnabled ?? !!me.user.communityId} />
+      ) : null}
       <main className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 md:py-8 lg:px-8">
         <h1 className="text-[28px] leading-[34px] md:text-[32px] md:leading-[38px]" style={HALO}>
           {greeting}, {first}.
@@ -72,6 +75,16 @@ export function DashboardPage() {
         ) : (
           <>
             <div className="mt-5 mb-7">
+              {cancelled.map((m) => (
+                <p
+                  key={m.id}
+                  role="status"
+                  className="mb-3 rounded-md border border-warning/40 bg-warning-bg text-warning px-4 py-2.5 text-[15px]"
+                >
+                  <b>{fmt(m.startsAt, tz, { weekday: 'long' })} is cancelled</b>
+                  {m.note ? `: ${m.note}` : '.'}
+                </p>
+              ))}
               {meetings.isPending ? (
                 <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
               ) : next ? (
