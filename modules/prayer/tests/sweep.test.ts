@@ -115,6 +115,47 @@ describe('reminder sweep', () => {
   });
 });
 
+describe('sweep edge cases', () => {
+  const seedDue = async (seed: Awaited<ReturnType<typeof setup>>['seed'], owner: { id: string }, other: { id: string }) => {
+    await t.db.insert(listEntry).values({ communityId: seed.communityId, ownerId: owner.id, personId: other.id });
+    await t.db.insert(reminder).values({
+      communityId: seed.communityId,
+      ownerId: owner.id,
+      weekdays: 0b1111111,
+      sendTime: '07:30',
+      perEmail: 3,
+      paused: false,
+      nextSendAt: new Date('2026-12-04T13:30:00Z'),
+    });
+  };
+  it('retries a failed send and does not mark the list emailed', async () => {
+    const { seed, ctx, owner, sarah } = await setup();
+    try {
+      await seedDue(seed, owner, sarah);
+      ctx.notify.send = async () => [{ to: 'x', status: 'failed' as const }];
+      expect(await sendDueReminders(ctx, new Date('2026-12-04T14:00:00Z'))).toBe(0);
+      const [row] = await t.db.select().from(reminder).where(eq(reminder.ownerId, owner.id));
+      expect(row!.nextSendAt!.toISOString()).toBe('2026-12-04T13:30:00.000Z');
+      const [e] = await t.db.select().from(listEntry).where(eq(listEntry.ownerId, owner.id));
+      expect(e!.lastEmailedAt).toBeNull();
+    } finally {
+      await seed.cleanup();
+    }
+  });
+  it('clears the schedule for an owner who lost prayer.access', async () => {
+    const { seed, ctx, owner, sarah } = await setup();
+    try {
+      await seedDue(seed, owner, sarah);
+      ctx.personCan = async () => false;
+      expect(await sendDueReminders(ctx, new Date('2026-12-04T14:00:00Z'))).toBe(0);
+      const [row] = await t.db.select().from(reminder).where(eq(reminder.ownerId, owner.id));
+      expect(row!.nextSendAt).toBeNull();
+    } finally {
+      await seed.cleanup();
+    }
+  });
+});
+
 describe('router and providers', () => {
   it('creates one request per person, resolves, and provides summary and refs', async () => {
     const { seed, ctx, sarah, mark } = await setup();

@@ -11,7 +11,7 @@ export const request = table('request', {
   id: id(),
   communityId: communityId(),
   personId: personId(),
-  authorId: personId('author_id'),
+  authorId: uuid('author_id').references(() => person.id, { onDelete: 'set null' }),
   body: text('body').notNull(),
   source: jsonb('source').$type<{ type: string; id: string } | null>(),
   askedOn: date('asked_on', { mode: 'string' }).notNull(),

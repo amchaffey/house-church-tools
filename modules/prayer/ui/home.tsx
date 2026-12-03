@@ -66,7 +66,11 @@ export function Home() {
     const batch = await client.session();
     const first = batch[0];
     if (!first) return toast('Add people to your list first.');
-    navigate({ to: '/prayer/p/$personId', params: { personId: first.personId }, search: { session: 0 } } as never);
+    navigate({
+      to: '/prayer/p/$personId',
+      params: { personId: first.personId },
+      search: { session: 0, ids: batch.map((b) => b.personId).join(',') },
+    } as never);
   }
 
   const banner = !d

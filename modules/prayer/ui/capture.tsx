@@ -173,7 +173,7 @@ export function CaptureHost(props: {
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent
             title={props.title ?? 'New prayer request'}
-            className="top-auto bottom-0 left-0 max-w-none translate-x-0 translate-y-0 rounded-b-none"
+            className="top-auto bottom-0 left-0 max-h-[85dvh] w-full max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-b-none"
           >
             {form}
           </DialogContent>

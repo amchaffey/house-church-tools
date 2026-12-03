@@ -18,12 +18,17 @@ async function describePeople(ctx: ModuleContext, ids: string[]) {
   return new Map(people.map((p) => [p.id, { id: p.id, name: ctx.directory.displayName(p), household: hh.get(p.id) ?? null }]));
 }
 
-async function mayEdit(ctx: AuthedContext, authorId: string) {
+async function mayEdit(ctx: AuthedContext, authorId: string | null) {
   return authorId === ctx.user.personId || (await ctx.can('*'));
 }
 
 async function loadRequest(ctx: ModuleContext, id: string) {
-  const [row] = await ctx.tx((tx) => tx.select().from(request).where(eq(request.id, id)));
+  const [row] = await ctx.tx((tx) =>
+    tx
+      .select()
+      .from(request)
+      .where(and(eq(request.communityId, ctx.communityId), eq(request.id, id))),
+  );
   if (!row) throw new ORPCError('NOT_FOUND', { message: 'Request not found' });
   return row;
 }
@@ -35,7 +40,13 @@ export const router = {
     const { timezone } = await ctx.community();
     const today = todayIn(timezone, ctx.now());
     const since = todayIn(timezone, new Date(ctx.now().getTime() - 30 * 86_400_000));
-    const entries = await ctx.tx((tx) => tx.select().from(listEntry).where(eq(listEntry.ownerId, me)).orderBy(asc(listEntry.addedAt)));
+    const entries = await ctx.tx((tx) =>
+      tx
+        .select()
+        .from(listEntry)
+        .where(and(eq(listEntry.communityId, ctx.communityId), eq(listEntry.ownerId, me)))
+        .orderBy(asc(listEntry.addedAt)),
+    );
     const ids = entries.map((e) => e.personId);
     const people = await describePeople(ctx, ids);
     const [open, answered] = ids.length
@@ -44,12 +55,19 @@ export const router = {
             tx
               .select()
               .from(request)
-              .where(and(eq(request.status, 'open'), inArray(request.personId, ids)))
+              .where(and(eq(request.communityId, ctx.communityId), eq(request.status, 'open'), inArray(request.personId, ids)))
               .orderBy(desc(request.askedOn), desc(request.createdAt)),
             tx
               .select()
               .from(request)
-              .where(and(eq(request.status, 'answered'), gte(request.resolvedOn, since), inArray(request.personId, ids)))
+              .where(
+                and(
+                  eq(request.communityId, ctx.communityId),
+                  eq(request.status, 'answered'),
+                  gte(request.resolvedOn, since),
+                  inArray(request.personId, ids),
+                ),
+              )
               .orderBy(desc(request.resolvedOn)),
           ]),
         )
@@ -94,13 +112,20 @@ export const router = {
 
   /** One line for the dashboard tile. */
   tileStatus: api.can('prayer.access').handler(async ({ context: ctx }) => {
-    const ids = (await ctx.tx((tx) => tx.select().from(listEntry).where(eq(listEntry.ownerId, ctx.user.personId)))).map((e) => e.personId);
+    const ids = (
+      await ctx.tx((tx) =>
+        tx
+          .select()
+          .from(listEntry)
+          .where(and(eq(listEntry.communityId, ctx.communityId), eq(listEntry.ownerId, ctx.user.personId))),
+      )
+    ).map((e) => e.personId);
     if (!ids.length) return { people: 0, open: 0 };
     const open = await ctx.tx((tx) =>
       tx
         .select({ id: request.id })
         .from(request)
-        .where(and(eq(request.status, 'open'), inArray(request.personId, ids))),
+        .where(and(eq(request.communityId, ctx.communityId), eq(request.status, 'open'), inArray(request.personId, ids))),
     );
     return { people: ids.length, open: open.length };
   }),
@@ -111,7 +136,14 @@ export const router = {
     .handler(async ({ context: ctx, input }) => {
       const found = input.q.trim() ? await ctx.directory.searchPeople(input.q.trim(), 12) : await ctx.directory.listPeople({ limit: 12 });
       const onList = new Set(
-        (await ctx.tx((tx) => tx.select().from(listEntry).where(eq(listEntry.ownerId, ctx.user.personId)))).map((e) => e.personId),
+        (
+          await ctx.tx((tx) =>
+            tx
+              .select()
+              .from(listEntry)
+              .where(and(eq(listEntry.communityId, ctx.communityId), eq(listEntry.ownerId, ctx.user.personId))),
+          )
+        ).map((e) => e.personId),
       );
       return found.map((p) => ({ id: p.id, name: ctx.directory.displayName(p), onList: onList.has(p.id) }));
     }),
@@ -147,7 +179,15 @@ export const router = {
     .input(PersonId)
     .handler(async ({ context: ctx, input }) => {
       await ctx.tx((tx) =>
-        tx.delete(listEntry).where(and(eq(listEntry.ownerId, ctx.user.personId), eq(listEntry.personId, input.personId))),
+        tx
+          .delete(listEntry)
+          .where(
+            and(
+              eq(listEntry.communityId, ctx.communityId),
+              eq(listEntry.ownerId, ctx.user.personId),
+              eq(listEntry.personId, input.personId),
+            ),
+          ),
       );
     }),
 
@@ -162,18 +202,27 @@ export const router = {
       const today = todayIn(timezone, ctx.now());
       const [household, requests, onList, notes, sections] = await Promise.all([
         ctx.directory.householdOfPerson(p.id),
-        ctx.tx((tx) => tx.select().from(request).where(eq(request.personId, p.id)).orderBy(desc(request.askedOn), desc(request.createdAt))),
+        ctx.tx((tx) =>
+          tx
+            .select()
+            .from(request)
+            .where(and(eq(request.communityId, ctx.communityId), eq(request.personId, p.id)))
+            .orderBy(desc(request.askedOn), desc(request.createdAt)),
+        ),
         ctx.tx((tx) =>
           tx
             .select()
             .from(listEntry)
-            .where(and(eq(listEntry.ownerId, ctx.user.personId), eq(listEntry.personId, p.id))),
+            .where(and(eq(listEntry.communityId, ctx.communityId), eq(listEntry.ownerId, ctx.user.personId), eq(listEntry.personId, p.id))),
         ),
         ctx.notes.listFor(p.id),
         ctx.capabilities.callAll('profile.summary', { personId: p.id, viewerId: ctx.user.personId, context: 'prayer' }),
       ]);
       const authors = await describePeople(ctx, [
-        ...new Set([...requests.map((r) => r.authorId), ...notes.map((n) => n.authorId).filter((x): x is string => !!x)]),
+        ...new Set([
+          ...requests.map((r) => r.authorId).filter((x): x is string => !!x),
+          ...notes.map((n) => n.authorId).filter((x): x is string => !!x),
+        ]),
       ]);
       const isAdmin = await ctx.can('*');
       const sourceRefs = notes.flatMap((n) => (n.source ? [n.source] : []));
@@ -189,7 +238,7 @@ export const router = {
           status: r.status,
           resolvedOn: r.resolvedOn,
           answerNote: r.answerNote,
-          authorName: authors.get(r.authorId)?.name ?? 'Someone',
+          authorName: (r.authorId && authors.get(r.authorId)?.name) ?? 'Someone',
           canEdit: r.authorId === ctx.user.personId || isAdmin,
         })),
         sections: sections.filter((s) => s.module !== 'prayer'),
@@ -250,7 +299,7 @@ export const router = {
         tx
           .update(request)
           .set({ body: input.body, ...(input.askedOn ? { askedOn: input.askedOn } : {}) })
-          .where(eq(request.id, input.id)),
+          .where(and(eq(request.communityId, ctx.communityId), eq(request.id, input.id))),
       );
     }),
 
@@ -260,7 +309,7 @@ export const router = {
     .handler(async ({ context: ctx, input }) => {
       const row = await loadRequest(ctx, input.id);
       if (!(await mayEdit(ctx, row.authorId))) throw new ORPCError('FORBIDDEN', { message: 'Only the author can delete this request' });
-      await ctx.tx((tx) => tx.delete(request).where(eq(request.id, input.id)));
+      await ctx.tx((tx) => tx.delete(request).where(and(eq(request.communityId, ctx.communityId), eq(request.id, input.id))));
     }),
 
   /** Anyone can mark a request answered, or close it without an answer. */
@@ -275,7 +324,8 @@ export const router = {
       }),
     )
     .handler(async ({ context: ctx, input }) => {
-      await loadRequest(ctx, input.id);
+      const row = await loadRequest(ctx, input.id);
+      if (row.status !== 'open') throw new ORPCError('BAD_REQUEST', { message: 'This request is already closed' });
       const { timezone } = await ctx.community();
       await ctx.tx((tx) =>
         tx
@@ -286,17 +336,23 @@ export const router = {
             answerNote: input.outcome === 'answered' ? input.answerNote || null : null,
             answeredBy: ctx.user.personId,
           })
-          .where(eq(request.id, input.id)),
+          .where(and(eq(request.communityId, ctx.communityId), eq(request.id, input.id), eq(request.status, 'open'))),
       );
     }),
 
+  /** Reopen: the author, whoever resolved it, or an admin. The answer note is kept. */
   reopenRequest: api
     .can('prayer.access')
     .input(z.object({ id: z.string() }))
     .handler(async ({ context: ctx, input }) => {
-      await loadRequest(ctx, input.id);
+      const row = await loadRequest(ctx, input.id);
+      if (!((await mayEdit(ctx, row.authorId)) || row.answeredBy === ctx.user.personId))
+        throw new ORPCError('FORBIDDEN', { message: 'Only the author or whoever closed it can reopen this request' });
       await ctx.tx((tx) =>
-        tx.update(request).set({ status: 'open', resolvedOn: null, answerNote: null, answeredBy: null }).where(eq(request.id, input.id)),
+        tx
+          .update(request)
+          .set({ status: 'open', resolvedOn: null, answeredBy: null })
+          .where(and(eq(request.communityId, ctx.communityId), eq(request.id, input.id))),
       );
     }),
 
@@ -359,6 +415,7 @@ export const router = {
         after = next;
       }
       const entries = await rotationEntries(ctx, ctx.user.personId);
+      if (!entries.length) return [];
       const batches = previewBatches(entries, input.perEmail, times);
       const names = await describePeople(
         ctx,

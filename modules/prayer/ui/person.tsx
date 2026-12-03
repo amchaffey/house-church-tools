@@ -189,8 +189,19 @@ function Composer({ personId }: { personId: string }) {
   const [text, setText] = useState('');
   const [asked, setAsked] = useState('');
   const [visibility, setVisibility] = useState<'private' | 'leaders' | 'community'>('private');
+  const [busy, setBusy] = useState(false);
   async function save() {
-    if (!text.trim()) return;
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    try {
+      await doSave();
+    } catch {
+      toast('Could not save. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function doSave() {
     if (tab === 'request') {
       const { ids } = await client.createRequests({ personIds: [personId], body: text, ...(asked ? { askedOn: asked } : {}) });
       toast('Prayer request saved', {
@@ -261,7 +272,7 @@ function Composer({ personId }: { personId: string }) {
               </div>
             </TabsContent>
             <div className="flex justify-end">
-              <Button onClick={save} disabled={!text.trim()}>
+              <Button onClick={save} disabled={!text.trim() || busy}>
                 {tab === 'request' ? 'Add request' : 'Add note'}
               </Button>
             </div>
@@ -272,21 +283,20 @@ function Composer({ personId }: { personId: string }) {
   );
 }
 
-function SessionBar({ personId, index }: { personId: string; index: number }) {
+/** The walk-through is snapshotted in the URL (`ids`) when it starts, so it stays stable while you pray. */
+function SessionBar({ personId, index, ids }: { personId: string; index: number; ids: string[] }) {
   const navigate = useNavigate();
-  const batch = useQuery(orpc.session.queryOptions());
-  const list = batch.data ?? [];
-  if (!list.length) return null;
+  if (!ids.length || ids[index] !== personId) return null;
   const go = (i: number) =>
-    navigate({ to: '/prayer/p/$personId', params: { personId: list[i]!.personId }, search: { session: i } } as never);
-  const last = index >= list.length - 1;
+    navigate({ to: '/prayer/p/$personId', params: { personId: ids[i]! }, search: { session: i, ids: ids.join(',') } } as never);
+  const last = index >= ids.length - 1;
   return (
     <div className="sticky top-14 z-10 mb-4 flex items-center gap-2 rounded-lg border bg-hue-gold-tint p-2">
       <Button variant="outline" size="sm" disabled={index <= 0} onClick={() => go(index - 1)}>
         <ArrowLeft /> Previous
       </Button>
       <span className="flex-1 text-center text-[14px] font-medium tabular">
-        Pray now · {Math.min(index + 1, list.length)} of {list.length}
+        Pray now · {index + 1} of {ids.length}
       </span>
       {last ? (
         <Button size="sm" asChild>
@@ -297,7 +307,6 @@ function SessionBar({ personId, index }: { personId: string; index: number }) {
           Next <ArrowRight />
         </Button>
       )}
-      <span className="sr-only">{personId}</span>
     </div>
   );
 }
@@ -308,6 +317,7 @@ export function PersonPage() {
   const refresh = useRefresh();
   const q = usePerson(personId);
   const session = typeof search.session === 'number' && !Number.isNaN(search.session) ? search.session : null;
+  const sessionIds = typeof search.ids === 'string' ? search.ids.split(',').filter(Boolean) : [];
   const d = q.data;
   if (q.isError) return <p className="text-muted-foreground">This person was not found.</p>;
   if (!d) return null;
@@ -335,7 +345,7 @@ export function PersonPage() {
 
   return (
     <>
-      {session !== null ? <SessionBar personId={personId} index={session} /> : null}
+      {session !== null ? <SessionBar personId={personId} index={session} ids={sessionIds} /> : null}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
         <Avatar person={d.person} size={64} />
         <div className="min-w-0 flex-1">

@@ -28,7 +28,7 @@ export default defineModule({
         tx
           .select()
           .from(request)
-          .where(and(eq(request.personId, personId), eq(request.status, 'open'))),
+          .where(and(eq(request.communityId, ctx.communityId), eq(request.personId, personId), eq(request.status, 'open'))),
       );
       open.sort((a, b) => (a.askedOn < b.askedOn ? 1 : a.askedOn > b.askedOn ? -1 : 0));
       const newest = open[0];
@@ -61,9 +61,12 @@ export default defineModule({
           .select()
           .from(request)
           .where(
-            inArray(
-              request.id,
-              mine.map((r) => r.id),
+            and(
+              eq(request.communityId, ctx.communityId),
+              inArray(
+                request.id,
+                mine.map((r) => r.id),
+              ),
             ),
           ),
       );

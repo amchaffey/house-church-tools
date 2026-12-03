@@ -6,7 +6,10 @@ import { client, fmtWhen, orpc, useRefresh } from './api.ts';
 
 const COUNT_OPTIONS = [
   { value: 'all', label: 'Everyone on my list' },
-  ...[1, 2, 3, 4, 5, 6, 8, 10].map((n) => ({ value: String(n), label: `${n} ${n === 1 ? 'person' : 'people'} per email` })),
+  ...Array.from({ length: 20 }, (_, i) => i + 1).map((n) => ({
+    value: String(n),
+    label: `${n} ${n === 1 ? 'person' : 'people'} per email`,
+  })),
 ];
 
 export function Settings() {

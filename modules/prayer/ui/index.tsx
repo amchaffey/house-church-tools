@@ -27,7 +27,8 @@ export default defineModuleUi({
       component: PersonPage,
       validateSearch: (s) => {
         const n = s.session === undefined || s.session === '' ? undefined : Number(s.session);
-        return n === undefined || Number.isNaN(n) ? {} : { session: n };
+        if (n === undefined || Number.isNaN(n)) return {};
+        return { session: n, ...(typeof s.ids === 'string' ? { ids: s.ids } : {}) };
       },
     },
     { path: '/settings', component: Settings },

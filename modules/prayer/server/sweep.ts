@@ -15,7 +15,13 @@ export async function sendDueReminders(ctx: ModuleContext, now: Date): Promise<n
     tx
       .select()
       .from(reminder)
-      .where(and(eq(reminder.paused, false), or(isNull(reminder.nextSendAt), lte(reminder.nextSendAt, now)))),
+      .where(
+        and(
+          eq(reminder.communityId, ctx.communityId),
+          eq(reminder.paused, false),
+          or(isNull(reminder.nextSendAt), lte(reminder.nextSendAt, now)),
+        ),
+      ),
   );
   const { timezone } = await ctx.community();
   const today = todayIn(timezone, now);
@@ -23,6 +29,17 @@ export async function sendDueReminders(ctx: ModuleContext, now: Date): Promise<n
   for (const row of due) {
     try {
       const input = toReminderInput(row);
+      // owners who left, were archived, lost access or have no email get nothing, and no further schedule
+      const owner = await ctx.directory.getPerson(row.ownerId);
+      if (!owner || owner.archivedAt || !owner.email || !(await ctx.personCan(row.ownerId, 'prayer.access'))) {
+        await ctx.tx((tx) =>
+          tx
+            .update(reminder)
+            .set({ nextSendAt: null })
+            .where(and(eq(reminder.communityId, ctx.communityId), eq(reminder.ownerId, row.ownerId))),
+        );
+        continue;
+      }
       const next = await computeNext(ctx, input, now);
       // claim this (owner, next_send_at); lose the race and somebody else sends it
       const claimed = await ctx.tx((tx) =>
@@ -46,6 +63,7 @@ export async function sendDueReminders(ctx: ModuleContext, now: Date): Promise<n
       const hh = new Map<string, { id: string; name: string }>();
       for (const h of households) for (const m of h.members) hh.set(m.personId, { id: h.id, name: h.name });
       const ordered = ids.flatMap((id) => people.find((p) => p.id === id) ?? []);
+      if (!ordered.length) continue;
       const blocks: ReminderProps['people'] = [];
       for (const p of ordered) {
         const sections = await ctx.capabilities.callAll('profile.summary', { personId: p.id, viewerId: row.ownerId, context: 'prayer' });
@@ -72,13 +90,29 @@ export async function sendDueReminders(ctx: ModuleContext, now: Date): Promise<n
         settingsPath: '/prayer/settings',
         pauseUrl: pause.url,
       } satisfies ReminderProps);
-      if (results.some((r) => r.status === 'failed')) continue;
+      if (results.some((r) => r.status === 'failed')) {
+        // put the slot back so the next sweep retries it
+        await ctx.tx((tx) =>
+          tx
+            .update(reminder)
+            .set({ nextSendAt: row.nextSendAt })
+            .where(
+              and(
+                eq(reminder.communityId, ctx.communityId),
+                eq(reminder.ownerId, row.ownerId),
+                next ? eq(reminder.nextSendAt, next) : isNull(reminder.nextSendAt),
+              ),
+            ),
+        );
+        continue;
+      }
+      if (!results.some((r) => r.status === 'sent' || r.status === 'console')) continue;
       sent++;
       await ctx.tx((tx) =>
         tx
           .update(listEntry)
           .set({ lastEmailedAt: now })
-          .where(and(eq(listEntry.ownerId, row.ownerId), inArray(listEntry.personId, ids))),
+          .where(and(eq(listEntry.communityId, ctx.communityId), eq(listEntry.ownerId, row.ownerId), inArray(listEntry.personId, ids))),
       );
     } catch (e) {
       ctx.log.error('prayer reminder failed for', row.ownerId, e);

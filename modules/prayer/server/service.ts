@@ -20,7 +20,13 @@ export async function computeNext(ctx: ModuleContext, input: ReminderInput, afte
 
 /** Save a user's reminder settings (creating the row) and recompute next_send_at. */
 export async function saveReminder(ctx: ModuleContext, ownerId: string, input: ReminderInput): Promise<ReminderRow> {
-  const next = await computeNext(ctx, input, ctx.now());
+  const existing = await getReminder(ctx, ownerId);
+  let next = await computeNext(ctx, input, ctx.now());
+  // unchanged schedule and a send already due: keep it so saving the form does not skip the pending email
+  if (existing?.nextSendAt && existing.nextSendAt <= ctx.now() && !input.paused && !existing.paused) {
+    const same = existing.weekdays === input.weekdays && hhmm(existing.sendTime) === input.sendTime;
+    if (same) next = existing.nextSendAt;
+  }
   const values = { weekdays: input.weekdays, sendTime: input.sendTime, perEmail: input.perEmail, paused: input.paused, nextSendAt: next };
   return ctx.tx(async (tx) => {
     const [row] = await tx
@@ -34,7 +40,12 @@ export async function saveReminder(ctx: ModuleContext, ownerId: string, input: R
 
 /** The user's reminder row, or null when they never set one up. */
 export async function getReminder(ctx: ModuleContext, ownerId: string): Promise<ReminderRow | null> {
-  const [row] = await ctx.tx((tx) => tx.select().from(reminder).where(eq(reminder.ownerId, ownerId)));
+  const [row] = await ctx.tx((tx) =>
+    tx
+      .select()
+      .from(reminder)
+      .where(and(eq(reminder.communityId, ctx.communityId), eq(reminder.ownerId, ownerId))),
+  );
   return row ?? null;
 }
 
@@ -49,7 +60,10 @@ export async function ensureReminder(ctx: ModuleContext, ownerId: string): Promi
 /** The owner's list as rotation entries (newest open request date included for tie-breaks). */
 export async function rotationEntries(ctx: ModuleContext, ownerId: string): Promise<RotationEntry[]> {
   return ctx.tx(async (tx) => {
-    const entries = await tx.select().from(listEntry).where(eq(listEntry.ownerId, ownerId));
+    const entries = await tx
+      .select()
+      .from(listEntry)
+      .where(and(eq(listEntry.communityId, ctx.communityId), eq(listEntry.ownerId, ownerId)));
     if (!entries.length) return [];
     const newest = await tx
       .select({ personId: request.personId, newest: sql<string | null>`max(${request.askedOn})` })
@@ -79,7 +93,7 @@ export async function openRequestsFor(ctx: ModuleContext, personIds: string[]) {
     tx
       .select()
       .from(request)
-      .where(and(eq(request.status, 'open'), inArray(request.personId, personIds)))
+      .where(and(eq(request.communityId, ctx.communityId), eq(request.status, 'open'), inArray(request.personId, personIds)))
       .orderBy(desc(request.askedOn), desc(request.createdAt)),
   );
 }
