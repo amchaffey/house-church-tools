@@ -8,8 +8,6 @@ import { router } from './router.ts';
 import * as tables from './schema.ts';
 import { connection, dgroup, discipleship, placement, session } from './schema.ts';
 
-/** The Directory has no per-house-church time zone for modules yet, so server-side labels use this one. */
-const LABEL_TZ = 'America/Chicago';
 const SESSION_REF = 'ministrymap.session';
 
 export default defineModule({
@@ -114,10 +112,11 @@ export default defineModule({
           ),
       );
       const byId = new Map(rows.map((r) => [r.id, r]));
+      const tz = (await ctx.community()).timezone;
       return mine.map((ref) => {
         const s = byId.get(ref.id);
         if (!s) return { ref, label: 'Ministry session (deleted)', deleted: true };
-        const day = s.startedAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: LABEL_TZ });
+        const day = s.startedAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: tz });
         return { ref, label: `Ministry session, ${day}`, href: `/ministry-map/sessions/${s.id}` };
       });
     },
