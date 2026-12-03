@@ -20,7 +20,7 @@ export const schemaNameFor = (moduleId: string) => moduleId.replace(/-/g, '_');
  * transaction opened with `ctx.tx(fn, { crossCommunity: true })` (modules that declare
  * `tenancy: { crossCommunityRead: true }`, i.e. the Songbook's shared songs).
  */
-export function communityPolicy(name: string, communityIdColumn: AnyPgColumn, opts: { crossCommunityRead?: boolean } = {}) {
+export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, opts: { crossCommunityRead?: boolean } = {}) {
   // plain SQL (no column interpolation): drizzle-kit drops interpolated columns from policy expressions
   const match = sql`community_id = nullif(current_setting('app.community_id', true), '')::uuid`;
   const cross = sql`current_setting('app.cross_community', true) = 'on'`;
