@@ -1,0 +1,98 @@
+import { timingSafeEqual } from 'node:crypto';
+import { type Kernel, kernelRouter } from '@hct/kernel';
+import { evaluateCan } from '@hct/contracts';
+import { loadGrants } from '@hct/kernel';
+import { RPCHandler } from '@orpc/server/fetch';
+import { Hono } from 'hono';
+import { serveStatic } from 'hono/bun';
+import { existsSync } from 'node:fs';
+import { sql } from 'drizzle-orm';
+import { person, eq } from '@hct/kernel-sdk/db';
+
+const NOT_AVAILABLE = { message: 'Not available to you' };
+
+export function createApp(kernel: Kernel, opts: { webDist?: string } = {}) {
+  const app = new Hono();
+  const prod = kernel.env.NODE_ENV === 'production';
+
+  app.use('*', async (c, next) => {
+    await next();
+    const h = c.res.headers;
+    h.set('X-Content-Type-Options', 'nosniff');
+    h.set('X-Frame-Options', 'DENY');
+    h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    h.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    if (prod) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  });
+
+  app.get('/health', async (c) => {
+    try {
+      await kernel.db.execute(sql`select 1`);
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ ok: false }, 503);
+    }
+  });
+
+  /** Hourly wake-up from the scheduled Fly machine: runs every module's idempotent sweeps. */
+  app.post('/internal/wake', async (c) => {
+    const secret = kernel.env.WAKE_SECRET;
+    if (!secret) return c.json({ message: 'Not found' }, 404);
+    const given = Buffer.from(c.req.header('x-wake-secret') ?? '');
+    const want = Buffer.from(secret);
+    if (given.length !== want.length || !timingSafeEqual(given, want)) return c.json({ message: 'Not found' }, 404);
+    await kernel.sweep();
+    return c.json({ ok: true });
+  });
+
+  app.on(['GET', 'POST'], '/api/auth/*', (c) => kernel.auth.handler(c.req.raw));
+
+  const kernelRpc = new RPCHandler(kernelRouter);
+  app.all('/api/kernel/*', async (c) => {
+    const user = await kernel.sessionFromHeaders(c.req.raw.headers);
+    const { matched, response } = await kernelRpc.handle(c.req.raw, { prefix: '/api/kernel', context: { kernel, user } });
+    return matched ? c.newResponse(response.body, response) : c.json({ message: 'Not found' }, 404);
+  });
+
+  // Each module's oRPC router at /api/<id>
+  for (const m of kernel.registry.modules.values()) {
+    if (!m.api) continue;
+    const rpc = new RPCHandler(m.api);
+    app.all(`/api/${m.id}/*`, async (c) => {
+      const headers = c.req.raw.headers;
+      const user = await kernel.sessionFromHeaders(headers);
+      let ctx: ReturnType<Kernel['context']> | null = null;
+      if (user?.communityId) {
+        const visible = await kernel.visibleModules(user.communityId, user.isDeveloper);
+        const grants = await loadGrants(kernel.db, user.personId, user.communityId);
+        if (visible.has(m.id) && evaluateCan(grants, `${m.id}.access`)) ctx = kernel.context({ moduleId: m.id, communityId: user.communityId, user });
+      } else if (!user) {
+        // Signed email link: not a login. Only modules in Test or Live, only that link's one action.
+        const token = headers.get('x-hct-link');
+        const link = token ? kernel.verifyLink(token) : null;
+        if (link && link.module === m.id) {
+          const [p] = await kernel.db.select().from(person).where(eq(person.id, link.personId));
+          if (p?.communityId) {
+            const visible = await kernel.visibleModules(p.communityId, false);
+            if (visible.has(m.id)) ctx = kernel.context({ moduleId: m.id, communityId: p.communityId, link });
+          }
+        }
+      }
+      if (!ctx) return c.json(NOT_AVAILABLE, 404);
+      const { matched, response } = await rpc.handle(c.req.raw, { prefix: `/api/${m.id}`, context: ctx });
+      return matched ? c.newResponse(response.body, response) : c.json({ message: 'Not found' }, 404);
+    });
+  }
+
+  // Built SPA
+  const dist = opts.webDist;
+  if (dist && existsSync(dist)) {
+    app.use('/*', serveStatic({ root: dist }));
+    app.get('*', async (c) => {
+      if (c.req.path.startsWith('/api/')) return c.json({ message: 'Not found' }, 404);
+      return c.html(await Bun.file(`${dist}/index.html`).text());
+    });
+  }
+  return app;
+}
