@@ -1,0 +1,308 @@
+import { type GrantRule, capabilityContracts, evaluateCan } from '@hct/contracts';
+import type { Me } from '@hct/kernel-sdk/client';
+import { and, asc, authSession, authUser, church, community, communityModule, desc, eq, fieldDef, grant, group, groupMember, gte, inArray, invite, isNull, listItem, moduleRelease, outbox, person, sql } from '@hct/kernel-sdk/db';
+import { ORPCError, os } from '@orpc/server';
+import { z } from 'zod';
+import { loadGrants } from './access.ts';
+import { createCommunity } from './communities.ts';
+import { createPasswordAccount, peekInvite } from './identity.ts';
+import type { Kernel, SessionUser } from './kernel.ts';
+import { createNotify, getEmailConfig, setEmailConfig } from './notify.ts';
+import { CORE_MODULES, effectiveMode } from './release.ts';
+
+export interface KernelRequestContext {
+  kernel: Kernel;
+  user: SessionUser | null;
+}
+
+const base = os.$context<KernelRequestContext>();
+const authed = base.use(async ({ context, next }) => {
+  if (!context.user) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in required' });
+  return next({ context: { user: context.user } });
+});
+/** Needs a house church and `admin.manage` (the Admins group's `*` satisfies it). */
+const houseAdmin = authed.use(async ({ context, next }) => {
+  const { user, kernel } = context;
+  if (!user.communityId) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+  const grants = await loadGrants(kernel.db, user.personId, user.communityId);
+  if (!evaluateCan(grants, 'admin.manage')) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+  return next({ context: { communityId: user.communityId } });
+});
+const churchAdmin = authed.use(async ({ context, next }) => {
+  const grants = await loadGrants(context.kernel.db, context.user.personId, context.user.communityId);
+  if (!evaluateCan(grants, 'church.admin')) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+  return next({});
+});
+const developer = authed.use(async ({ context, next }) => {
+  if (!context.user.isDeveloper) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+  return next({});
+});
+
+const name = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`;
+
+async function buildMe(k: Kernel, user: SessionUser): Promise<Me> {
+  const grants: GrantRule[] = await loadGrants(k.db, user.personId, user.communityId);
+  let communityName: string | null = null;
+  let modules: Me['modules'] = [];
+  if (user.communityId) {
+    const [c] = await k.db.select().from(community).where(eq(community.id, user.communityId));
+    communityName = c?.name ?? null;
+    const visible = await k.visibleModules(user.communityId, user.isDeveloper);
+    modules = [...visible].filter(([id]) => CORE_MODULES.has(id) || evaluateCan(grants, `${id}.access`)).map(([id, mode]) => ({ id, mode }));
+  }
+  return {
+    user: {
+      id: user.id, name: user.name, email: user.email, personId: user.personId, communityId: user.communityId, communityName,
+      isDeveloper: user.isDeveloper, isChurchAdmin: evaluateCan(grants, 'church.admin'), isAdmin: evaluateCan(grants, '*'),
+    },
+    grants,
+    modules,
+  };
+}
+
+async function sendInvite(k: Kernel, personId: string) {
+  const [p] = await k.db.select().from(person).where(eq(person.id, personId));
+  if (!p?.email) throw new ORPCError('BAD_REQUEST', { message: 'This person has no email' });
+  const token = await k.createInvite(personId);
+  const url = `${k.env.APP_URL}/invite/${token}`;
+  await createNotify(k.notifyDeps(), p.communityId).send('identity.invite', { personId }, { url });
+  return url;
+}
+
+const id = z.object({ id: z.string() });
+
+export const kernelRouter = {
+  me: authed.handler(({ context }) => buildMe(context.kernel, context.user)),
+
+  /** Browser-callable capabilities (contract `client: true`). */
+  capability: authed.input(z.object({ name: z.string(), input: z.unknown() })).handler(async ({ context, input }) => {
+    const contract = capabilityContracts[input.name as keyof typeof capabilityContracts];
+    if (!contract?.client) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+    if (!context.user.communityId) return contract.multi ? [] : null;
+    const args = { ...(input.input as Record<string, unknown>) };
+    if ('viewerId' in contract.input.def.shape ? true : 'viewerId' in args) args.viewerId = context.user.personId;
+    const ctx = context.kernel.context({ moduleId: 'core', communityId: context.user.communityId, user: context.user });
+    const r = await context.kernel.callCapability(input.name, args, ctx, context.user.isDeveloper);
+    return contract.multi ? r.flat() : (r[0] ?? null);
+  }),
+
+  link: {
+    /** Verify a signed link (GET-like, no side effects). */
+    peek: base.input(z.object({ token: z.string() })).handler(async ({ context, input }) => {
+      const l = context.kernel.verifyLink(input.token);
+      if (!l) throw new ORPCError('NOT_FOUND', { message: 'This link is not valid' });
+      const [p] = await context.kernel.db.select().from(person).where(eq(person.id, l.personId));
+      if (!p) throw new ORPCError('NOT_FOUND', { message: 'This link is not valid' });
+      const visible = p.communityId ? await context.kernel.visibleModules(p.communityId, false) : new Map();
+      return { ...l, available: visible.has(l.module), person: { id: p.id, name: name(p) } };
+    }),
+  },
+
+  invite: {
+    peek: base.input(z.object({ token: z.string() })).handler(async ({ context, input }) => {
+      const i = await peekInvite(context.kernel.db, input.token);
+      return i ? { valid: true as const, name: i.name, email: i.email } : { valid: false as const };
+    }),
+    accept: base.input(z.object({ token: z.string(), password: z.string().min(8) })).handler(async ({ context, input }) => {
+      const i = await peekInvite(context.kernel.db, input.token);
+      if (!i) throw new ORPCError('BAD_REQUEST', { message: 'This invite link has already been used. Sign in instead.' });
+      await createPasswordAccount(context.kernel.auth, i.personId, context.kernel.db, input.password);
+      return { email: i.email };
+    }),
+  },
+
+  accounts: {
+    list: houseAdmin.handler(async ({ context }) => {
+      const k = context.kernel;
+      const people = await k.db.select().from(person).where(and(eq(person.communityId, context.communityId), isNull(person.archivedAt))).orderBy(asc(person.lastName));
+      const users = await k.db.select({ personId: authUser.personId, id: authUser.id }).from(authUser).where(inArray(authUser.personId, people.map((p) => p.id).concat('00000000-0000-0000-0000-000000000000')));
+      const sess = users.length ? await k.db.select({ userId: authSession.userId, last: sql<Date>`max(${authSession.createdAt})` }).from(authSession).groupBy(authSession.userId) : [];
+      const invites = await k.db.select({ personId: invite.personId }).from(invite);
+      return people.map((p) => {
+        const u = users.find((x) => x.personId === p.id);
+        return {
+          personId: p.id, name: name(p), email: p.email,
+          status: u ? ('active' as const) : invites.some((i) => i.personId === p.id) ? ('invited' as const) : ('not_invited' as const),
+          lastSignIn: u ? (sess.find((s) => s.userId === u.id)?.last ?? null) : null,
+        };
+      });
+    }),
+    invite: houseAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
+      const [p] = await context.kernel.db.select().from(person).where(and(eq(person.id, input.personId), eq(person.communityId, context.communityId)));
+      if (!p) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      return { url: await sendInvite(context.kernel, input.personId) };
+    }),
+    signOutEverywhere: houseAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
+      const [u] = await context.kernel.db.select().from(authUser).where(eq(authUser.personId, input.personId));
+      if (u) await context.kernel.db.delete(authSession).where(eq(authSession.userId, u.id));
+    }),
+    sendReset: houseAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
+      const [p] = await context.kernel.db.select().from(person).where(eq(person.id, input.personId));
+      if (p?.email) await context.kernel.auth.api.requestPasswordReset({ body: { email: p.email, redirectTo: '/reset-password' } });
+    }),
+  },
+
+  permissions: { list: houseAdmin.handler(({ context }) => context.kernel.registry.permissions().filter((p) => p.key !== 'church.admin')) },
+
+  groups: {
+    list: houseAdmin.handler(async ({ context }) => {
+      const k = context.kernel;
+      const gs = await k.db.select().from(group).where(eq(group.communityId, context.communityId)).orderBy(asc(group.name));
+      const ms = await k.db.select().from(groupMember).where(inArray(groupMember.groupId, gs.map((g) => g.id).concat('00000000-0000-0000-0000-000000000000')));
+      const gr = await k.db.select().from(grant).where(eq(grant.communityId, context.communityId));
+      return gs.map((g) => ({
+        ...g,
+        memberIds: ms.filter((m) => m.groupId === g.id).map((m) => m.personId),
+        grants: gr.filter((x) => x.groupId === g.id).map((x) => ({ id: x.id, permission: x.permission, scope: x.scope })),
+      }));
+    }),
+    create: houseAdmin.input(z.object({ name: z.string().min(1) })).handler(async ({ context, input }) => {
+      const [g] = await context.kernel.db.insert(group).values({ communityId: context.communityId, name: input.name }).returning();
+      return g!;
+    }),
+    remove: houseAdmin.input(id).handler(async ({ context, input }) => {
+      await context.kernel.db.delete(group).where(and(eq(group.id, input.id), eq(group.communityId, context.communityId), eq(group.kind, 'custom')));
+    }),
+    setMembers: houseAdmin.input(z.object({ id: z.string(), personIds: z.array(z.string()) })).handler(async ({ context, input }) => {
+      const db = context.kernel.db;
+      const [g] = await db.select().from(group).where(and(eq(group.id, input.id), eq(group.communityId, context.communityId)));
+      if (!g || g.kind === 'everyone') throw new ORPCError('BAD_REQUEST', { message: 'Everyone is automatic' });
+      await db.delete(groupMember).where(eq(groupMember.groupId, g.id));
+      if (input.personIds.length) await db.insert(groupMember).values(input.personIds.map((personId) => ({ groupId: g.id, personId })));
+    }),
+  },
+
+  grants: {
+    add: houseAdmin.input(z.object({ groupId: z.string().optional(), personId: z.string().optional(), permission: z.string(), scope: z.string().nullish() })).handler(async ({ context, input }) => {
+      if (input.permission === 'church.admin') throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+      if (!!input.groupId === !!input.personId) throw new ORPCError('BAD_REQUEST', { message: 'Give a group or a person' });
+      const known = input.permission === '*' || context.kernel.registry.permissions().some((p) => p.key === input.permission);
+      if (!known) throw new ORPCError('BAD_REQUEST', { message: 'Unknown permission' });
+      const [g] = await context.kernel.db.insert(grant).values({ communityId: context.communityId, groupId: input.groupId ?? null, personId: input.personId ?? null, permission: input.permission, scope: input.scope ?? null }).returning();
+      return g!;
+    }),
+    remove: houseAdmin.input(id).handler(async ({ context, input }) => {
+      await context.kernel.db.delete(grant).where(and(eq(grant.id, input.id), eq(grant.communityId, context.communityId)));
+    }),
+    list: houseAdmin.handler(({ context }) => context.kernel.db.select().from(grant).where(eq(grant.communityId, context.communityId))),
+  },
+
+  fields: {
+    list: houseAdmin.handler(({ context }) => context.kernel.db.select().from(fieldDef).where(eq(fieldDef.communityId, context.communityId)).orderBy(asc(fieldDef.position))),
+    save: houseAdmin
+      .input(z.object({ id: z.string().optional(), key: z.string().regex(/^[a-z][a-z0-9_]*$/), label: z.string(), type: z.enum(['text', 'number', 'date', 'boolean', 'select', 'multiselect', 'person']), options: z.array(z.string()).default([]), showInDirectory: z.boolean().default(false), visibleTo: z.enum(['everyone', 'leaders', 'admins']).default('everyone') }))
+      .handler(async ({ context, input }) => {
+        const { id: fid, ...v } = input;
+        if (fid) await context.kernel.db.update(fieldDef).set(v).where(and(eq(fieldDef.id, fid), eq(fieldDef.communityId, context.communityId)));
+        else await context.kernel.db.insert(fieldDef).values({ ...v, communityId: context.communityId });
+      }),
+    remove: houseAdmin.input(id).handler(async ({ context, input }) => {
+      await context.kernel.db.delete(fieldDef).where(and(eq(fieldDef.id, input.id), eq(fieldDef.communityId, context.communityId)));
+    }),
+  },
+
+  lists: {
+    list: houseAdmin.handler(({ context }) => context.kernel.db.select().from(listItem).where(eq(listItem.communityId, context.communityId)).orderBy(asc(listItem.list), asc(listItem.position))),
+    save: houseAdmin.input(z.object({ list: z.enum(['status', 'meeting_kind']), key: z.string(), label: z.string(), position: z.number().default(0), archived: z.boolean().default(false) })).handler(async ({ context, input }) => {
+      await context.kernel.db.insert(listItem).values({ ...input, communityId: context.communityId }).onConflictDoUpdate({ target: [listItem.communityId, listItem.list, listItem.key], set: { label: input.label, position: input.position, archived: input.archived } });
+    }),
+  },
+
+  community: {
+    get: authed.handler(async ({ context }) => {
+      if (!context.user.communityId) return null;
+      const [c] = await context.kernel.db.select().from(community).where(eq(community.id, context.user.communityId));
+      return c ?? null;
+    }),
+    update: houseAdmin
+      .input(z.object({ name: z.string().optional(), timezone: z.string().optional(), meetingWeekday: z.number().int().min(0).max(6).optional(), startTime: z.string().optional(), endTime: z.string().optional(), everyNWeeks: z.number().int().min(1).optional(), patternStart: z.string().nullish(), patternEnd: z.string().nullish(), glassSeed: z.number().int().optional(), glassEnabled: z.boolean().optional() }))
+      .handler(async ({ context, input }) => {
+        await context.kernel.db.update(community).set(input).where(eq(community.id, context.communityId));
+      }),
+  },
+
+  emails: {
+    list: houseAdmin.handler(async ({ context }) => {
+      const k = context.kernel;
+      const cfg = await getEmailConfig(k.db, context.communityId);
+      const since = new Date(Date.now() - 30 * 86400000);
+      const counts = await k.db.select({ t: sql<string>`${outbox.meta}->>'template'`, n: sql<number>`count(*)::int` }).from(outbox).where(and(eq(outbox.communityId, context.communityId), eq(outbox.kind, 'email'), eq(outbox.status, 'sent'), gte(outbox.createdAt, since))).groupBy(sql`${outbox.meta}->>'template'`);
+      const enabled = await k.enabledIn(context.communityId);
+      return k.registry.emails().filter((e) => CORE_MODULES.has(e.moduleId) || enabled.get(e.moduleId)).map(({ moduleId, def }) => ({
+        key: def.key, module: moduleId, name: def.name, trigger: def.trigger, defaultTiming: def.defaultTiming ?? null,
+        defaultSubject: def.subject, defaultOpening: def.opening, variables: def.variables ?? [],
+        config: cfg[def.key] ?? {}, enabled: cfg[def.key]?.enabled ?? def.defaultEnabled ?? true,
+        locked: def.key.startsWith('identity.'), sent30d: counts.find((c) => c.t === def.key)?.n ?? 0,
+      }));
+    }),
+    update: houseAdmin.input(z.object({ key: z.string(), enabled: z.boolean().optional(), subject: z.string().optional(), opening: z.string().optional(), timing: z.string().optional() })).handler(async ({ context, input }) => {
+      if (!context.kernel.registry.email(input.key)) throw new ORPCError('NOT_FOUND', { message: 'Unknown email' });
+      const { key, ...entry } = input;
+      const cur = (await getEmailConfig(context.kernel.db, context.communityId))[key] ?? {};
+      await setEmailConfig(context.kernel.db, context.communityId, key, { ...cur, ...entry });
+    }),
+    sendTest: houseAdmin.input(z.object({ key: z.string(), props: z.record(z.string(), z.unknown()).optional() })).handler(async ({ context, input }) => {
+      return createNotify(context.kernel.notifyDeps(), context.communityId).send(input.key, { personId: context.user.personId }, input.props ?? {});
+    }),
+    smtpConfigured: houseAdmin.handler(({ context }) => ({ configured: context.kernel.mailer.configured })),
+  },
+
+  church: {
+    get: churchAdmin.handler(async ({ context }) => (await context.kernel.db.select().from(church).limit(1))[0] ?? null),
+    update: churchAdmin.input(z.object({ name: z.string().optional(), ccliLicenseNo: z.string().nullish(), usageLine: z.string().optional() })).handler(async ({ context, input }) => {
+      const [c] = await context.kernel.db.select().from(church).limit(1);
+      if (c) await context.kernel.db.update(church).set(input).where(eq(church.id, c.id));
+    }),
+    communities: churchAdmin.handler(async ({ context }) => {
+      const k = context.kernel;
+      const cs = await k.db.select().from(community).orderBy(asc(community.name));
+      const out = [];
+      for (const c of cs) {
+        const [{ n } = { n: 0 }] = await k.db.select({ n: sql<number>`count(*)::int` }).from(person).where(and(eq(person.communityId, c.id), isNull(person.archivedAt)));
+        const mods = await k.db.select().from(communityModule).where(eq(communityModule.communityId, c.id));
+        const admins = await k.db.select({ p: person }).from(group).innerJoin(groupMember, eq(groupMember.groupId, group.id)).innerJoin(person, eq(person.id, groupMember.personId)).where(and(eq(group.communityId, c.id), eq(group.kind, 'admins')));
+        out.push({ id: c.id, name: c.name, archivedAt: c.archivedAt, memberCount: n, modules: mods.filter((m) => m.enabled).map((m) => m.moduleKey), admins: admins.map((a) => ({ id: a.p.id, name: name(a.p), email: a.p.email })) });
+      }
+      return out;
+    }),
+    createCommunity: churchAdmin.input(z.object({ name: z.string().min(1), timezone: z.string().optional(), modules: z.array(z.string()).default([]), admins: z.array(z.object({ firstName: z.string(), lastName: z.string(), email: z.email() })).default([]) })).handler(async ({ context, input }) => {
+      const r = await createCommunity(context.kernel.db, context.kernel.registry, input);
+      for (const pid of r.adminPersonIds) await sendInvite(context.kernel, pid);
+      return r;
+    }),
+    setArchived: churchAdmin.input(z.object({ id: z.string(), archived: z.boolean() })).handler(async ({ context, input }) => {
+      await context.kernel.db.update(community).set({ archivedAt: input.archived ? new Date() : null }).where(eq(community.id, input.id));
+    }),
+    setModule: churchAdmin.input(z.object({ communityId: z.string(), moduleKey: z.string(), enabled: z.boolean() })).handler(async ({ context, input }) => {
+      if (CORE_MODULES.has(input.moduleKey) || !context.kernel.registry.get(input.moduleKey)) throw new ORPCError('BAD_REQUEST', { message: 'Unknown tool' });
+      await context.kernel.db.insert(communityModule).values(input).onConflictDoUpdate({ target: [communityModule.communityId, communityModule.moduleKey], set: { enabled: input.enabled } });
+    }),
+    admins: churchAdmin.handler(async ({ context }) => {
+      const rows = await context.kernel.db.select({ p: person }).from(grant).innerJoin(person, eq(person.id, grant.personId)).where(and(eq(grant.permission, 'church.admin'), isNull(grant.communityId)));
+      return rows.map((r) => ({ id: r.p.id, name: name(r.p), email: r.p.email }));
+    }),
+    addAdmin: churchAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
+      await context.kernel.db.insert(grant).values({ communityId: null, personId: input.personId, permission: 'church.admin' });
+    }),
+    removeAdmin: churchAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
+      await context.kernel.db.delete(grant).where(and(eq(grant.personId, input.personId), eq(grant.permission, 'church.admin'), isNull(grant.communityId)));
+    }),
+    availableModules: churchAdmin.handler(({ context }) => context.kernel.registry.ids()),
+  },
+
+  developer: {
+    releases: developer.handler(async ({ context }) => {
+      const modes = await context.kernel.releaseModes();
+      return context.kernel.registry.ids().map((id) => ({ id, mode: effectiveMode(id, modes.get(id)), stored: modes.has(id) }));
+    }),
+    setRelease: developer.input(z.object({ module: z.string(), mode: z.enum(['develop', 'test', 'live']) })).handler(async ({ context, input }) => {
+      if (!context.kernel.registry.get(input.module)) throw new ORPCError('NOT_FOUND', { message: 'Unknown tool' });
+      await context.kernel.db.insert(moduleRelease).values({ module: input.module, mode: input.mode, changedBy: context.user.personId, changedAt: new Date() }).onConflictDoUpdate({ target: moduleRelease.module, set: { mode: input.mode, changedBy: context.user.personId, changedAt: new Date() } });
+    }),
+    outbox: developer.input(z.object({ onlyHeld: z.boolean().default(false), limit: z.number().default(100) })).handler(({ context, input }) =>
+      context.kernel.db.select().from(outbox).where(input.onlyHeld ? eq(outbox.status, 'held') : undefined).orderBy(desc(outbox.createdAt)).limit(input.limit),
+    ),
+  },
+};
+
+export type KernelRouter = typeof kernelRouter;

@@ -1,0 +1,104 @@
+import type { MeetingSummary } from '@hct/contracts';
+import type { Db, MeetingsService, NotifyService } from '@hct/kernel-sdk';
+import { and, asc, community, eq, gte, listItem, lte, meeting, ne, person, isNull } from '@hct/kernel-sdk/db';
+
+const map = (r: typeof meeting.$inferSelect): MeetingSummary => ({
+  id: r.id, communityId: r.communityId, startsAt: r.startsAt, endsAt: r.endsAt, status: r.status, kind: r.kind,
+  title: r.title, location: r.location, note: r.note,
+});
+
+export function createMeetings(db: Db, communityId: string, notify: () => NotifyService): MeetingsService {
+  const svc: MeetingsService = {
+    async get(id) {
+      const [r] = await db.select().from(meeting).where(and(eq(meeting.id, id), eq(meeting.communityId, communityId)));
+      return r ? map(r) : null;
+    },
+    async list(o = {}) {
+      const conds = [eq(meeting.communityId, communityId)];
+      if (o.from) conds.push(gte(meeting.startsAt, o.from));
+      if (o.to) conds.push(lte(meeting.startsAt, o.to));
+      if (!o.includeCancelled) conds.push(ne(meeting.status, 'cancelled'));
+      return (await db.select().from(meeting).where(and(...conds)).orderBy(asc(meeting.startsAt)).limit(o.limit ?? 200)).map(map);
+    },
+    async next() {
+      const [r] = await db.select().from(meeting).where(and(eq(meeting.communityId, communityId), ne(meeting.status, 'cancelled'), gte(meeting.endsAt, new Date()))).orderBy(asc(meeting.startsAt)).limit(1);
+      return r ? map(r) : null;
+    },
+    async update(id, patch) {
+      const [r] = await db.update(meeting).set(patch).where(and(eq(meeting.id, id), eq(meeting.communityId, communityId))).returning();
+      if (!r) throw new Error('Meeting not found');
+      return map(r);
+    },
+    async cancel(id, opts = {}) {
+      const [r] = await db.update(meeting).set({ status: 'cancelled', ...(opts.note ? { note: opts.note } : {}) }).where(and(eq(meeting.id, id), eq(meeting.communityId, communityId))).returning();
+      if (!r) throw new Error('Meeting not found');
+      if (opts.notify !== false) {
+        const people = await db.select({ id: person.id }).from(person).where(and(eq(person.communityId, communityId), isNull(person.archivedAt)));
+        await notify().send('meetings.cancelled', people.map((p) => ({ personId: p.id })), { meetingId: id, startsAt: r.startsAt.toISOString(), note: opts.note ?? r.note ?? '' });
+      }
+      return map(r);
+    },
+    async uncancel(id) {
+      return svc.update(id, {}).then(async () => {
+        const [r] = await db.update(meeting).set({ status: 'planned' }).where(and(eq(meeting.id, id), eq(meeting.communityId, communityId))).returning();
+        return map(r!);
+      });
+    },
+    async kinds() {
+      const rows = await db.select().from(listItem).where(and(eq(listItem.communityId, communityId), eq(listItem.list, 'meeting_kind'), eq(listItem.archived, false))).orderBy(asc(listItem.position));
+      return rows.map((r) => ({ key: r.key, label: r.label }));
+    },
+  };
+  return svc;
+}
+
+/** UTC instant for a wall-clock time in an IANA time zone. */
+export function zonedToUtc(y: number, m: number, d: number, hh: number, mm: number, tz: string): Date {
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+  const offsetAt = (t: number) => {
+    const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]));
+    return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!) - t;
+  };
+  let t = guess - offsetAt(guess);
+  t = guess - offsetAt(t);
+  return new Date(t);
+}
+
+/** Pure: the meeting start/end instants for the next `weeks` weeks from `now`, per the community pattern. */
+export function planMeetings(
+  c: { timezone: string; meetingWeekday: number; startTime: string; endTime: string; everyNWeeks: number; patternStart: string | null; patternEnd: string | null },
+  now: Date,
+  weeks = 8,
+): { startsAt: Date; endsAt: Date }[] {
+  const [sh = 18, sm = 30] = c.startTime.split(':').map(Number);
+  const [eh = 21, em = 30] = c.endTime.split(':').map(Number);
+  const anchor = c.patternStart ? new Date(`${c.patternStart}T00:00:00Z`) : null;
+  const out: { startsAt: Date; endsAt: Date }[] = [];
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  for (let i = 0; i < weeks * 7; i++) {
+    const day = new Date(today.getTime() + i * 86400000);
+    if (day.getUTCDay() !== c.meetingWeekday) continue;
+    if (anchor) {
+      if (day < anchor) continue;
+      const wk = Math.round((day.getTime() - anchor.getTime()) / (7 * 86400000));
+      if (wk % Math.max(1, c.everyNWeeks) !== 0) continue;
+    }
+    if (c.patternEnd && day > new Date(`${c.patternEnd}T00:00:00Z`)) continue;
+    const y = day.getUTCFullYear(), m = day.getUTCMonth() + 1, d = day.getUTCDate();
+    const startsAt = zonedToUtc(y, m, d, sh, sm, c.timezone);
+    const endsAt = zonedToUtc(y, m, d, eh, em, c.timezone);
+    if (endsAt > now) out.push({ startsAt, endsAt });
+  }
+  return out;
+}
+
+/** Idempotent sweep: create the upcoming meetings for one community (existing starts are skipped). */
+export async function ensureUpcomingMeetings(db: Db, communityId: string, now: Date, weeks = 8): Promise<number> {
+  const [c] = await db.select().from(community).where(eq(community.id, communityId));
+  if (!c || c.archivedAt) return 0;
+  const planned = planMeetings(c, now, weeks);
+  if (!planned.length) return 0;
+  const res = await db.insert(meeting).values(planned.map((p) => ({ communityId, ...p, kind: 'regular' }))).onConflictDoNothing().returning({ id: meeting.id });
+  return res.length;
+}
