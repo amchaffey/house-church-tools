@@ -1,6 +1,6 @@
 import { Link, useQuery } from '@hct/kernel-sdk/client';
 import { Button, PageHeader, Switch, cn } from '@hct/ui';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Plus } from 'lucide-react';
+import { Plus, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { STAGE_COLOR, orpc, stageTint } from './api.ts';
 import { StartDialog } from './parts.tsx';
@@ -65,11 +65,8 @@ export function Home() {
       <div className="grid gap-3 md:grid-cols-3 md:grid-rows-[auto_auto_auto]">
         <Side stage={1} items={at(1)} className="md:col-span-3 md:row-start-1" />
         <Side stage={4} items={at(4)} className="md:col-start-1 md:row-start-2" />
-        <div className="hidden items-center justify-center gap-2 md:col-start-2 md:row-start-2 md:flex" aria-hidden>
-          <ArrowRight className="size-5 text-muted-foreground" />
-          <ArrowDown className="size-5 text-muted-foreground" />
-          <ArrowLeft className="size-5 text-muted-foreground" />
-          <ArrowUp className="size-5 text-muted-foreground" />
+        <div className="hidden items-center justify-center text-muted-foreground md:col-start-2 md:row-start-2 md:flex" aria-hidden>
+          <RotateCw className="size-8" />
         </div>
         <Side stage={2} items={at(2)} className="md:col-start-3 md:row-start-2" />
         <Side stage={3} items={at(3)} className="md:col-span-3 md:row-start-3" />
