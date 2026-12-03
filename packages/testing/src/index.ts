@@ -1,6 +1,8 @@
 import { type GrantRule, evaluateCan, evaluateCanAny, uuidv7 } from '@hct/contracts';
-import type { ContextUser, Db, ModuleContext, ModuleManifest, Person, Recipient } from '@hct/kernel-sdk';
-import { church, community, person } from '@hct/kernel-sdk/db';
+import type { ContextUser, Db, ModuleContext, ModuleManifest, Person, Recipient, ReleaseMode } from '@hct/kernel-sdk';
+import { church, community, eq, person } from '@hct/kernel-sdk/db';
+import { ensureAppRole, grantAppRole } from '@hct/kernel-sdk/dbsetup';
+import { sql } from 'drizzle-orm';
 import { call } from '@orpc/server';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
@@ -14,6 +16,8 @@ export interface FakeOptions {
   db?: Db;
   user?: Partial<ContextUser> | null;
   moduleId?: string;
+  /** The module's release mode (default 'live'). */
+  mode?: ReleaseMode;
   communityId?: string;
   now?: Date;
   settings?: Record<string, unknown>;
@@ -36,6 +40,8 @@ export function fakeContext(opts: FakeOptions = {}) {
   let settings = opts.settings ?? {};
   const sentEmails: { template: string; to: Recipient[]; props: unknown }[] = [];
   const published: { type: string; payload: unknown }[] = [];
+  let self = undefined as unknown as ModuleContext;
+  const held: { kind: string; payload: unknown }[] = [];
   const ctx = {
     moduleId: opts.moduleId ?? 'test',
     communityId,
@@ -46,10 +52,24 @@ export function fakeContext(opts: FakeOptions = {}) {
     now: () => opts.now ?? new Date('2026-12-04T12:00:00Z'),
     community: async () => ({ id: communityId, name: 'Test House Church', timezone: 'America/Chicago' }),
     log: { info() {}, warn() {}, error() {} },
-    async tx(fn) {
+    // Like the kernel: a transaction that sets app.community_id (and app.cross_community) so row level security applies.
+    async tx(fn, txOpts) {
       if (!opts.db) throw new Error('fakeContext: pass { db } (see testDatabase) to use ctx.tx');
-      return opts.db.transaction(fn);
+      return opts.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select set_config('app.community_id', ${communityId}, true), set_config('app.cross_community', ${txOpts?.crossCommunity ? 'on' : 'off'}, true)`,
+        );
+        return fn(tx as unknown as Db);
+      });
     },
+    release: { mode: opts.mode ?? ('live' as ReleaseMode) },
+    held,
+    outbox: {
+      async hold(kind, payload) {
+        held.push({ kind, payload });
+      },
+    },
+    inTx: () => ({ directory: self.directory, meetings: self.meetings, notes: self.notes, settings: self.settings }),
     can: async (p, s) => evaluateCan(grants, p, s),
     canAny: async (p) => evaluateCanAny(grants, p),
     async assertCan(p, s) {
@@ -145,8 +165,9 @@ export function fakeContext(opts: FakeOptions = {}) {
         published.push({ type, payload });
       },
     },
-  } satisfies ModuleContext & { sentEmails: typeof sentEmails; published: typeof published };
-  return ctx as ModuleContext & { sentEmails: typeof sentEmails; published: typeof published; user: ContextUser | null };
+  } satisfies ModuleContext & { sentEmails: typeof sentEmails; published: typeof published; held: typeof held };
+  self = ctx as unknown as ModuleContext;
+  return ctx as ModuleContext & { sentEmails: typeof sentEmails; published: typeof published; held: typeof held; user: ContextUser | null };
 }
 
 /** Run a manifest's capability provider directly: `await provide(manifest, 'profile.summary', input, ctx)`. */
@@ -161,16 +182,41 @@ export async function provide(manifest: ModuleManifest, name: string, input: unk
  * TEST_DATABASE_URL or DATABASE_URL. Returns the drizzle handle, an `end()` and `seedCommunity()`
  * which inserts one church, one community and N people.
  */
-export function testDatabase(url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/hct') {
-  const pool = new pg.Pool({ connectionString: url, max: 2 });
+export function testDatabase(
+  url = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/hct',
+  opts: {
+    /**
+     * Run every query as a plain role (NOSUPERUSER NOBYPASSRLS, like production's hct_app) so row level security is really enforced.
+     * Superusers bypass RLS, which is what the default connection is. `admin` is a superuser handle for setup and cleanup.
+     */
+    nonSuperuser?: boolean;
+    role?: string;
+  } = {},
+) {
+  const role = opts.role ?? 'hct_test_app';
+  const adminPool = new pg.Pool({ connectionString: url, max: 1 });
+  // `-c role=...` at connection start: every query runs as the plain role (the login user must be a superuser or a member of it).
+  const pool = new pg.Pool({ connectionString: url, max: 2, ...(opts.nonSuperuser ? { options: `-c role=${role}` } : {}) });
   const db = drizzle(pool) as unknown as Db;
+  const admin = drizzle(adminPool) as unknown as Db;
+  const setupRole = async () => {
+    await ensureAppRole(adminPool, { role });
+    await grantAppRole(adminPool, { role, pgboss: false });
+  };
   return {
     db,
-    end: () => pool.end(),
+    /** Superuser connection (bypasses RLS): for seeding and cleanup when `nonSuperuser` is set. */
+    admin,
+    setupRole,
+    end: async () => {
+      await pool.end();
+      await adminPool.end();
+    },
     async seedCommunity(people: { firstName: string; lastName: string; email?: string }[] = [{ firstName: 'Test', lastName: 'User' }]) {
-      const [ch] = await db.insert(church).values({ name: 'Test Church' }).returning();
-      const [c] = await db.insert(community).values({ churchId: ch!.id, name: 'Test House Church' }).returning();
-      const ps = await db
+      if (opts.nonSuperuser) await setupRole();
+      const [ch] = await admin.insert(church).values({ name: 'Test Church' }).returning();
+      const [c] = await admin.insert(community).values({ churchId: ch!.id, name: 'Test House Church' }).returning();
+      const ps = await admin
         .insert(person)
         .values(people.map((p) => ({ ...p, email: p.email ?? `${uuidv7()}@test.example`, communityId: c!.id })))
         .returning();
@@ -178,12 +224,11 @@ export function testDatabase(url = process.env.TEST_DATABASE_URL ?? process.env.
         communityId: c!.id,
         people: ps,
         cleanup: async () => {
-          await db.delete(person).where(eq(person.communityId, c!.id));
-          await db.delete(community).where(eq(community.id, c!.id)); // cascades module rows
-          await db.delete(church).where(eq(church.id, ch!.id));
+          await admin.delete(person).where(eq(person.communityId, c!.id));
+          await admin.delete(community).where(eq(community.id, c!.id)); // cascades module rows
+          await admin.delete(church).where(eq(church.id, ch!.id));
         },
       };
     },
   };
 }
-import { eq } from 'drizzle-orm';
