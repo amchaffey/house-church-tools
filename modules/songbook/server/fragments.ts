@@ -1,5 +1,5 @@
 import type { Provides } from '@hct/kernel-sdk';
-import { asc, eq, inArray } from '@hct/kernel-sdk/db';
+import { and, asc, eq, inArray } from '@hct/kernel-sdk/db';
 import { setItem, song, songSet } from './schema.ts';
 
 /** "Songs: 10,000 Reasons, Amazing Grace +3" on the meeting card when a set is linked to the meeting. */
@@ -12,7 +12,9 @@ export const fragments: NonNullable<Provides['meeting.fragments']> = async ({ me
         .from(songSet)
         .innerJoin(setItem, eq(setItem.setId, songSet.id))
         .innerJoin(song, eq(song.id, setItem.songId))
-        .where(inArray(songSet.meetingId, meetingIds))
+        .where(
+          and(eq(songSet.communityId, ctx.communityId), eq(setItem.communityId, ctx.communityId), inArray(songSet.meetingId, meetingIds)),
+        )
         .orderBy(asc(setItem.position)),
     { crossCommunity: true },
   );

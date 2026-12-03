@@ -23,5 +23,9 @@ export function useTopSet() {
       fallback = null;
     }
   }
-  return { set: q.isSuccess ? q.data : (fallback ?? undefined), loading: q.isPending, offline: q.isError && !!fallback };
+  // a dated set drops off the day after its date, also from the copy saved on this device
+  const today = new Date().toLocaleDateString('en-CA');
+  const live = (v: typeof fallback) => (v && v.forDate && v.forDate < today ? null : v);
+  const set = q.isSuccess ? live(q.data) : live(fallback);
+  return { set: set ?? (q.isSuccess ? null : undefined), loading: q.isPending, offline: q.isError && !!set };
 }

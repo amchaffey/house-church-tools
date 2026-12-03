@@ -1,4 +1,4 @@
-import type { Line, ParsedSong, Section } from '../shared/index.ts';
+import { type ParsedSong, type Piece, type Section, chordWords } from '../shared/index.ts';
 
 /** Share as image: songs drawn on a canvas, 1080px wide, white, violet chords, split at section boundaries over 1920px. */
 
@@ -21,10 +21,6 @@ export interface ImageSong {
 
 type Ctx = CanvasRenderingContext2D;
 
-interface Piece {
-  chord?: string;
-  text: string;
-}
 interface Row {
   kind: 'row';
   pieces: Piece[];
@@ -32,7 +28,7 @@ interface Row {
   chords: boolean;
 }
 interface Gap {
-  kind: 'label' | 'comment';
+  kind: 'label' | 'comment' | 'gap';
   text: string;
   height: number;
 }
@@ -63,16 +59,6 @@ export async function loadFonts() {
   }
 }
 
-/** Words of a segment, the first carrying the chord, so rows can break between words. */
-function pieces(line: Extract<Line, { type: 'lyric' }>, chords: boolean): Piece[] {
-  const out: Piece[] = [];
-  for (const g of line.segs) {
-    const parts = g.text.match(/\S+\s*|\s+/g) ?? [''];
-    for (const [i, p] of parts.entries()) out.push(i === 0 && chords && g.chord ? { chord: g.chord, text: p } : { text: p });
-  }
-  return out;
-}
-
 function pieceWidth(ctx: Ctx, p: Piece): number {
   setFont(ctx, sizes.lyric, 400);
   const t = ctx.measureText(p.text).width;
@@ -90,8 +76,8 @@ function layoutSection(ctx: Ctx, s: Section, mode: 'lyrics' | 'chords', maxW: nu
       blocks.push({ kind: 'comment', text: l.text, height: sizes.comment * lineGap });
       continue;
     }
-    const all = pieces(l, chords);
-    const hasChord = chords && all.some((p) => p.chord);
+    const words = chords ? chordWords(l.segs) : chordWords(l.segs.map((g) => ({ text: g.text })));
+    const hasChord = chords && words.some((w) => w.some((p) => p.chord));
     let rowPieces: Piece[] = [];
     let w = 0;
     const flush = () => {
@@ -106,16 +92,18 @@ function layoutSection(ctx: Ctx, s: Section, mode: 'lyrics' | 'chords', maxW: nu
       rowPieces = [];
       w = 0;
     };
-    for (const p of all) {
-      const pw = pieceWidth(ctx, p);
-      if (w + pw > maxW && rowPieces.length > 0) flush();
-      rowPieces.push(p);
-      w += pw;
+    // lines break only between words, never inside one (a chord may sit mid-word)
+    for (const word of words) {
+      const ww = word.reduce((a, p) => a + pieceWidth(ctx, p), 0);
+      if (w + ww > maxW && rowPieces.length > 0) flush();
+      rowPieces.push(...word);
+      w += ww;
     }
     if (rowPieces.length === 0) rowPieces.push({ text: '' });
     flush();
   }
-  const height = blocks.reduce((a, b) => a + b.height, 0) + sizes.lyric * 0.8;
+  blocks.push({ kind: 'gap', text: '', height: sizes.lyric * 0.8 });
+  const height = blocks.reduce((a, b) => a + b.height, 0);
   return { blocks, height };
 }
 
@@ -161,11 +149,19 @@ function paginate(sections: SectionBlocks[], available: (first: boolean) => numb
     }
     // taller than a whole image: split by lines
     for (const b of s.blocks) {
-      if (used + b.height > room() && cur().blocks.length > 0) next();
+      if (used + b.height > room() && cur().blocks.length > 0) {
+        // keep a section label with the row that follows it
+        const last = cur().blocks[cur().blocks.length - 1];
+        const moved = last?.kind === 'label' ? cur().blocks.pop() : undefined;
+        next();
+        if (moved) {
+          cur().blocks.push(moved);
+          used += moved.height;
+        }
+      }
       cur().blocks.push(b);
       used += b.height;
     }
-    used += sizes.lyric * 0.8;
   }
   return pages.filter((p) => p.blocks.length > 0);
 }
@@ -241,6 +237,8 @@ export async function renderSongImages(s: ImageSong): Promise<Blob[]> {
         setFont(ctx, sizes.label, 700);
         ctx.fillStyle = COLORS.muted;
         ctx.fillText(b.text, PAD, y - sizes.label * 0.5);
+      } else if (b.kind === 'gap') {
+        y += b.height;
       } else if (b.kind === 'comment') {
         y += b.height;
         setFont(ctx, sizes.comment, 400);

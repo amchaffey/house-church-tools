@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   capoLabel,
+  chordWords,
   chordsOverLyricsToChordPro,
   detectKey,
   footerLines,
@@ -156,5 +157,37 @@ describe('text and footer', () => {
     });
     expect(f).toEqual(['© 2011 Thankyou Music · CCLI Song #6016351', 'CCLI License #20056372 · For use within Riverside Church only.']);
     expect(footerLines({ copyright: 'Public domain', ccliSongNo: '123', churchName: 'X', usageLine: '' })).toEqual(['Public domain']);
+  });
+});
+
+describe('strict chords and conversion edge cases', () => {
+  it('parses C6/9 and chords over a non-note bass', () => {
+    expect(transposeChord('C6/9', 2, false)).toBe('D6/9');
+    expect(transposeChord('Dm7/9', 2, false)).toBe('Em7/9');
+    expect(transposeChord('Cmaj7/B', 2, false)).toBe('Dmaj7/C#');
+  });
+  it('does not treat words as chords', () => {
+    expect(transposeChord('Chorus', 2, false)).toBe('Chorus');
+    expect(transposeChord('Dad', 2, false)).toBe('Dad');
+    expect(detectKey('[Chorus]x [Em]y')).toBe('Em');
+  });
+  it('turns [Chorus] style headers into sections', () => {
+    expect(parseChordPro('[Chorus]\n[G]Hi').sections[0]!.label).toBe('Chorus');
+    const pasted = '[Chorus]\nG   C\nAmazing grace';
+    expect(looksLikeChordsOverLyrics(pasted)).toBe(true);
+    expect(chordsOverLyricsToChordPro(pasted)).toBe('{c: Chorus}\n[G]Amaz[C]ing grace');
+  });
+  it('splits "Intro: G D Em C" into a heading and a chord line', () => {
+    expect(chordsOverLyricsToChordPro('Intro: G D Em C\n\nG\nWords')).toBe('{c: Intro}\n[G] [D] [Em] [C]\n\n[G]Words');
+  });
+  it('keeps chords that run past the end of the lyric in their column', () => {
+    expect(chordsOverLyricsToChordPro('G       C\nHi')).toBe('[G]Hi      [C]');
+  });
+  it('breaks lines only between words', () => {
+    const p = parseChordPro('Ama[G]zing [C]grace');
+    const l = p.sections[0]!.lines[0]!;
+    if (l.type !== 'lyric') throw new Error('lyric');
+    const words = chordWords(l.segs);
+    expect(words.map((w) => w.map((x) => x.text).join(''))).toEqual(['Amazing ', 'grace']);
   });
 });

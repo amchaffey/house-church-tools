@@ -20,6 +20,8 @@ export interface EditableSong {
   shared: boolean;
   /** Owned by another house church: the sharing choice belongs to its owner. */
   foreign?: boolean;
+  /** For edit conflict detection. */
+  updatedAt?: Date;
 }
 
 const NO_KEY = '-';
@@ -67,7 +69,8 @@ export function SongEditor(props: {
     setShared(song?.shared ?? false);
     setTab('edit');
     setDupQuery({ title: '', ccli: '' });
-  }, [props.open, song]);
+    // only when the sheet opens (or another song is edited): a background refetch must not wipe what is typed
+  }, [props.open, song?.id]);
 
   // duplicate detection against shared songs (adding only)
   useEffect(() => {
@@ -96,7 +99,7 @@ export function SongEditor(props: {
         body,
         shared,
       };
-      return song ? client.songs.update({ id: song.id, ...input }) : client.songs.create(input);
+      return song ? client.songs.update({ id: song.id, ...input, expectedUpdatedAt: song.updatedAt }) : client.songs.create(input);
     },
     onSuccess: ({ id }) => {
       qc.invalidateQueries({ queryKey: orpc.songs.key() });

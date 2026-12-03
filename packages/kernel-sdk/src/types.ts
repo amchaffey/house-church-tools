@@ -230,6 +230,10 @@ export interface CapabilitiesService {
 export interface TxOptions {
   /** Read across house churches. Only allowed when the manifest declares `tenancy: { crossCommunityRead: true }`. */
   crossCommunity?: boolean;
+  /** Update shared rows owned by other house churches (RLS: only where the table's shared flag is true). Needs `tenancy.crossCommunityUpdate`. */
+  crossCommunityUpdate?: boolean;
+  /** Church admin only (the kernel refuses otherwise): may also unshare other house churches' rows. Needs `tenancy.crossCommunityUpdate`. */
+  churchAdmin?: boolean;
 }
 
 /**

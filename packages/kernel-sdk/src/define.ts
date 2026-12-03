@@ -81,7 +81,7 @@ export interface ModuleManifest {
   /** Zod schema for this module's settings row (give every field a default). */
   settings?: z.ZodType;
   /** 'community' (default) or declare a cross-community read (Songbook shared songs only). */
-  tenancy?: 'community' | { kind: 'community'; crossCommunityRead?: boolean };
+  tenancy?: 'community' | { kind: 'community'; crossCommunityRead?: boolean; crossCommunityUpdate?: boolean };
   /** Granted automatically (once) when the module is first seen in a house church. */
   defaultGrants?: { everyone?: string[]; leaders?: string[] };
   /** Accepted for compatibility with the design doc; the server ignores it. The web app imports the UI directly. */
@@ -94,4 +94,8 @@ export function defineModule<const M extends ModuleManifest>(manifest: M): M {
 
 export function crossCommunityRead(m: Pick<ModuleManifest, 'tenancy'>): boolean {
   return typeof m.tenancy === 'object' && m.tenancy.crossCommunityRead === true;
+}
+
+export function crossCommunityUpdate(m: Pick<ModuleManifest, 'tenancy'>): boolean {
+  return typeof m.tenancy === 'object' && m.tenancy.crossCommunityUpdate === true;
 }

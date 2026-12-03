@@ -41,7 +41,8 @@ const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const NOTE_INDEX: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
-const CHORD_RE = /^([A-G])([#b]?)([^/]*)(?:\/([A-G])([#b]?))?$/;
+/** Strict chord grammar: root, quality (maj, m, sus, add, numbers, alterations, "6/9"), optional slash bass note. */
+const CHORD_RE = /^([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\d+|[#b+\-°ø()]|\/\d+)*)(?:\/([A-G])([#b]?))?$/;
 
 function rootIndex(letter: string, acc: string): number {
   const base = NOTE_INDEX[letter] ?? 0;
@@ -122,10 +123,14 @@ export const ALL_KEYS_MINOR = MINOR_KEY_NAMES;
 
 /** Best guess of a song's key: the first chord of the body (usually the tonic). */
 export function detectKey(body: string): string | null {
-  const m = /\[([A-G][#b]?)(m(?!aj)|min)?[^\]/]*(?:\/[A-G][#b]?)?\]/.exec(body);
-  if (!m) return null;
-  const root = m[1]!;
-  return m[2] ? `${root}m` : root;
+  for (const m of body.matchAll(/\[([^\]]*)\]/g)) {
+    const c = m[1]!.trim();
+    const p = parseChord(c);
+    if (!p) continue;
+    const root = /^[A-G][#b]?/.exec(c)![0];
+    return /^m(?!aj)|^min/.test(p.quality) ? `${root}m` : root;
+  }
+  return null;
 }
 
 /* ---------------- parse ---------------- */
@@ -262,6 +267,12 @@ export function parseChordPro(body: string): ParsedSong {
       continue;
     }
 
+    const bracket = /^\[\s*([^\]]+?)\s*\]$/.exec(trimmed);
+    if (bracket && !parseChord(bracket[1]!) && SECTION_WORDS.test(bracket[1]!)) {
+      open(bracket[1]!);
+      continue;
+    }
+
     if (!cur) open(null);
     cur!.lines.push({ type: 'lyric', segs: parseLyricLine(line) });
   }
@@ -368,8 +379,7 @@ export function toPlainText(song: ParsedSong, opts: { chords?: boolean } = {}): 
 
 /* ---------------- chords over lyrics -> ChordPro ---------------- */
 
-const CHORD_TOKEN = /^[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|[0-9]|[#b+\-°ø()])*(?:\/[A-G][#b]?)?$/;
-const isChordToken = (t: string) => CHORD_TOKEN.test(t) || t === 'N.C.' || t === 'NC';
+const isChordToken = (t: string) => parseChord(t) !== null || t === 'N.C.' || t === 'NC';
 
 /** Is the line only chords (and spacing/bars)? */
 export function isChordLine(line: string): boolean {
@@ -383,7 +393,7 @@ const HEADER_RE =
 
 /** True when the text looks like chords above lyrics (and has no [chord] markers already). */
 export function looksLikeChordsOverLyrics(text: string): boolean {
-  if (/\[[A-G][#b]?[^\]]*\]/.test(text)) return false;
+  for (const m of text.matchAll(/\[([^\]]*)\]/g)) if (parseChord(m[1]!.trim())) return false;
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   let pairs = 0;
   for (let i = 0; i < lines.length - 1; i++) {
@@ -400,6 +410,19 @@ export function chordsOverLyricsToChordPro(text: string): string {
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
+    const inline = /^\s*(intro|outro|interlude|instrumental|turnaround|tag|ending|vamp)\s*:\s*(.+)$/i.exec(line);
+    if (inline && isChordLine(inline[2]!)) {
+      out.push(`{c: ${inline[1]![0]!.toUpperCase()}${inline[1]!.slice(1).toLowerCase()}}`);
+      out.push(
+        inline[2]!
+          .replace(/\|/g, ' ')
+          .trim()
+          .split(/\s+/)
+          .map((c) => `[${c}]`)
+          .join(' '),
+      );
+      continue;
+    }
     const header = HEADER_RE.exec(line);
     if (header && !isChordLine(line)) {
       out.push(`{c: ${header[1]!.trim()}}`);
@@ -411,11 +434,12 @@ export function chordsOverLyricsToChordPro(text: string): string {
       const marks: { col: number; chord: string }[] = [];
       for (const m of line.matchAll(/[^\s|]+/g)) marks.push({ col: m.index ?? 0, chord: m[0] });
       if (hasLyric) {
-        const lyric = next!;
+        // chords may run past the end of the lyric: pad it so each chord keeps its column
+        const lyric = next!.padEnd(Math.max(...marks.map((m) => m.col)));
         let res = '';
         let pos = 0;
         for (const { col, chord } of marks) {
-          const at = Math.min(col, lyric.length);
+          const at = col;
           if (at > pos) {
             res += lyric.slice(pos, at);
             pos = at;
@@ -463,4 +487,32 @@ export function footerLines(f: FooterInput): string[] {
   if (song.length) lines.push(song.join(' · '));
   if (lic.length) lines.push(lic.join(' · '));
   return lines;
+}
+
+/* ---------------- wrapping ---------------- */
+
+export interface Piece {
+  chord?: string;
+  text: string;
+}
+
+/**
+ * A lyric line as words, for wrapping: a word is one or more pieces (text with the chord that sits on it), so a chord in
+ * the middle of a word never lets the line break there. Breaks only fall after whitespace.
+ */
+export function chordWords(segs: Seg[]): Piece[][] {
+  const words: Piece[][] = [];
+  let cur: Piece[] = [];
+  for (const g of segs) {
+    const parts = g.text.match(/\S+\s*|\s+/g) ?? [''];
+    for (const [i, text] of parts.entries()) {
+      cur.push(i === 0 && g.chord ? { chord: g.chord, text } : { text });
+      if (/\s$/.test(text)) {
+        words.push(cur);
+        cur = [];
+      }
+    }
+  }
+  if (cur.length) words.push(cur);
+  return words;
 }

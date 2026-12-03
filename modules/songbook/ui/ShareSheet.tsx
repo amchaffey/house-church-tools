@@ -40,11 +40,14 @@ export function ShareSheet(props: {
   items: ShareItem[];
   name: string;
   defaultMode?: 'lyrics' | 'chords';
+  ready?: boolean;
 }) {
   const [mode, setMode] = useState<'lyrics' | 'chords'>(props.defaultMode ?? 'lyrics');
   const [imgs, setImgs] = useState<Img[]>([]);
   const [busy, setBusy] = useState(false);
-  const { open, items } = props;
+  const { items } = props;
+  const ready = props.ready ?? true;
+  const open = props.open && ready;
 
   useEffect(() => {
     if (!open) return;
@@ -130,15 +133,15 @@ export function ShareSheet(props: {
         description={`${props.name}${items.length > 1 ? ` · ${items.length} songs` : ''}`}
         footer={
           <div className="flex w-full flex-wrap justify-between gap-2">
-            <Button variant="ghost" onClick={copyText}>
+            <Button variant="ghost" onClick={copyText} disabled={!ready}>
               <Copy /> Copy text
             </Button>
             <div className="flex gap-2">
-              <Button variant="outline" onClick={download} disabled={busy || imgs.length === 0}>
+              <Button variant="outline" onClick={download} disabled={!ready || busy || imgs.length === 0}>
                 <Download /> {imgs.length > 1 ? 'Download zip' : 'Download PNG'}
               </Button>
               {canShare ? (
-                <Button onClick={share} disabled={busy || imgs.length === 0}>
+                <Button onClick={share} disabled={!ready || busy || imgs.length === 0}>
                   <Share2 /> Share
                 </Button>
               ) : null}

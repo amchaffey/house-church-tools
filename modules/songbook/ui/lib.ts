@@ -77,19 +77,40 @@ export function useWakeLock(active: boolean) {
 
 /* ---------------- footer ---------------- */
 
+const FOOTER_KEY = 'songbook.footer';
+type FooterSettings = { churchName: string; licenseNo: string | null; usageLine: string };
+
+function cachedFooter(): FooterSettings | undefined {
+  try {
+    const raw = readStore(FOOTER_KEY);
+    return raw ? (JSON.parse(raw) as FooterSettings) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Builds the CCLI footer lines for a song. `.ready` is false until the church settings are known (loaded, or cached on
+ * this device like the set at the top), so nothing is shared or copied without its footer.
+ */
 export function useFooter() {
-  const q = useQuery({ ...orpc.songs.footer.queryOptions(), staleTime: 5 * 60_000 });
-  return useCallback(
+  const q = useQuery({ ...orpc.songs.footer.queryOptions(), staleTime: 5 * 60_000, initialData: cachedFooter, initialDataUpdatedAt: 0 });
+  useEffect(() => {
+    if (q.isSuccess && q.dataUpdatedAt > 0) writeStore(FOOTER_KEY, JSON.stringify(q.data));
+  }, [q.isSuccess, q.data, q.dataUpdatedAt]);
+  const f = q.data;
+  const fn = useCallback(
     (s: { copyright?: string | null; ccliSongNo?: string | null }) =>
       footerLines({
         copyright: s.copyright,
         ccliSongNo: s.ccliSongNo,
-        churchName: q.data?.churchName ?? '',
-        licenseNo: q.data?.licenseNo,
-        usageLine: q.data?.usageLine ?? '',
+        churchName: f?.churchName ?? '',
+        licenseNo: f?.licenseNo,
+        usageLine: f?.usageLine ?? '',
       }),
-    [q.data],
+    [f],
   );
+  return Object.assign(fn, { ready: !!f });
 }
 
 /* ---------------- dates ---------------- */

@@ -1,9 +1,11 @@
-import { Link, useMutation, useQueryClient } from '@hct/kernel-sdk/client';
-import { Button, Card, CardContent, CardTitle, Checkbox, EmptyState, Label, PageHeader, toast } from '@hct/ui';
+import { Link, useMutation, useQuery, useQueryClient } from '@hct/kernel-sdk/client';
+import { Button, Card, CardContent, CardTitle, EmptyState, Label, PageHeader, Select, toast } from '@hct/ui';
 import { Upload } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type ImportSong, extractTrialJson, normalizeTrial } from '../shared/index.ts';
 import { client, orpc } from './api.ts';
+
+const SKIP = '-';
 
 type Result = Awaited<ReturnType<typeof client.import.run>>;
 
@@ -13,7 +15,9 @@ export function ImportPage() {
   const [songs, setSongs] = useState<ImportSong[] | null>(null);
   const [fileName, setFileName] = useState('');
   const [error, setError] = useState('');
-  const [groups, setGroups] = useState<Record<string, boolean>>({});
+  // trial house church id -> real house church id; nothing is imported for a group until one is chosen
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const targets = useQuery(orpc.import.targets.queryOptions());
   const [result, setResult] = useState<Result | null>(null);
 
   const groupCounts = useMemo(() => {
@@ -22,10 +26,10 @@ export function ImportPage() {
     return [...m];
   }, [songs]);
 
-  const selected = (all: ImportSong[]) => all.filter((s) => s.scope === 'global' || groups[s.group ?? ''] !== false);
+  const selected = (all: ImportSong[]) => all.filter((s) => s.scope === 'global' || !!mapping[s.group ?? '']);
 
   const run = useMutation({
-    mutationFn: (dryRun: boolean) => client.import.run({ songs: selected(songs ?? []), dryRun }),
+    mutationFn: (dryRun: boolean) => client.import.run({ songs: selected(songs ?? []), mapping, dryRun }),
     onSuccess: (r) => {
       setResult(r);
       if (!r.dryRun) {
@@ -46,7 +50,7 @@ export function ImportPage() {
       const list = normalizeTrial(extractTrialJson(await f.text()));
       if (list.length === 0) throw new Error('No songs found in that file.');
       setSongs(list);
-      setGroups({});
+      setMapping({});
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read that file.');
     }
@@ -84,23 +88,27 @@ export function ImportPage() {
             </CardTitle>
             <p className="text-muted-foreground">
               {songs.filter((s) => s.scope === 'global').length} shared with all house churches ·{' '}
-              {songs.filter((s) => s.scope === 'church').length} for one house church. Songs for one house church are added to your house
-              church.
+              {songs.filter((s) => s.scope === 'church').length} for one house church. Songs for one house church go to the house church you
+              choose below.
             </p>
             {groupCounts.length > 0 ? (
-              <fieldset>
-                <legend className="mb-1.5 text-[14px] font-medium">House church songs to bring in</legend>
+              <fieldset className="flex flex-col gap-3">
+                <legend className="mb-1.5 text-[14px] font-medium">Which house church gets each group of songs</legend>
                 {groupCounts.map(([g, c]) => (
-                  <label key={g} className="flex min-h-[44px] items-center gap-3">
-                    <Checkbox
-                      checked={groups[g] !== false}
-                      onCheckedChange={(v) => setGroups((o) => ({ ...o, [g]: v === true }))}
-                      aria-label={g || 'No house church'}
-                    />
+                  <div key={g} className="grid items-center gap-2 sm:grid-cols-2">
                     <span>
                       {g || 'Not marked with a house church'} ({c})
                     </span>
-                  </label>
+                    <Select
+                      value={mapping[g] || SKIP}
+                      onValueChange={(v) => setMapping((o) => ({ ...o, [g]: v === SKIP ? '' : v }))}
+                      options={[
+                        { value: SKIP, label: 'Do not import' },
+                        ...(targets.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+                      ]}
+                      aria-label={`House church for ${g || 'unmarked songs'}`}
+                    />
+                  </div>
                 ))}
               </fieldset>
             ) : null}

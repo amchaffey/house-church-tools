@@ -73,7 +73,7 @@ export function SetsList() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate font-medium">{s.title}</span>
-                    {s.pinned ? <Badge hue="violet">At the top</Badge> : null}
+                    {s.onTop ? <Badge hue="violet">At the top</Badge> : null}
                   </div>
                   <div className="truncate text-[13px] text-muted-foreground">
                     {[
@@ -191,6 +191,7 @@ interface Item {
   body: string;
   copyright: string | null;
   ccliSongNo: string | null;
+  unavailable?: boolean;
 }
 
 let uidN = 0;
@@ -232,6 +233,7 @@ export function SetPage() {
           body: i.body,
           copyright: i.copyright,
           ccliSongNo: i.ccliSongNo,
+          unavailable: i.unavailable,
         })),
       );
     }
@@ -455,7 +457,12 @@ export function SetPage() {
                 <span className="w-6 shrink-0 text-center text-[15px] text-muted-foreground tabular-nums">{i + 1}</span>
                 <Link to={`/songbook/songs/${it.songId}`} className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{it.title}</span>
-                  {it.artist ? <span className="block truncate text-[13px] text-muted-foreground">{it.artist}</span> : null}
+                  {it.unavailable ? (
+                    <span className="block text-[13px] text-destructive">No longer available. Remove it from the set.</span>
+                  ) : null}
+                  {it.artist && !it.unavailable ? (
+                    <span className="block truncate text-[13px] text-muted-foreground">{it.artist}</span>
+                  ) : null}
                 </Link>
                 {edit ? (
                   <>
@@ -531,20 +538,35 @@ export function SetPage() {
               key: lastKey.get(r.id) ?? r.defaultKey ?? null,
               note: '',
               body: r.body ?? '',
-              copyright: null,
+              copyright: r.copyright,
               ccliSongNo: r.ccliSongNo,
             })),
           ])
         }
       />
-      <ShareSheet open={sharing} onOpenChange={setSharing} items={shareItems} name={set.title} defaultMode="lyrics" />
+      <ShareSheet
+        open={sharing}
+        onOpenChange={setSharing}
+        items={shareItems}
+        name={set.title}
+        defaultMode="lyrics"
+        ready={footerFor.ready}
+      />
     </>
   );
 }
 
 /* ---------------- add songs ---------------- */
 
-type Row = { id: string; title: string; artist: string | null; defaultKey: string | null; ccliSongNo: string | null; body?: string };
+type Row = {
+  id: string;
+  title: string;
+  artist: string | null;
+  defaultKey: string | null;
+  ccliSongNo: string | null;
+  copyright: string | null;
+  body?: string;
+};
 
 function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; inSet: Set<string>; onAdd: (rows: Row[]) => void }) {
   const [q, setQ] = useState('');
@@ -572,7 +594,15 @@ function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; in
       const s = list.data?.find((x) => x.id === id);
       if (!s) continue;
       const full = await client.songs.get({ id });
-      rows.push({ id, title: s.title, artist: s.artist, defaultKey: s.defaultKey, ccliSongNo: s.ccliSongNo, body: full.body });
+      rows.push({
+        id,
+        title: s.title,
+        artist: s.artist,
+        defaultKey: s.defaultKey,
+        ccliSongNo: s.ccliSongNo,
+        copyright: full.copyright,
+        body: full.body,
+      });
     }
     props.onAdd(rows);
     props.onOpenChange(false);

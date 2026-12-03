@@ -13,7 +13,7 @@ export default defineModule({
     'songbook.sets': { label: 'Build and edit sets, and choose the songs at the top' },
   },
   db: tables,
-  tenancy: { kind: 'community', crossCommunityRead: true },
+  tenancy: { kind: 'community', crossCommunityRead: true, crossCommunityUpdate: true },
   // Admins hold `*`. The Leaders group stands in for the Worship group until Admin can name one.
   defaultGrants: { everyone: ['songbook.access'], leaders: ['songbook.add', 'songbook.edit', 'songbook.sets'] },
   provides: { 'meeting.fragments': fragments },

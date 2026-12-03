@@ -1,12 +1,16 @@
 import { ORPCError, api } from '@hct/kernel-sdk';
-import type { Db, ModuleContext } from '@hct/kernel-sdk';
-import { and, asc, church, desc, eq, ilike, inArray, isNull, or, sql, uuidv7 } from '@hct/kernel-sdk/db';
+import type { AuthedContext, Db, ModuleContext } from '@hct/kernel-sdk';
+import { and, asc, church, community, desc, eq, ilike, inArray, isNull, or, sql, uuidv7 } from '@hct/kernel-sdk/db';
 import type { SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { SongInput, normTitle } from '../shared/index.ts';
 import { setItem, song, songSet } from './schema.ts';
 
 const CROSS = { crossCommunity: true } as const;
+/** Update another house church's shared song (RLS: only rows whose `shared` is true). */
+const UPDATE_SHARED = { crossCommunity: true, crossCommunityUpdate: true } as const;
+/** Church admins only (the kernel refuses anyone else): archive, unshare or import into any house church. */
+const AS_CHURCH_ADMIN = { crossCommunity: true, churchAdmin: true } as const;
 
 /* ---------------- helpers ---------------- */
 
@@ -63,7 +67,7 @@ function tsQuery(q: string): string | null {
 }
 
 /** Last sung date and last key used by this house church, from its sets. */
-async function usage(tx: Db, today: string) {
+async function usage(tx: Db, cid: string, today: string) {
   const rows = await tx
     .select({
       songId: setItem.songId,
@@ -73,6 +77,7 @@ async function usage(tx: Db, today: string) {
     })
     .from(setItem)
     .innerJoin(songSet, eq(songSet.id, setItem.setId))
+    .where(and(eq(songSet.communityId, cid), eq(setItem.communityId, cid)))
     .orderBy(desc(songSet.updatedAt));
   const lastSung = new Map<string, string>();
   const lastKey = new Map<string, string>();
@@ -100,6 +105,55 @@ const songValues = (i: SongInput) => ({
   copyright: i.copyright,
   body: i.body,
 });
+
+type SongPatch = Partial<typeof song.$inferInsert>;
+
+/**
+ * Change a song. 'edit': anyone who may edit songs (a shared song of another house church is edited for everyone).
+ * 'admin-or-owner': the owning house church's editors, or a church admin for another house church's shared song.
+ * Cross-house-church writes use the narrow RLS paths: shared rows only, and clearing the flag only as church admin.
+ */
+async function mutateSong(
+  ctx: AuthedContext,
+  id: string,
+  kind: 'edit' | 'admin-or-owner',
+  patchFor: (own: boolean, isAdmin: boolean) => SongPatch,
+  expectedUpdatedAt?: Date,
+) {
+  const cid = ctx.communityId;
+  const isAdmin = await ctx.can('church.admin');
+  const [s] = await ctx.tx(
+    (tx) =>
+      tx
+        .select({ communityId: song.communityId, createdBy: song.createdBy })
+        .from(song)
+        .where(and(eq(song.id, id), or(eq(song.communityId, cid), eq(song.shared, true)))),
+    CROSS,
+  );
+  if (!s) throw new ORPCError('NOT_FOUND', { message: 'Song not found' });
+  const own = s.communityId === cid;
+  const ok = kind === 'edit' || own ? await canEditSong(ctx, s) : isAdmin;
+  if (!ok) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+  const patch = { ...patchFor(own, isAdmin), updatedBy: ctx.user.personId, updatedAt: new Date() };
+  const where = [eq(song.id, id), own ? eq(song.communityId, cid) : eq(song.shared, true)];
+  if (expectedUpdatedAt) where.push(sql`date_trunc('milliseconds', ${song.updatedAt}) = ${expectedUpdatedAt.toISOString()}::timestamptz`);
+  const opts = own ? undefined : isAdmin ? AS_CHURCH_ADMIN : UPDATE_SHARED;
+  const rows = await ctx.tx(
+    (tx) =>
+      tx
+        .update(song)
+        .set(patch)
+        .where(and(...where))
+        .returning({ id: song.id }),
+    opts,
+  );
+  if (rows.length === 0) {
+    throw new ORPCError('CONFLICT', {
+      message: expectedUpdatedAt ? 'Someone else changed this song. Reload it and try again.' : 'Song not found',
+    });
+  }
+  return { id };
+}
 
 /* ---------------- songs ---------------- */
 
@@ -130,7 +184,7 @@ const songs = {
           .where(and(...filters))
           .orderBy(...(q ? [desc(sql`rank`)] : []), asc(sql`lower(${song.title})`))
           .limit(500);
-        const u = await usage(tx, localDate(ch.timezone, context.now()));
+        const u = await usage(tx, cid, localDate(ch.timezone, context.now()));
         return rows.map(({ rank: _r, communityId, ...r }) => ({
           ...r,
           mine: communityId === cid,
@@ -155,13 +209,13 @@ const songs = {
               or(
                 eq(song.communityId, cid),
                 eq(song.shared, true),
-                sql`exists (select 1 from songbook.set_item i where i.song_id = songbook.song.id)`,
+                sql`exists (select 1 from songbook.set_item i where i.song_id = songbook.song.id and i.community_id = ${cid})`,
               ),
             ),
           );
         if (!s) return null;
         const ch = await readChurch(tx, context);
-        const u = await usage(tx, localDate(ch.timezone, context.now()));
+        const u = await usage(tx, cid, localDate(ch.timezone, context.now()));
         return { s, u };
       }, CROSS);
       if (!res) throw new ORPCError('NOT_FOUND', { message: 'Song not found' });
@@ -212,51 +266,38 @@ const songs = {
       );
     }),
 
+  /** Adding needs no cross-house-church access. */
   create: api
     .can('songbook.add')
     .input(SongInput)
     .handler(async ({ context, input }) => {
-      const [row] = await context.tx(
-        (tx) =>
-          tx
-            .insert(song)
-            .values({
-              ...songValues(input),
-              shared: input.shared,
-              communityId: context.communityId,
-              createdBy: context.user.personId,
-              updatedBy: context.user.personId,
-            })
-            .returning({ id: song.id }),
-        CROSS,
+      const [row] = await context.tx((tx) =>
+        tx
+          .insert(song)
+          .values({
+            ...songValues(input),
+            shared: input.shared,
+            communityId: context.communityId,
+            createdBy: context.user.personId,
+            updatedBy: context.user.personId,
+          })
+          .returning({ id: song.id }),
       );
       return { id: row!.id };
     }),
 
-  update: api.authed.input(SongInput.extend({ id: z.string() })).handler(async ({ context, input }) => {
-    const cid = context.communityId;
-    const isAdmin = await context.can('church.admin');
-    return context.tx(async (tx) => {
-      const [s] = await tx
-        .select({ communityId: song.communityId, createdBy: song.createdBy, shared: song.shared })
-        .from(song)
-        .where(and(eq(song.id, input.id), or(eq(song.communityId, cid), eq(song.shared, true))));
-      if (!s) throw new ORPCError('NOT_FOUND', { message: 'Song not found' });
-      if (!(await canEditSong(context, s))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
-      const own = s.communityId === cid;
-      const patch = {
-        ...songValues(input),
-        updatedBy: context.user.personId,
-        updatedAt: new Date(),
-        ...(own || isAdmin ? { shared: input.shared } : {}),
-      };
-      await tx
-        .update(song)
-        .set(patch)
-        .where(and(eq(song.id, input.id), or(eq(song.communityId, cid), eq(song.shared, true))));
-      return { id: input.id };
-    }, CROSS);
-  }),
+  update: api.authed
+    .input(SongInput.extend({ id: z.string(), expectedUpdatedAt: z.date().optional() }))
+    .handler(async ({ context, input }) => {
+      const { id, expectedUpdatedAt, ...rest } = input;
+      return mutateSong(
+        context,
+        id,
+        'edit',
+        (own, isAdmin) => ({ ...songValues(rest), ...(own || isAdmin ? { shared: rest.shared } : {}) }),
+        expectedUpdatedAt,
+      );
+    }),
 
   /** An editable copy for this house church. Keeps a link to the original. */
   copy: api
@@ -293,40 +334,12 @@ const songs = {
 
   /** Archive or restore (Undo). A shared song owned by another house church can be archived only by a church admin. */
   archive: api.authed.input(z.object({ id: z.string(), archived: z.boolean() })).handler(async ({ context, input }) => {
-    const cid = context.communityId;
-    const isAdmin = await context.can('church.admin');
-    await context.tx(async (tx) => {
-      const [s] = await tx
-        .select({ communityId: song.communityId, createdBy: song.createdBy })
-        .from(song)
-        .where(and(eq(song.id, input.id), or(eq(song.communityId, cid), eq(song.shared, true))));
-      if (!s) throw new ORPCError('NOT_FOUND', { message: 'Song not found' });
-      const ok = s.communityId === cid ? await canEditSong(context, s) : isAdmin;
-      if (!ok) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
-      await tx
-        .update(song)
-        .set({ archivedAt: input.archived ? new Date() : null, updatedBy: context.user.personId, updatedAt: new Date() })
-        .where(and(eq(song.id, input.id), or(eq(song.communityId, cid), eq(song.shared, true))));
-    }, CROSS);
+    await mutateSong(context, input.id, 'admin-or-owner', () => ({ archivedAt: input.archived ? new Date() : null }));
   }),
 
   /** Share with all house churches or take back. The owner's editors, or a church admin. */
   setShared: api.authed.input(z.object({ id: z.string(), shared: z.boolean() })).handler(async ({ context, input }) => {
-    const cid = context.communityId;
-    const isAdmin = await context.can('church.admin');
-    await context.tx(async (tx) => {
-      const [s] = await tx
-        .select({ communityId: song.communityId, createdBy: song.createdBy })
-        .from(song)
-        .where(and(eq(song.id, input.id), or(eq(song.communityId, cid), eq(song.shared, true))));
-      if (!s) throw new ORPCError('NOT_FOUND', { message: 'Song not found' });
-      const ok = s.communityId === cid ? await canEditSong(context, s) : isAdmin;
-      if (!ok) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
-      await tx
-        .update(song)
-        .set({ shared: input.shared, updatedBy: context.user.personId, updatedAt: new Date() })
-        .where(and(eq(song.id, input.id), or(eq(song.communityId, cid), eq(song.shared, true))));
-    }, CROSS);
+    await mutateSong(context, input.id, 'admin-or-owner', () => ({ shared: input.shared }));
   }),
 };
 
@@ -349,11 +362,11 @@ async function setView(tx: Db, s: SetRow) {
       copyright: song.copyright,
       ccliSongNo: song.ccliSongNo,
       shared: song.shared,
-      archived: sql<boolean>`${song.archivedAt} is not null`,
+      unavailable: sql<boolean>`(${song.archivedAt} is not null or not (${song.communityId} = ${s.communityId} or ${song.shared}))`,
     })
     .from(setItem)
     .innerJoin(song, eq(song.id, setItem.songId))
-    .where(eq(setItem.setId, s.id))
+    .where(and(eq(setItem.setId, s.id), eq(setItem.communityId, s.communityId)))
     .orderBy(asc(setItem.position));
   return {
     id: s.id,
@@ -406,6 +419,7 @@ async function applyMeetingLink(ctx: ModuleContext, tx: Db, meetingId: string | 
 const sets = {
   list: api.can('songbook.access').handler(async ({ context }) => {
     return context.tx(async (tx) => {
+      const today = localDate((await readChurch(tx, context)).timezone, context.now());
       const rows = await tx
         .select({
           id: songSet.id,
@@ -420,8 +434,9 @@ const sets = {
           >`coalesce((select array_agg(s.title order by i.position) from songbook.set_item i join songbook.song s on s.id = i.song_id where i.set_id = songbook.song_set.id), '{}')`,
         })
         .from(songSet)
+        .where(eq(songSet.communityId, context.communityId))
         .orderBy(desc(songSet.pinned), desc(sql`coalesce(${songSet.forDate}::timestamptz, ${songSet.updatedAt})`));
-      return rows;
+      return rows.map((r) => ({ ...r, onTop: r.pinned && (!r.forDate || r.forDate >= today) }));
     }, CROSS);
   }),
 
@@ -433,7 +448,13 @@ const sets = {
       const [s] = await tx
         .select()
         .from(songSet)
-        .where(and(eq(songSet.pinned, true), or(isNull(songSet.forDate), sql`${songSet.forDate} >= ${today}`)));
+        .where(
+          and(
+            eq(songSet.communityId, context.communityId),
+            eq(songSet.pinned, true),
+            or(isNull(songSet.forDate), sql`${songSet.forDate} >= ${today}`),
+          ),
+        );
       return s ? setView(tx, s) : null;
     }, CROSS);
   }),
@@ -501,6 +522,8 @@ const sets = {
       if (input.pinned !== undefined) {
         if (!(await context.can('songbook.sets')))
           throw new ORPCError('FORBIDDEN', { message: 'Only worship leaders can choose the songs at the top' });
+        // serialize pinning per house church so two leaders cannot both end up pinned
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`songbook.pin:${context.communityId}`}))`);
         if (input.pinned)
           await tx
             .update(songSet)
@@ -525,7 +548,16 @@ const sets = {
       return context.tx(async (tx) => {
         const s = await loadSet(context, tx, input.id);
         if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
-        const ids = [...new Set(input.items.map((i) => i.songId))];
+        // only songs newly added need to be available: a song already in the set may have been archived since
+        const current = new Set(
+          (
+            await tx
+              .select({ songId: setItem.songId })
+              .from(setItem)
+              .where(and(eq(setItem.setId, s.id), eq(setItem.communityId, context.communityId)))
+          ).map((r) => r.songId),
+        );
+        const ids = [...new Set(input.items.map((i) => i.songId))].filter((id) => !current.has(id));
         if (ids.length) {
           const found = await tx
             .select({ id: song.id })
@@ -569,9 +601,12 @@ const sets = {
         .select({ id: songSet.id, meetingId: songSet.meetingId, title: songSet.title })
         .from(songSet)
         .where(
-          inArray(
-            songSet.meetingId,
-            list.map((m) => m.id),
+          and(
+            eq(songSet.communityId, context.communityId),
+            inArray(
+              songSet.meetingId,
+              list.map((m) => m.id),
+            ),
           ),
         ),
     );
@@ -600,37 +635,80 @@ const ImportSongSchema = z.object({
 });
 
 const importRoutes = {
+  /** House churches an import can add songs to. */
+  targets: api
+    .can('church.admin')
+    .handler(async ({ context }) =>
+      context.tx((tx) =>
+        tx
+          .select({ id: community.id, name: community.name })
+          .from(community)
+          .where(isNull(community.archivedAt))
+          .orderBy(asc(community.name)),
+      ),
+    ),
+
+  /**
+   * Global trial songs become shared songs (kept by this house church). Songs for one trial house church go to the house
+   * church it is mapped to (`mapping`, validated here); songs of unmapped groups are refused and listed.
+   */
   run: api
     .can('church.admin')
     .input(
-      z.object({ songs: z.array(ImportSongSchema).max(3000), groups: z.array(z.string()).nullish(), dryRun: z.boolean().default(false) }),
+      z.object({
+        songs: z.array(ImportSongSchema).max(3000),
+        mapping: z.record(z.string(), z.string()).default({}),
+        dryRun: z.boolean().default(false),
+      }),
     )
     .handler(async ({ context, input }) => {
-      const wanted = input.songs.filter((s) => s.scope === 'global' || !input.groups || input.groups.includes(s.group ?? ''));
       return context.tx(async (tx) => {
+        const valid = new Set((await tx.select({ id: community.id }).from(community).where(isNull(community.archivedAt))).map((c) => c.id));
+        for (const target of Object.values(input.mapping))
+          if (!valid.has(target)) throw new ORPCError('BAD_REQUEST', { message: 'Unknown house church in the mapping' });
         const existing = await tx
-          .select({ title: song.title, ccli: song.ccliSongNo })
+          .select({ title: song.title, ccli: song.ccliSongNo, owner: song.communityId, shared: song.shared })
           .from(song)
-          .where(or(eq(song.communityId, context.communityId), eq(song.shared, true)));
-        const titles = new Set(existing.map((e) => normTitle(e.title)));
-        const ccli = new Set(existing.flatMap((e) => (e.ccli ? [e.ccli] : [])));
+          .where(isNull(song.archivedAt));
+        /** Taken titles and CCLI numbers as seen from one house church: its own songs plus every shared song. */
+        const seen = new Map<string, { titles: Set<string>; ccli: Set<string> }>();
+        const view = (cid: string) => {
+          let v = seen.get(cid);
+          if (!v) {
+            const rows = existing.filter((e) => e.shared || e.owner === cid);
+            v = { titles: new Set(rows.map((e) => normTitle(e.title))), ccli: new Set(rows.flatMap((e) => (e.ccli ? [e.ccli] : []))) };
+            seen.set(cid, v);
+          }
+          return v;
+        };
         const skipped: { title: string; reason: string }[] = [];
-        const toAdd: typeof wanted = [];
-        for (const s of wanted) {
+        const toAdd: { s: (typeof input.songs)[number]; owner: string }[] = [];
+        for (const s of input.songs) {
+          const owner = s.scope === 'global' ? context.communityId : input.mapping[s.group ?? ''];
+          if (!owner) {
+            skipped.push({ title: s.title, reason: 'No house church chosen for this group' });
+            continue;
+          }
+          const v = view(owner);
           const t = normTitle(s.title);
-          if (s.ccliSongNo && ccli.has(s.ccliSongNo)) skipped.push({ title: s.title, reason: 'Same CCLI song number' });
-          else if (titles.has(t)) skipped.push({ title: s.title, reason: 'Same title' });
+          if (s.ccliSongNo && v.ccli.has(s.ccliSongNo)) skipped.push({ title: s.title, reason: 'Same CCLI song number' });
+          else if (v.titles.has(t)) skipped.push({ title: s.title, reason: 'Same title' });
           else {
-            toAdd.push(s);
-            titles.add(t);
-            if (s.ccliSongNo) ccli.add(s.ccliSongNo);
+            toAdd.push({ s, owner });
+            v.titles.add(t);
+            if (s.ccliSongNo) v.ccli.add(s.ccliSongNo);
+            if (s.scope === 'global')
+              for (const o of seen.values()) {
+                o.titles.add(t);
+                if (s.ccliSongNo) o.ccli.add(s.ccliSongNo);
+              }
           }
         }
         if (!input.dryRun)
           for (let i = 0; i < toAdd.length; i += 100)
             await tx.insert(song).values(
-              toAdd.slice(i, i + 100).map((s) => ({
-                communityId: context.communityId,
+              toAdd.slice(i, i + 100).map(({ s, owner }) => ({
+                communityId: owner,
                 shared: s.scope === 'global',
                 title: s.title,
                 artist: s.artist,
@@ -644,8 +722,8 @@ const importRoutes = {
                 updatedBy: context.user.personId,
               })),
             );
-        return { added: toAdd.length, shared: toAdd.filter((s) => s.scope === 'global').length, skipped, dryRun: input.dryRun };
-      }, CROSS);
+        return { added: toAdd.length, shared: toAdd.filter((x) => x.s.scope === 'global').length, skipped, dryRun: input.dryRun };
+      }, AS_CHURCH_ADMIN);
     }),
 };
 

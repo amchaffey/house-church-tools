@@ -97,9 +97,12 @@ function SongBody({ song, startEditing }: { song: SongData; startEditing: boolea
   });
 
   const onEdit = () => {
-    if (song.shared && !song.mine && can('songbook.add')) setAsk(true);
+    // a shared song is edited for everyone: offer a copy for our house church first (own shared songs too)
+    if (song.shared && song.canEdit && can('songbook.add')) setAsk(true);
     else setEditing(true);
   };
+
+  const editSong = useMemo(() => ({ ...song, foreign: !song.mine }), [song]);
 
   const shareItems = useMemo(
     () => [
@@ -236,7 +239,7 @@ function SongBody({ song, startEditing }: { song: SongData; startEditing: boolea
         <p className={cn('mt-2 text-[13px] text-muted-foreground')}>Last changed by {song.updatedByName}</p>
       ) : null}
 
-      <SongEditor open={editing} onOpenChange={setEditing} isChurchAdmin={song.isChurchAdmin} song={{ ...song, foreign: !song.mine }} />
+      <SongEditor open={editing} onOpenChange={setEditing} isChurchAdmin={song.isChurchAdmin} song={editSong} />
 
       <Dialog open={ask} onOpenChange={setAsk}>
         <DialogContent title="Edit a shared song" description="This song is shared with every house church.">
@@ -282,7 +285,14 @@ function SongBody({ song, startEditing }: { song: SongData; startEditing: boolea
         </DialogContent>
       </Dialog>
 
-      <ShareSheet open={sharing} onOpenChange={setSharing} items={shareItems} name={song.title} defaultMode={view} />
+      <ShareSheet
+        open={sharing}
+        onOpenChange={setSharing}
+        items={shareItems}
+        name={song.title}
+        defaultMode={view}
+        ready={footerFor.ready}
+      />
     </article>
   );
 }

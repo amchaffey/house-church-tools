@@ -1,5 +1,5 @@
 import { cn } from '@hct/ui';
-import type { ParsedSong, Section } from '../shared/index.ts';
+import { type ParsedSong, type Section, chordWords } from '../shared/index.ts';
 
 /** Lyrics or chords-over-lyrics for a parsed (and already transposed) song. */
 export function SongText(props: { song: ParsedSong; mode: 'lyrics' | 'chords'; fontSize: number; twoColumns?: boolean }) {
@@ -44,11 +44,18 @@ function SectionView({ section, mode }: { section: Section; mode: 'lyrics' | 'ch
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: static list
           <div key={i} className="flex flex-wrap items-end leading-[1.25]">
-            {l.segs.map((g, j) => (
+            {chordWords(l.segs).map((w, j) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: static list
-              <span key={j} className="inline-flex flex-col">
-                <span className="min-h-[1.3em] pr-[0.4em] text-[0.82em] font-semibold whitespace-pre text-hue-violet">{g.chord ?? ''}</span>
-                <span className="min-h-[1.25em] whitespace-pre">{g.text || (g.chord ? ' ' : '')}</span>
+              <span key={j} className="inline-flex whitespace-nowrap">
+                {w.map((g, k) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: static list
+                  <span key={k} className="inline-flex flex-col">
+                    <span className="min-h-[1.3em] pr-[0.4em] text-[0.82em] font-semibold whitespace-pre text-hue-violet">
+                      {g.chord ?? ''}
+                    </span>
+                    <span className="min-h-[1.25em] whitespace-pre">{g.text || (g.chord ? ' ' : '')}</span>
+                  </span>
+                ))}
               </span>
             ))}
           </div>
