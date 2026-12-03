@@ -135,7 +135,11 @@ export function createDirectory(db: Db, communityId: string, opts: DirectoryOpti
     },
     listHouseholds: () => loadHouseholds(undefined),
     async listGroups() {
-      return db.select({ id: group.id, name: group.name, kind: group.kind }).from(group).where(eq(group.communityId, communityId)).orderBy(asc(group.name));
+      return db
+        .select({ id: group.id, name: group.name, kind: group.kind })
+        .from(group)
+        .where(eq(group.communityId, communityId))
+        .orderBy(asc(group.name));
     },
     async groupMembers(groupIds: string[]) {
       if (!groupIds.length) return [];
@@ -146,7 +150,10 @@ export function createDirectory(db: Db, communityId: string, opts: DirectoryOpti
       const out = new Set<string>();
       const plain = gs.filter((g) => g.kind !== 'everyone').map((g) => g.id);
       if (gs.some((g) => g.kind === 'everyone')) {
-        const all = await db.select({ id: person.id }).from(person).where(and(inCommunity, isNull(person.archivedAt)));
+        const all = await db
+          .select({ id: person.id })
+          .from(person)
+          .where(and(inCommunity, isNull(person.archivedAt)));
         for (const r of all) out.add(r.id);
       }
       if (plain.length) {
@@ -165,7 +172,10 @@ export function createDirectory(db: Db, communityId: string, opts: DirectoryOpti
         .from(groupMember)
         .innerJoin(group, eq(group.id, groupMember.groupId))
         .where(and(eq(groupMember.personId, personId), eq(group.communityId, communityId)));
-      const every = await db.select({ id: group.id }).from(group).where(and(eq(group.communityId, communityId), eq(group.kind, 'everyone')));
+      const every = await db
+        .select({ id: group.id })
+        .from(group)
+        .where(and(eq(group.communityId, communityId), eq(group.kind, 'everyone')));
       return [...new Set([...mine.map((r) => r.id), ...every.map((r) => r.id)])];
     },
     async listFieldDefs(): Promise<FieldDef[]> {
