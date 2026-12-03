@@ -67,7 +67,7 @@ export const csvCell = (v: unknown) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 export const toCsv = (rows: Record<string, unknown>[], cols: string[]) =>
-  [cols.join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\n') + '\n';
+  `${[cols.join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\n')}\n`;
 
 /** Same first name prefix (3+ letters) and same last name: a fuzzy hit to review, never auto-linked. */
 export const fuzzyMatch = (a: { first: string; last: string }, b: { first: string; last: string }) =>

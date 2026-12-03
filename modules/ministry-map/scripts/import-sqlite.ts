@@ -197,16 +197,14 @@ try {
       /* 4. description -> one kernel note dated at updated_at */
       const desc = String(pick(r, COLS.description) ?? '').trim();
       if (desc && !idMap.notes[String(r.id)]) {
-        await tx
-          .insert(note)
-          .values({
-            communityId,
-            personId: pid,
-            authorId: null,
-            body: desc,
-            visibility: 'leaders',
-            createdAt: toDate(pick(r, COLS.updated)) ?? new Date(),
-          });
+        await tx.insert(note).values({
+          communityId,
+          personId: pid,
+          authorId: null,
+          body: desc,
+          visibility: 'leaders',
+          createdAt: toDate(pick(r, COLS.updated)) ?? new Date(),
+        });
         idMap.notes[String(r.id)] = true;
         counts.notes++;
       }
