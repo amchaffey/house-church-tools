@@ -5,6 +5,7 @@ import type { ModuleRegistry } from './registry.ts';
 export const DEFAULT_STATUSES = [
   ['member', 'Member'],
   ['visitor', 'Visitor'],
+  ['not_attending', 'Not attending'],
 ] as const;
 export const DEFAULT_MEETING_KINDS = [
   ['regular', 'Regular'],
