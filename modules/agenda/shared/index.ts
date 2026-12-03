@@ -50,7 +50,7 @@ export const ScheduleInput = z.object({
   title: z.string().trim().min(1).max(120),
   startsAt: z.date(),
   place: z.string().trim().max(200).default(''),
-  invitees: z.array(Invitee).min(1),
+  invitees: z.array(Invitee).default([]),
   picksDueOn: day,
   finalizeDueOn: day,
   houseChurchMeetingRef: z.string().nullish(),

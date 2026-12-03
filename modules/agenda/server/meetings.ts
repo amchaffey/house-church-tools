@@ -1,5 +1,5 @@
 import { type Db, type ModuleContext, ORPCError, api } from '@hct/kernel-sdk';
-import { and, asc, desc, eq, gt, inArray, lt, ne, or, sql } from '@hct/kernel-sdk/db';
+import { and, asc, desc, eq, gt, inArray, lt, ne } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
 import { AgendaSettings, ScheduleInput } from '../shared/index.ts';
 import {
@@ -16,7 +16,7 @@ import {
   requireManage,
   viewerOf,
 } from './access.ts';
-import { openItemsWhereDone } from './queries.ts';
+import { dueSoonCount } from './queries.ts';
 import { fmtDay, meetingBase, sendOnce } from './mail.ts';
 import { invite, item, meeting, pick, topic } from './schema.ts';
 import { visibleTopics } from './topics.ts';
@@ -194,8 +194,13 @@ export const meetingApi = {
             createdBy: context.user.personId,
           })
           .returning();
+        const copy = !input.invitees.length && prev ? await tx.select().from(invite).where(eq(invite.meetingId, prev.id)) : [];
+        const who = input.invitees.length
+          ? input.invitees
+          : copy.map((c) => ({ kind: c.groupId ? ('group' as const) : ('person' as const), id: (c.groupId ?? c.personId) as string }));
+        if (!who.length) throw new ORPCError('BAD_REQUEST', { message: 'Invite at least one group or person' });
         await tx.insert(invite).values(
-          input.invitees.map((i) => ({
+          who.map((i) => ({
             communityId: context.communityId,
             meetingId: row!.id,
             groupId: i.kind === 'group' ? i.id : null,
@@ -344,7 +349,6 @@ export const meetingApi = {
           return { line: m.picksDueOn === today ? 'Top three due today' : `Top three due ${wd}`, count: 1 };
         }
       }
-      const { dueSoonCount } = await import('./queries.ts');
       const n = await dueSoonCount(context, tx, v, addDays(today, 7), today);
       if (n) return { line: `${n} outbox item${n === 1 ? '' : 's'} due`, count: n };
       const next = all.find((m) => !['closed', 'cancelled'].includes(m.status));
@@ -352,6 +356,3 @@ export const meetingApi = {
     });
   }),
 };
-void or;
-void sql;
-void openItemsWhereDone;
