@@ -1,13 +1,13 @@
 import { timingSafeEqual } from 'node:crypto';
 import { type Kernel, kernelRouter } from '@hct/kernel';
 import { evaluateCan } from '@hct/contracts';
-import { loadGrants } from '@hct/kernel';
+import { effectiveMode, loadGrants } from '@hct/kernel';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
 import { serveStatic } from 'hono/bun';
 import { existsSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
-import { person, eq } from '@hct/kernel-sdk/db';
+import { community, eq, person } from '@hct/kernel-sdk/db';
 
 const NOT_AVAILABLE = { message: 'Not available to you' };
 
@@ -66,22 +66,33 @@ export function createApp(kernel: Kernel, opts: { webDist?: string } = {}) {
       const headers = c.req.raw.headers;
       const user = await kernel.sessionFromHeaders(headers);
       let ctx: ReturnType<Kernel['context']> | null = null;
-      if (user?.communityId) {
+      // A valid signed link for THIS module is always honoured (alongside any session): ctx.link is set, and the person must be
+      // active, in an active house church that has the module switched on and in Test or Live. It is not a login: ctx.user is
+      // only set when the session user belongs to the same house church as the link's person.
+      const token = headers.get('x-hct-link');
+      const link = token ? kernel.verifyLink(token) : null;
+      if (link && link.module === m.id) {
+        const [row] = await kernel.db
+          .select({ p: person, c: community })
+          .from(person)
+          .innerJoin(community, eq(community.id, person.communityId))
+          .where(eq(person.id, link.personId));
+        if (row && !row.p.archivedAt && !row.c.archivedAt && (await kernel.linkModuleAvailable(row.c.id, m.id))) {
+          const modes = await kernel.releaseModes();
+          ctx = kernel.context({
+            moduleId: m.id,
+            communityId: row.c.id,
+            user: user && user.communityId === row.c.id ? user : null,
+            link,
+            mode: effectiveMode(m.id, modes.get(m.id)),
+          });
+        }
+      }
+      if (!ctx && user?.communityId) {
         const visible = await kernel.visibleModules(user.communityId, user.isDeveloper);
         const grants = await loadGrants(kernel.db, user.personId, user.communityId);
         if (visible.has(m.id) && evaluateCan(grants, `${m.id}.access`))
-          ctx = kernel.context({ moduleId: m.id, communityId: user.communityId, user });
-      } else if (!user) {
-        // Signed email link: not a login. Only modules in Test or Live, only that link's one action.
-        const token = headers.get('x-hct-link');
-        const link = token ? kernel.verifyLink(token) : null;
-        if (link && link.module === m.id) {
-          const [p] = await kernel.db.select().from(person).where(eq(person.id, link.personId));
-          if (p?.communityId) {
-            const visible = await kernel.visibleModules(p.communityId, false);
-            if (visible.has(m.id)) ctx = kernel.context({ moduleId: m.id, communityId: p.communityId, link });
-          }
-        }
+          ctx = kernel.context({ moduleId: m.id, communityId: user.communityId, user, mode: visible.get(m.id) });
       }
       if (!ctx) return c.json(NOT_AVAILABLE, 404);
       const { matched, response } = await rpc.handle(c.req.raw, { prefix: `/api/${m.id}`, context: ctx });

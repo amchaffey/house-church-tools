@@ -10,9 +10,10 @@ WORKDIR /app
 COPY --from=build /app /app
 ENV NODE_ENV=production \
     PORT=8080 \
-    PGDATA=/data/pgdata \
-    DATABASE_URL=postgres://postgres@127.0.0.1:5432/hct
+    PGDATA=/data/pgdata
 COPY deploy/entrypoint.sh /usr/local/bin/hct-entrypoint
-RUN chmod +x /usr/local/bin/hct-entrypoint && chown -R postgres:postgres /app
+# The app runs as its own OS user (and as database role hct_app, set up by the migration step); it cannot use the postgres superuser socket login.
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin hctapp \
+    && chmod +x /usr/local/bin/hct-entrypoint && chmod -R a+rX /app
 EXPOSE 8080
 ENTRYPOINT ["hct-entrypoint"]
