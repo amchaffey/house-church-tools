@@ -1,0 +1,237 @@
+/**
+ * The banded map layout. Pure: positions are computed, never stored. The same function draws the screen (React Flow)
+ * and the PDF (SVG), so what you see is what you print.
+ */
+
+export const NODE_W = 88;
+export const NODE_H = 66;
+export const CIRCLE = 34;
+const CELL_W = NODE_W + 6;
+const CELL_H = NODE_H + 6;
+const PAD = 12;
+const BAND_HEADER = 30;
+const BOX_HEADER = 26;
+const BOX_PAD = 8;
+const GAP = 12;
+const BOX_MAX_COLS = 4;
+const MIN_BAND_H = 100;
+const MIN_BOX_H = 96;
+
+export interface LayoutPerson {
+  id: string;
+  tierId: string;
+  dgroupId: string | null;
+  sort: number;
+  /** value of the split field, null when the person has none */
+  split: string | null;
+  name?: string;
+}
+export interface LayoutTier {
+  id: string;
+  name: string;
+  sort: number;
+  holdsGroups: boolean;
+}
+export interface LayoutGroup {
+  id: string;
+  name: string;
+  split: string;
+  sort: number;
+}
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface BandRect extends Rect {
+  tierId: string;
+  name: string;
+  holdsGroups: boolean;
+}
+/** Where people can be dropped: a D-Group box (or the Unassigned box) of a group tier, or a plain tier band. */
+export interface Container extends Rect {
+  key: string;
+  tierId: string;
+  dgroupId: string | null;
+  kind: 'band' | 'box' | 'unassigned';
+  name: string;
+  /** the people inside, in order */
+  ids: string[];
+  cols: number;
+}
+export interface NodePos {
+  x: number;
+  y: number;
+  tierId: string;
+  dgroupId: string | null;
+  index: number;
+}
+export interface MapLayout {
+  width: number;
+  height: number;
+  bands: BandRect[];
+  containers: Container[];
+  nodes: Record<string, NodePos>;
+}
+export interface LayoutOptions {
+  /** show the Unassigned box in group tiers even when empty (on screen it is a drop target) */
+  showEmptyUnassigned?: boolean;
+}
+
+export const containerKey = (tierId: string, dgroupId: string | null) => `${tierId}|${dgroupId ?? ''}`;
+
+const bySort = <T extends { sort: number; id: string }>(a: T, b: T) => a.sort - b.sort || a.id.localeCompare(b.id);
+
+/** Top-left of cell `i` inside a container. */
+function cellPos(c: { x: number; y: number; cols: number; kind: Container['kind'] }, i: number) {
+  const header = c.kind === 'band' ? BAND_HEADER : BOX_HEADER;
+  const inner = c.kind === 'band' ? PAD : BOX_PAD;
+  return { x: c.x + inner + (i % c.cols) * CELL_W, y: c.y + header + Math.floor(i / c.cols) * CELL_H };
+}
+
+/**
+ * @param split a split value, or `'all'` for everyone
+ * @param width map width in layout units
+ */
+export function layoutMap(
+  people: LayoutPerson[],
+  tiers: LayoutTier[],
+  groups: LayoutGroup[],
+  split: string,
+  width: number,
+  opts: LayoutOptions = {},
+): MapLayout {
+  const w = Math.max(width, CELL_W + 2 * PAD);
+  const visible = people.filter((p) => split === 'all' || p.split === split);
+  const visGroups = groups.filter((g) => split === 'all' || g.split === split).sort(bySort);
+  const bands: BandRect[] = [];
+  const containers: Container[] = [];
+  const nodes: MapLayout['nodes'] = {};
+  let y = 0;
+
+  for (const tier of [...tiers].sort(bySort)) {
+    const inTier = visible.filter((p) => p.tierId === tier.id).sort(bySort);
+    const bandTop = y;
+    let bandH: number;
+
+    if (!tier.holdsGroups) {
+      const cols = Math.max(1, Math.floor((w - 2 * PAD) / CELL_W));
+      const rows = Math.max(1, Math.ceil(inTier.length / cols));
+      bandH = Math.max(MIN_BAND_H, BAND_HEADER + rows * CELL_H + PAD);
+      const c: Container = {
+        key: containerKey(tier.id, null),
+        tierId: tier.id,
+        dgroupId: null,
+        kind: 'band',
+        name: tier.name,
+        x: 0,
+        y: bandTop,
+        w,
+        h: bandH,
+        ids: inTier.map((p) => p.id),
+        cols,
+      };
+      containers.push(c);
+      inTier.forEach((p, i) => {
+        const pos = cellPos(c, i);
+        nodes[p.id] = { ...pos, tierId: tier.id, dgroupId: null, index: i };
+      });
+    } else {
+      const maxCols = Math.max(1, Math.floor((w - 2 * PAD - 2 * BOX_PAD) / CELL_W));
+      const specs: { dgroupId: string | null; name: string; kind: 'box' | 'unassigned'; members: LayoutPerson[] }[] = visGroups.map(
+        (g) => ({
+          dgroupId: g.id,
+          name: g.name,
+          kind: 'box',
+          members: inTier.filter((p) => p.dgroupId === g.id),
+        }),
+      );
+      const known = new Set(visGroups.map((g) => g.id));
+      const loose = inTier.filter((p) => !p.dgroupId || !known.has(p.dgroupId));
+      if (loose.length > 0 || opts.showEmptyUnassigned) {
+        specs.push({ dgroupId: null, name: 'Unassigned', kind: 'unassigned', members: loose });
+      }
+      let cx = PAD;
+      let cy = bandTop + BAND_HEADER;
+      let lineH = 0;
+      for (const s of specs) {
+        const cols = Math.min(maxCols, BOX_MAX_COLS, Math.max(2, s.members.length));
+        const rows = Math.max(1, Math.ceil(s.members.length / cols));
+        const bw = cols * CELL_W + 2 * BOX_PAD;
+        const bh = Math.max(MIN_BOX_H, BOX_HEADER + rows * CELL_H + BOX_PAD);
+        if (cx > PAD && cx + bw > w - PAD) {
+          cx = PAD;
+          cy += lineH + GAP;
+          lineH = 0;
+        }
+        const c: Container = {
+          key: containerKey(tier.id, s.dgroupId),
+          tierId: tier.id,
+          dgroupId: s.dgroupId,
+          kind: s.kind,
+          name: s.name,
+          x: cx,
+          y: cy,
+          w: bw,
+          h: bh,
+          ids: s.members.map((p) => p.id),
+          cols,
+        };
+        containers.push(c);
+        s.members.forEach((p, i) => {
+          nodes[p.id] = { ...cellPos(c, i), tierId: tier.id, dgroupId: s.dgroupId, index: i };
+        });
+        cx += bw + GAP;
+        lineH = Math.max(lineH, bh);
+      }
+      bandH = Math.max(MIN_BAND_H, cy + lineH + PAD - bandTop);
+    }
+    bands.push({ tierId: tier.id, name: tier.name, holdsGroups: tier.holdsGroups, x: 0, y: bandTop, w, h: bandH });
+    y += bandH + 8;
+  }
+  return { width: w, height: Math.max(0, y - 8), bands, containers, nodes };
+}
+
+/** The drop target under a point: a box first, then the band (group tiers fall back to their Unassigned box). */
+export function hitTest(layout: MapLayout, px: number, py: number): Container | null {
+  const inside = (r: Rect) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+  const box = layout.containers.find((c) => c.kind !== 'band' && inside(c));
+  if (box) return box;
+  const band = layout.bands.find(inside);
+  if (!band) return null;
+  return layout.containers.find((c) => c.tierId === band.tierId && (c.kind === 'band' || c.kind === 'unassigned')) ?? null;
+}
+
+/**
+ * Where in `container` a drop at (px, py) should insert: the nearest cell, counting the free slot after the last person.
+ * `excludeId` removes the dragged person from the order first. Returns an index into the order without that person.
+ */
+export function insertIndex(container: Container, px: number, py: number, excludeId?: string): number {
+  const ids = container.ids.filter((id) => id !== excludeId);
+  let best = ids.length;
+  let bestD = Number.POSITIVE_INFINITY;
+  for (let i = 0; i <= ids.length; i++) {
+    const p = cellPos(container, i);
+    const d = (p.x + NODE_W / 2 - px) ** 2 + (p.y + NODE_H / 2 - py) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** New ids order for a container after inserting `id` at `index` (index counts the list without `id`). */
+export function insertAt(ids: string[], id: string, index: number): string[] {
+  const rest = ids.filter((x) => x !== id);
+  rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id);
+  return rest;
+}
+
+/** Neighbour in a container for arrow-key reordering (-1 / +1 along the row, ±cols between rows). */
+export function neighbourIndex(c: Container, index: number, dir: 'left' | 'right' | 'up' | 'down'): number {
+  const n = c.ids.length;
+  const next = dir === 'left' ? index - 1 : dir === 'right' ? index + 1 : dir === 'up' ? index - c.cols : index + c.cols;
+  return Math.max(0, Math.min(n - 1, next));
+}

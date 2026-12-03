@@ -1,0 +1,23 @@
+{
+  "name": "@hct/module-ministry-map",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server": "./server/index.ts",
+    "./ui": "./ui/index.tsx",
+    "./shared": "./shared/index.ts"
+  },
+  "dependencies": {
+    "@hct/contracts": "workspace:*",
+    "@hct/kernel-sdk": "workspace:*",
+    "@hct/ui": "workspace:*",
+    "@xyflow/react": "13.0.3",
+    "drizzle-orm": "0.45.4",
+    "jspdf": "4.2.1",
+    "lucide-react": "1.86.0",
+    "react": "19.3.1",
+    "svg2pdf.js": "2.9.0",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,366 @@
+import {
+  Background,
+  Controls,
+  type Edge,
+  Handle,
+  MarkerType,
+  type Node,
+  type NodeProps,
+  Position,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HEAT_HEX, heatColorFor } from '../shared/graph.ts';
+import type { MapData } from '../shared/index.ts';
+import { personName } from '../shared/index.ts';
+import {
+  CIRCLE,
+  type Container,
+  type MapLayout,
+  NODE_H,
+  NODE_W,
+  containerKey,
+  hitTest,
+  insertAt,
+  insertIndex,
+  layoutMap,
+} from '../shared/layout.ts';
+import type { MapModel } from './model.tsx';
+
+export type Mode = 'select' | 'disciple' | 'connection' | 'planned';
+
+interface PersonData extends Record<string, unknown> {
+  name: string;
+  fill: string;
+  fillDark: string;
+  count: number;
+  selected: boolean;
+  pending: boolean;
+  dim: boolean;
+}
+interface BoxData extends Record<string, unknown> {
+  name: string;
+  w: number;
+  h: number;
+  kind: Container['kind'] | 'tier';
+  hint?: string;
+}
+
+function PersonNode({ data }: NodeProps<Node<PersonData>>) {
+  const hex = typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? data.fillDark : data.fill;
+  return (
+    <div
+      className="flex flex-col items-center"
+      style={{ width: NODE_W, height: NODE_H, opacity: data.dim ? 0.45 : 1 }}
+      title={`${data.name}, ${data.count} ${data.count === 1 ? 'link' : 'links'}`}
+    >
+      <div
+        className="flex items-center justify-center rounded-full border-2 border-white text-[12px] font-semibold text-white shadow-sm"
+        style={{
+          width: CIRCLE,
+          height: CIRCLE,
+          marginTop: 2,
+          background: hex,
+          outline: data.selected ? '3px solid var(--hue-teal)' : data.pending ? '3px dashed var(--hue-teal)' : 'none',
+          outlineOffset: 2,
+        }}
+      >
+        {data.count}
+      </div>
+      <div className="mt-1 max-w-full truncate px-0.5 text-center text-[12px] leading-4 text-foreground">{data.name}</div>
+      <Handle
+        id="t"
+        type="target"
+        position={Position.Top}
+        isConnectable={false}
+        style={{
+          left: NODE_W / 2,
+          top: CIRCLE / 2 + 2,
+          width: 1,
+          height: 1,
+          minWidth: 0,
+          minHeight: 0,
+          border: 0,
+          background: 'transparent',
+          transform: 'none',
+        }}
+      />
+      <Handle
+        id="s"
+        type="source"
+        position={Position.Top}
+        isConnectable={false}
+        style={{
+          left: NODE_W / 2,
+          top: CIRCLE / 2 + 2,
+          width: 1,
+          height: 1,
+          minWidth: 0,
+          minHeight: 0,
+          border: 0,
+          background: 'transparent',
+          transform: 'none',
+        }}
+      />
+    </div>
+  );
+}
+
+function BoxNode({ data }: NodeProps<Node<BoxData>>) {
+  const isTier = data.kind === 'tier';
+  return (
+    <div
+      className={
+        isTier
+          ? 'rounded-lg border bg-[var(--band,#FCFCFB)] bg-card/60'
+          : `rounded-lg border bg-card ${data.kind === 'unassigned' ? 'border-dashed' : ''}`
+      }
+      style={{ width: data.w, height: data.h }}
+    >
+      <div
+        className={
+          isTier
+            ? 'px-3 pt-2 text-[12px] font-semibold tracking-wider text-muted-foreground uppercase'
+            : 'px-2 pt-1.5 text-[13px] font-semibold'
+        }
+      >
+        {data.name}
+      </div>
+      {data.hint ? <div className="px-3 text-[12px] text-muted-foreground">{data.hint}</div> : null}
+    </div>
+  );
+}
+
+const nodeTypes = { person: PersonNode, box: BoxNode };
+
+export interface CanvasProps {
+  model: MapModel;
+  data: MapData;
+  split: string;
+  mode: Mode;
+  showLines: boolean;
+  reorder: boolean;
+  selectedId: string | null;
+  pendingId: string | null;
+  onPersonClick: (id: string) => void;
+  onBackgroundClick: () => void;
+  onRejectDrop: (message: string) => void;
+}
+
+/** Layout width: as wide as the screen up to 1400, never narrower than 520 (phones pan and zoom). */
+const widthFor = (w: number) => Math.max(520, Math.min(1400, Math.floor(w)));
+
+/** Phones and touch screens use the Move to menu instead of dragging, so panning never moves someone by accident. */
+function useCanDrag() {
+  const q = '(pointer: coarse), (max-width: 767px)';
+  const [coarse, setCoarse] = useState(() => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q).matches : false));
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const m = window.matchMedia(q);
+    const on = () => setCoarse(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return !coarse;
+}
+
+function Inner(props: CanvasProps) {
+  const canDrag = useCanDrag();
+  const { model, data, split } = props;
+  const wrap = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(900);
+  const [tick, setTick] = useState(0);
+  const rf = useReactFlow();
+
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(widthFor(el.clientWidth - 24)));
+    ro.observe(el);
+    setWidth(widthFor(el.clientWidth - 24));
+    return () => ro.disconnect();
+  }, []);
+
+  const layout: MapLayout = useMemo(
+    () =>
+      layoutMap(
+        data.people.map((p) => ({ id: p.id, tierId: p.tierId, dgroupId: p.dgroupId, sort: p.sort, split: p.splitValue })),
+        data.tiers,
+        data.groups.map((g) => ({ id: g.id, name: g.name, split: g.splitValue, sort: g.sort })),
+        split,
+        width,
+        { showEmptyUnassigned: true },
+      ),
+    [data.people, data.tiers, data.groups, split, width],
+  );
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+
+  const nodes = useMemo(() => {
+    void tick;
+    const out: Node[] = [];
+    for (const b of layout.bands) {
+      out.push({
+        id: `band:${b.tierId}`,
+        type: 'box',
+        position: { x: b.x, y: b.y },
+        data: { name: b.name, w: b.w, h: b.h, kind: 'tier' } satisfies BoxData,
+        draggable: false,
+        selectable: false,
+        focusable: false,
+        zIndex: -2,
+        style: { pointerEvents: 'none' },
+      });
+    }
+    for (const c of layout.containers) {
+      if (c.kind === 'band') continue;
+      out.push({
+        id: `box:${c.key}`,
+        type: 'box',
+        position: { x: c.x, y: c.y },
+        data: { name: c.name, w: c.w, h: c.h, kind: c.kind, hint: c.ids.length === 0 ? 'Empty' : undefined } satisfies BoxData,
+        draggable: false,
+        selectable: false,
+        focusable: false,
+        zIndex: -1,
+        style: { pointerEvents: 'none' },
+      });
+    }
+    const byId = new Map(data.people.map((p) => [p.id, p]));
+    for (const [id, n] of Object.entries(layout.nodes)) {
+      const p = byId.get(id);
+      if (!p) continue;
+      const count = model.counts.get(id) ?? 0;
+      const color = HEAT_HEX[heatColorFor(count, data.settings.heat)];
+      out.push({
+        id,
+        type: 'person',
+        position: { x: n.x, y: n.y },
+        data: {
+          name: personName(p),
+          fill: color.light,
+          fillDark: color.dark,
+          count,
+          selected: props.selectedId === id,
+          pending: props.pendingId === id,
+          dim: false,
+        } satisfies PersonData,
+        draggable: canDrag,
+        width: NODE_W,
+        height: NODE_H,
+      });
+    }
+    return out;
+  }, [layout, data.people, data.settings.heat, model.counts, props.selectedId, props.pendingId, tick, canDrag]);
+
+  const edges = useMemo(() => {
+    const out: Edge[] = [];
+    const placed = layout.nodes;
+    const show = (a: string, b: string) =>
+      props.showLines || (props.selectedId !== null && (a === props.selectedId || b === props.selectedId));
+    for (const l of model.links) {
+      if (!placed[l.makerId] || !placed[l.discipleId] || !show(l.makerId, l.discipleId)) continue;
+      out.push({
+        id: `d:${l.makerId}>${l.discipleId}`,
+        source: l.makerId,
+        target: l.discipleId,
+        sourceHandle: 's',
+        targetHandle: 't',
+        type: 'straight',
+        style: { stroke: '#0B4F4F', strokeWidth: 4, opacity: 0.85 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: '#0B4F4F', width: 14, height: 14 },
+        zIndex: 0,
+      });
+    }
+    for (const c of data.connections) {
+      if (!placed[c.a] || !placed[c.b] || !show(c.a, c.b)) continue;
+      out.push({
+        id: `${c.kind}:${c.a}-${c.b}`,
+        source: c.a,
+        target: c.b,
+        sourceHandle: 's',
+        targetHandle: 't',
+        type: 'straight',
+        style: { stroke: 'var(--hue-teal)', strokeWidth: 2, strokeDasharray: c.kind === 'planned' ? '6 5' : undefined },
+        zIndex: 0,
+      });
+    }
+    return out;
+  }, [layout.nodes, model.links, data.connections, props.showLines, props.selectedId]);
+
+  // fit the map to the screen when the split or the map width changes
+  useEffect(() => {
+    const t = setTimeout(() => rf.fitView({ padding: 0.04, minZoom: 0.3, maxZoom: 1, duration: 200 }), 60);
+    return () => clearTimeout(t);
+  }, [split, width, rf]);
+
+  const onDragStop = useCallback(
+    (_: unknown, node: Node) => {
+      const lay = layoutRef.current;
+      const id = node.id;
+      const here = lay.nodes[id];
+      setTick((t) => t + 1); // snap back to the computed slot unless the data changes
+      if (!here) return;
+      const cx = node.position.x + NODE_W / 2;
+      const cy = node.position.y + CIRCLE / 2;
+      const target = hitTest(lay, cx, cy);
+      if (!target) return;
+      const sameContainer =
+        containerKey(here.tierId, here.dgroupId) === target.key || (target.kind === 'band' && here.tierId === target.tierId);
+      if (sameContainer && !props.reorder) return;
+      const person = data.people.find((p) => p.id === id);
+      if (target.dgroupId) {
+        const g = data.groups.find((x) => x.id === target.dgroupId);
+        if (g && g.splitValue !== person?.splitValue) {
+          const label = data.settings.split.labels[g.splitValue] ?? g.splitValue;
+          props.onRejectDrop(`${g.name} is for ${label}`);
+          return;
+        }
+      }
+      const idx = insertIndex(target, cx, cy, id);
+      const order = insertAt(target.ids, id, idx);
+      const beforeId = order[order.indexOf(id) + 1] ?? null;
+      void model.movePerson(id, { tierId: target.tierId, dgroupId: target.dgroupId, beforeId });
+    },
+    [data.people, data.groups, data.settings.split.labels, model, props.reorder, props],
+  );
+
+  return (
+    <div ref={wrap} className="absolute inset-0">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        onNodeClick={(_, n) => {
+          if (n.type === 'person') props.onPersonClick(n.id);
+        }}
+        onPaneClick={props.onBackgroundClick}
+        onNodeDragStop={onDragStop}
+        nodesConnectable={false}
+        edgesFocusable={false}
+        elementsSelectable={false}
+        minZoom={0.25}
+        maxZoom={1.6}
+        panOnScroll={false}
+        zoomOnPinch
+        nodeDragThreshold={4}
+        proOptions={{ hideAttribution: true }}
+        aria-label="Ministry map"
+      >
+        <Background gap={24} size={1} />
+        <Controls showInteractive={false} position="bottom-left" />
+      </ReactFlow>
+    </div>
+  );
+}
+
+export function MapCanvas(props: CanvasProps) {
+  return (
+    <ReactFlowProvider>
+      <Inner {...props} />
+    </ReactFlowProvider>
+  );
+}
