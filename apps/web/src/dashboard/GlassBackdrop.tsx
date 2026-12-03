@@ -129,11 +129,11 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
         ['--x' as string]: '-999px',
         ['--y' as string]: '-999px',
         ['--r' as string]: '120px',
-        ['--sun' as string]: dark ? 'rgb(150 185 255 / .10)' : 'rgb(255 214 140 / .16)',
+        ['--sun' as string]: dark ? 'rgb(150 185 255 / .12)' : 'rgb(255 214 140 / .16)',
       }}
     >
-      <canvas ref={img} className="absolute inset-0 block" style={dark ? { filter: 'saturate(.8) brightness(.75)' } : undefined} />
-      <div className="absolute inset-0 bg-background" style={{ opacity: dark ? 0.93 : 0.97 }} />
+      <canvas ref={img} className="absolute inset-0 block" style={dark ? { filter: 'saturate(.85) brightness(.95)' } : undefined} />
+      <div className="absolute inset-0 bg-background" style={{ opacity: dark ? 0.75 : 0.97 }} />
       <div
         className="absolute inset-0"
         style={{ background: 'radial-gradient(circle calc(var(--r) * 1.6) at var(--x) var(--y), var(--sun) 0, transparent 100%)' }}

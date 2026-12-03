@@ -294,12 +294,12 @@ export function drawLight(cv: HTMLCanvasElement, GL: Glass, x: number, y: number
     lit.push([p, k]);
     const [r, gg, b] = mixHex(p.col, tint, dark ? 0.2 : 0);
     path(p.P);
-    g.fillStyle = `rgb(${r} ${gg} ${b} / ${(dark ? 0.9 : 0.95) * Math.min(1, k * 1.25)})`;
+    g.fillStyle = `rgb(${r} ${gg} ${b} / ${(dark ? 0.8 : 0.95) * Math.min(1, k * 1.25)})`;
     g.fill();
     const hx = p.cx + (x - p.cx) * 0.35;
     const hy = p.cy + (y - p.cy) * 0.35;
     const hot = g.createRadialGradient(hx, hy, 0, hx, hy, p.rad * 1.4);
-    hot.addColorStop(0, dark ? `rgb(235 242 255 / ${0.45 * k * k})` : `rgb(255 250 235 / ${0.55 * k * k})`);
+    hot.addColorStop(0, dark ? `rgb(235 242 255 / ${0.3 * k * k})` : `rgb(255 250 235 / ${0.55 * k * k})`);
     hot.addColorStop(1, 'rgb(255 255 255 / 0)');
     path(p.P);
     g.fillStyle = hot;
