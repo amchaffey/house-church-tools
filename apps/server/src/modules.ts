@@ -9,11 +9,11 @@ import type { ModuleManifest } from '@hct/kernel-sdk';
 // import meals from '@hct/module-meals/server';
 import ministryMap from '@hct/module-ministry-map/server';
 import people from '@hct/module-people/server';
-// import pipeline from '@hct/module-pipeline/server';
+import pipeline from '@hct/module-pipeline/server';
 import prayer from '@hct/module-prayer/server';
 // import scheduling from '@hct/module-scheduling/server';
 import songbook from '@hct/module-songbook/server';
-// import square from '@hct/module-square/server';
+import square from '@hct/module-square/server';
 
 export const modules: ModuleManifest[] = [
   // agenda,
@@ -21,9 +21,9 @@ export const modules: ModuleManifest[] = [
   // meals,
   ministryMap,
   people,
-  // pipeline,
+  pipeline,
   prayer,
   // scheduling,
   songbook,
-  // square,
+  square,
 ];

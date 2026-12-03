@@ -75,6 +75,14 @@ export const capabilityContracts = {
     output: z.array(z.object({ person: Ref, via: z.enum(['dgroup', 'map']) })),
   }),
 
+  /** People a maker added by hand to a discipleship tool (Pipeline provides, only to the maker themselves). */
+  'relations.handAdded': cap({
+    multi: true,
+    client: false,
+    input: z.object({ makerPersonId: z.string() }),
+    output: z.array(z.object({ person: Ref })),
+  }),
+
   /** Resolve Refs to labels/links. Each provider returns only the refs it owns. */
   'refs.resolve': cap({
     multi: true,

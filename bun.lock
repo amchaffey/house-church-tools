@@ -87,6 +87,19 @@
         "zod": "4.6.7",
       },
     },
+    "modules/pipeline": {
+      "name": "@hct/module-pipeline",
+      "version": "0.1.0",
+      "dependencies": {
+        "@hct/contracts": "workspace:*",
+        "@hct/kernel-sdk": "workspace:*",
+        "@hct/ui": "workspace:*",
+        "drizzle-orm": "0.45.4",
+        "lucide-react": "1.86.0",
+        "react": "19.3.1",
+        "zod": "4.6.7",
+      },
+    },
     "modules/prayer": {
       "name": "@hct/module-prayer",
       "version": "0.1.0",
@@ -109,6 +122,19 @@
         "@hct/ui": "workspace:*",
         "drizzle-orm": "0.45.4",
         "fflate": "0.8.2",
+        "lucide-react": "1.86.0",
+        "react": "19.3.1",
+        "zod": "4.6.7",
+      },
+    },
+    "modules/square": {
+      "name": "@hct/module-square",
+      "version": "0.1.0",
+      "dependencies": {
+        "@hct/contracts": "workspace:*",
+        "@hct/kernel-sdk": "workspace:*",
+        "@hct/ui": "workspace:*",
+        "drizzle-orm": "0.45.4",
         "lucide-react": "1.86.0",
         "react": "19.3.1",
         "zod": "4.6.7",
@@ -491,9 +517,13 @@
 
     "@hct/module-people": ["@hct/module-people@workspace:modules/people"],
 
+    "@hct/module-pipeline": ["@hct/module-pipeline@workspace:modules/pipeline"],
+
     "@hct/module-prayer": ["@hct/module-prayer@workspace:modules/prayer"],
 
     "@hct/module-songbook": ["@hct/module-songbook@workspace:modules/songbook"],
+
+    "@hct/module-square": ["@hct/module-square@workspace:modules/square"],
 
     "@hct/server": ["@hct/server@workspace:apps/server"],
 
