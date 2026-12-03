@@ -44,6 +44,7 @@ export function fakeContext(opts: FakeOptions = {}) {
     sentEmails,
     published,
     now: () => opts.now ?? new Date('2026-12-04T12:00:00Z'),
+    community: async () => ({ id: communityId, name: 'Test House Church', timezone: 'America/Chicago' }),
     log: { info() {}, warn() {}, error() {} },
     async tx(fn) {
       if (!opts.db) throw new Error('fakeContext: pass { db } (see testDatabase) to use ctx.tx');

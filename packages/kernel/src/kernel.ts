@@ -144,6 +144,10 @@ export class Kernel {
       user,
       link: o.link ?? null,
       now: () => new Date(),
+      async community() {
+        const [c] = await k.db.select().from(community).where(eq(community.id, communityId));
+        return { id: communityId, name: c?.name ?? 'House Church', timezone: c?.timezone ?? 'America/Chicago' };
+      },
       log: {
         info: (...a) => console.log(`[${o.moduleId}]`, ...a),
         warn: (...a) => console.warn(`[${o.moduleId}]`, ...a),
