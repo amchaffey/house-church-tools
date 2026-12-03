@@ -18,7 +18,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push --force",
+    "db:push": "bun run scripts/db-push.ts",
     "seed": "bun run apps/server/src/seed.ts",
     "db:dev": "bash scripts/dev-db.sh"
   },
