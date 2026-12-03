@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./db": "./src/db/index.ts",
+    "./dbsetup": "./src/dbsetup.ts",
     "./email": "./src/email.tsx",
     "./client": "./src/client/index.ts"
   },
