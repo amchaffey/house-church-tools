@@ -124,6 +124,8 @@ export function fakeContext(opts: FakeOptions = {}) {
         { key: 'visitor', label: 'Visitor' },
       ],
       listGroups: async () => [],
+      groupMembers: async () => [],
+      groupsOf: async () => [],
       createPerson: async () => {
         throw new Error('fakeContext: directory writes not stubbed');
       },

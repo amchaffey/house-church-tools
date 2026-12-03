@@ -138,6 +138,43 @@ export function createDirectory(db: Db, communityId: string, opts: DirectoryOpti
       return m ? svc.getHousehold(m.householdId) : null;
     },
     listHouseholds: () => loadHouseholds(undefined),
+    async groupMembers(groupIds: string[]) {
+      if (!groupIds.length) return [];
+      const gs = await db
+        .select({ id: group.id, kind: group.kind })
+        .from(group)
+        .where(and(eq(group.communityId, communityId), inArray(group.id, groupIds)));
+      const out = new Set<string>();
+      const plain = gs.filter((g) => g.kind !== 'everyone').map((g) => g.id);
+      if (gs.some((g) => g.kind === 'everyone')) {
+        const all = await db
+          .select({ id: person.id })
+          .from(person)
+          .where(and(inCommunity, isNull(person.archivedAt)));
+        for (const r of all) out.add(r.id);
+      }
+      if (plain.length) {
+        const rows = await db
+          .select({ id: person.id })
+          .from(groupMember)
+          .innerJoin(person, eq(person.id, groupMember.personId))
+          .where(and(inArray(groupMember.groupId, plain), inCommunity, isNull(person.archivedAt)));
+        for (const r of rows) out.add(r.id);
+      }
+      return [...out];
+    },
+    async groupsOf(personId: string) {
+      const mine = await db
+        .select({ id: group.id })
+        .from(groupMember)
+        .innerJoin(group, eq(group.id, groupMember.groupId))
+        .where(and(eq(groupMember.personId, personId), eq(group.communityId, communityId)));
+      const every = await db
+        .select({ id: group.id })
+        .from(group)
+        .where(and(eq(group.communityId, communityId), eq(group.kind, 'everyone')));
+      return [...new Set([...mine.map((r) => r.id), ...every.map((r) => r.id)])];
+    },
     async listFieldDefs(): Promise<FieldDef[]> {
       const rows = await db.select().from(fieldDef).where(eq(fieldDef.communityId, communityId)).orderBy(asc(fieldDef.position));
       return rows.map((r) => ({
@@ -159,11 +196,11 @@ export function createDirectory(db: Db, communityId: string, opts: DirectoryOpti
         .orderBy(asc(listItem.position), asc(listItem.label));
       return rows.map((r) => ({ key: r.key, label: r.label }));
     },
-    async listGroups(): Promise<DirectoryGroup[]> {
+    async listGroups(opts?: { includeEveryone?: boolean }): Promise<DirectoryGroup[]> {
       const gs = await db
         .select()
         .from(group)
-        .where(and(eq(group.communityId, communityId), ne(group.kind, 'everyone')))
+        .where(and(eq(group.communityId, communityId), opts?.includeEveryone ? undefined : ne(group.kind, 'everyone')))
         .orderBy(asc(group.name));
       if (!gs.length) return [];
       const ms = await db

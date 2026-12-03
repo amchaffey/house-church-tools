@@ -58,6 +58,19 @@
         "vite-plugin-pwa": "2.0.0",
       },
     },
+    "modules/agenda": {
+      "name": "@hct/module-agenda",
+      "version": "0.1.0",
+      "dependencies": {
+        "@hct/contracts": "workspace:*",
+        "@hct/kernel-sdk": "workspace:*",
+        "@hct/ui": "workspace:*",
+        "drizzle-orm": "0.45.4",
+        "lucide-react": "1.86.0",
+        "react": "19.3.1",
+        "zod": "4.6.7",
+      },
+    },
     "modules/calendar": {
       "name": "@hct/module-calendar",
       "version": "0.1.0",
@@ -552,6 +565,8 @@
     "@hct/kernel": ["@hct/kernel@workspace:packages/kernel"],
 
     "@hct/kernel-sdk": ["@hct/kernel-sdk@workspace:packages/kernel-sdk"],
+
+    "@hct/module-agenda": ["@hct/module-agenda@workspace:modules/agenda"],
 
     "@hct/module-calendar": ["@hct/module-calendar@workspace:modules/calendar"],
 

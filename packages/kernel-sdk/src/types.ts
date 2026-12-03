@@ -82,11 +82,11 @@ export interface FieldDef {
   position: number;
 }
 
-/** A group as people see it (designation or permission group). `everyone` is not listed. */
+/** A group as people see it (designation or permission group). `everyone` is listed only on request. */
 export interface DirectoryGroup {
   id: string;
   name: string;
-  kind: 'admins' | 'leaders' | 'custom';
+  kind: 'everyone' | 'admins' | 'leaders' | 'custom';
   memberIds: string[];
 }
 
@@ -119,8 +119,12 @@ export interface DirectoryService {
   listFieldDefs(): Promise<FieldDef[]>;
   /** Editable person statuses (Member, Visitor, Not attending, ...), in order. Archived ones are left out. */
   listStatuses(): Promise<StatusItem[]>;
-  /** Admins, Leaders and custom groups with their member ids (the automatic Everyone group is not listed). */
-  listGroups(): Promise<DirectoryGroup[]>;
+  /** Admins, Leaders and custom groups with their member ids. The automatic Everyone group is listed only with `includeEveryone` (its memberIds are then empty; use groupMembers). */
+  listGroups(opts?: { includeEveryone?: boolean }): Promise<DirectoryGroup[]>;
+  /** Active (not archived) people in the given groups of this house church. The Everyone group means every active person. */
+  groupMembers(groupIds: string[]): Promise<string[]>;
+  /** A person's group ids in this house church, including the automatic Everyone group. */
+  groupsOf(personId: string): Promise<string[]>;
   displayName(person: Pick<Person, 'firstName' | 'lastName'>): string;
   /* Writes: for the People module (check permissions in your own procedure first). */
   createPerson(input: PersonInput): Promise<Person>;
