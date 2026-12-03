@@ -18,6 +18,15 @@ export interface ShareItem {
   footer: string[];
 }
 
+// The app's content security policy allows data: images but not blob: ones.
+const toDataUrl = (b: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(b);
+  });
+
 interface Img {
   name: string;
   blob: Blob;
@@ -40,7 +49,6 @@ export function ShareSheet(props: {
   useEffect(() => {
     if (!open) return;
     let dead = false;
-    const made: string[] = [];
     setBusy(true);
     (async () => {
       const all: Img[] = [];
@@ -55,9 +63,9 @@ export function ShareSheet(props: {
           mode,
           footer: it.footer,
         });
+        const dataUrls = await Promise.all(blobs.map(toDataUrl));
         blobs.forEach((blob, n) => {
-          const url = URL.createObjectURL(blob);
-          made.push(url);
+          const url = dataUrls[blobs.indexOf(blob)] ?? '';
           const num = items.length > 1 ? `${String(i + 1).padStart(2, '0')}-` : '';
           all.push({ name: `${num}${fileSafe(it.title)}${blobs.length > 1 ? `-${n + 1}` : ''}.png`, blob, url });
         });
@@ -68,7 +76,6 @@ export function ShareSheet(props: {
       .finally(() => !dead && setBusy(false));
     return () => {
       dead = true;
-      for (const u of made) URL.revokeObjectURL(u);
     };
   }, [open, items, mode]);
 
