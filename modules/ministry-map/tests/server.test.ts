@@ -45,7 +45,10 @@ describe.skipIf(!process.env.DATABASE_URL)('with a database', () => {
         { communityId: seed.communityId, makerId: maker!.id, discipleId: both!.id },
         { communityId: seed.communityId, makerId: maker!.id, discipleId: manual!.id },
       ]);
-      const out = (await provide(mm, 'relations.disciplesOf', { makerPersonId: maker!.id }, ctx)) as { person: { id: string }; via: string }[];
+      const out = (await provide(mm, 'relations.disciplesOf', { makerPersonId: maker!.id }, ctx)) as {
+        person: { id: string };
+        via: string;
+      }[];
       const byId = Object.fromEntries(out.map((o) => [o.person.id, o.via]));
       expect(byId).toEqual({ [both!.id]: 'dgroup', [manual!.id]: 'map' });
       // one open session per house church
