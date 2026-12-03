@@ -1,6 +1,7 @@
 import { ORPCError, api } from '@hct/kernel-sdk';
 import type { AuthedContext, Db } from '@hct/kernel-sdk';
 import { and, asc, desc, eq, inArray, isNull, sql } from '@hct/kernel-sdk/db';
+import { z } from 'zod';
 import {
   ArchiveInput,
   ColumnAdd,
@@ -467,6 +468,16 @@ export const router = {
           .returning();
         return n!;
       });
+    }),
+
+  /** Person picker for "Add disciple". */
+  search: api
+    .can('pipeline.access')
+    .input(z.object({ q: z.string().trim().max(80) }))
+    .handler(async ({ context, input }) => {
+      if (input.q.length < 2) return [];
+      const found = await context.directory.searchPeople(input.q, 8);
+      return found.filter((p) => p.id !== me(context)).map((p) => ({ id: p.id, name: context.directory.displayName(p) }));
     }),
 
   /** For person.actions: is this person already on my list? */
