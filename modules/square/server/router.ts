@@ -272,12 +272,12 @@ export const router = {
 
   /** People the caller can start a track for: Ministry Map disciples first. */
   disciples: api.can('square.access').handler(async ({ context }) => {
-    const provided = (await context.capabilities.call('relations.disciplesOf', { makerPersonId: me(context) })) ?? [];
-    const who = await names(
-      context,
-      provided.map((d) => d.person.id),
-    );
-    return provided.map((d) => ({ id: d.person.id, name: who.get(d.person.id) ?? 'Someone' }));
+    // Ministry Map disciples first, then the people the caller added by hand in Pipeline (deduped).
+    const mapped = (await context.capabilities.call('relations.disciplesOf', { makerPersonId: me(context) })) ?? [];
+    const byHand = await context.capabilities.callAll('relations.handAdded', { makerPersonId: me(context) });
+    const ids = [...new Set([...mapped, ...byHand].map((d) => d.person.id))].filter((id) => id !== me(context));
+    const who = await names(context, ids);
+    return ids.map((id) => ({ id, name: who.get(id) ?? 'Someone' }));
   }),
   search: api
     .can('square.access')

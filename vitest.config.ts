@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => ({
       'modules/*/tests/**/*.test.{ts,tsx}',
       'docs/example-module/*/tests/**/*.test.ts',
       'apps/*/tests/**/*.test.ts',
+      'tests/integration/**/*.test.{ts,tsx}',
     ],
     environment: 'node',
     // .env (DATABASE_URL, ...) for tests that use the local database; real environment variables win.

@@ -8,6 +8,7 @@
     "modules/*/**/*.ts",
     "modules/*/**/*.tsx",
     "drizzle.config.ts",
+    "tests/**/*.ts",
     "docs/example-module/**/*.ts",
     "docs/example-module/**/*.tsx"
   ],
