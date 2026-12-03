@@ -12,7 +12,7 @@ import type { ModuleManifest } from '@hct/kernel-sdk';
 // import pipeline from '@hct/module-pipeline/server';
 // import prayer from '@hct/module-prayer/server';
 // import scheduling from '@hct/module-scheduling/server';
-// import songbook from '@hct/module-songbook/server';
+import songbook from '@hct/module-songbook/server';
 // import square from '@hct/module-square/server';
 
 export const modules: ModuleManifest[] = [
@@ -24,6 +24,6 @@ export const modules: ModuleManifest[] = [
   // pipeline,
   // prayer,
   // scheduling,
-  // songbook,
+  songbook,
   // square,
 ];

@@ -162,7 +162,7 @@ export function parseLyricLine(line: string): Seg[] {
 export function parseChordPro(body: string): ParsedSong {
   const meta: SongMeta = {};
   const sections: Section[] = [];
-  let cur: Section | null = null;
+  let cur = null as Section | null;
   /** Inside an explicit {start_of_x} ... {end_of_x} block. */
   let inBlock = false;
 
