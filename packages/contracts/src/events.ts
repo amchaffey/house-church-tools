@@ -1,0 +1,22 @@
+import { z } from 'zod';
+import { Ref } from './ref.ts';
+
+/** Every event, as delivered to `on` handlers. Delivery is at-least-once: handlers must be idempotent. */
+export const EventEnvelope = z.object({
+  id: z.string(),
+  type: z.string(),
+  communityId: z.string(),
+  occurredAt: z.date(),
+  actor: Ref.nullable(),
+  payload: z.unknown(),
+});
+export type EventEnvelope<P = unknown> = Omit<z.infer<typeof EventEnvelope>, 'payload'> & { payload: P };
+
+/**
+ * Typed payloads, one per event type. The first release needs none: add an entry with the first listener,
+ * e.g.  'square.launched': z.object({ disciple: Ref, skill: z.string() })
+ */
+export const eventContracts = {} satisfies Record<string, z.ZodType>;
+
+export type EventName = keyof typeof eventContracts;
+export type EventPayload<N extends EventName> = z.infer<(typeof eventContracts)[N]>;

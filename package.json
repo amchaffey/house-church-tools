@@ -1,0 +1,34 @@
+{
+  "name": "house-church-tools",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*", "modules/*"],
+  "scripts": {
+    "dev": "bun run --filter './apps/*' dev",
+    "build": "bun run --cwd apps/web build",
+    "start": "bun run --cwd apps/server start",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "biome check . && depcruise apps packages modules --config .dependency-cruiser.cjs",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push --force",
+    "seed": "bun run apps/server/src/seed.ts",
+    "db:dev": "bash scripts/dev-db.sh"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/bun": "1.4.5",
+    "@types/node": "22.19.1",
+    "@types/pg": "8.23.1",
+    "@types/nodemailer": "8.0.2",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "dependency-cruiser": "18.9.0",
+    "drizzle-kit": "0.31.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

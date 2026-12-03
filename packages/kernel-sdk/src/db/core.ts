@@ -1,0 +1,377 @@
+/**
+ * Kernel tables, Postgres schema `core`. Modules may import these to declare foreign keys
+ * (`person.id`, `meeting.id`, ...) and nothing else: never query core tables directly from a module,
+ * use ctx.directory / ctx.meetings / ctx.notes.
+ */
+import { uuidv7 } from '@hct/contracts';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+export const core = pgSchema('core');
+
+const pk = () => uuid('id').primaryKey().$defaultFn(uuidv7);
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+const createdAt = () => ts('created_at').notNull().defaultNow();
+
+export const church = core.table('church', {
+  id: pk(),
+  name: text('name').notNull(),
+  ccliLicenseNo: text('ccli_license_no'),
+  usageLine: text('usage_line').notNull().default('For use within {church name} only.'),
+  createdAt: createdAt(),
+});
+
+export const community = core.table('community', {
+  id: pk(),
+  churchId: uuid('church_id')
+    .notNull()
+    .references(() => church.id),
+  name: text('name').notNull(),
+  timezone: text('timezone').notNull().default('America/Chicago'),
+  /** 0 = Sunday ... 5 = Friday */
+  meetingWeekday: integer('meeting_weekday').notNull().default(5),
+  startTime: text('start_time').notNull().default('18:30'),
+  endTime: text('end_time').notNull().default('21:30'),
+  everyNWeeks: integer('every_n_weeks').notNull().default(1),
+  patternStart: date('pattern_start', { mode: 'string' }),
+  patternEnd: date('pattern_end', { mode: 'string' }),
+  glassSeed: integer('glass_seed').notNull().default(1),
+  glassEnabled: boolean('glass_enabled').notNull().default(true),
+  archivedAt: ts('archived_at'),
+  createdAt: createdAt(),
+});
+
+export const communityModule = core.table(
+  'community_module',
+  {
+    communityId: uuid('community_id')
+      .notNull()
+      .references(() => community.id, { onDelete: 'cascade' }),
+    moduleKey: text('module_key').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+  },
+  (t) => [primaryKey({ columns: [t.communityId, t.moduleKey] })],
+);
+
+export const person = core.table(
+  'person',
+  {
+    id: pk(),
+    /** Null only for a church admin who has not been placed in a house church yet. */
+    communityId: uuid('community_id').references(() => community.id),
+    firstName: text('first_name').notNull(),
+    lastName: text('last_name').notNull(),
+    email: text('email'),
+    phone: text('phone'),
+    address: text('address'),
+    birthday: date('birthday', { mode: 'string' }),
+    gender: text('gender'),
+    status: text('status').notNull().default('member'),
+    custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
+    archivedAt: ts('archived_at'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('person_email_lower_uq').on(sql`lower(${t.email})`),
+    index('person_community_idx').on(t.communityId),
+    index('person_custom_gin').using('gin', t.custom),
+  ],
+);
+
+export const household = core.table('household', {
+  id: pk(),
+  communityId: uuid('community_id')
+    .notNull()
+    .references(() => community.id),
+  name: text('name').notNull(),
+  address: text('address'),
+  createdAt: createdAt(),
+});
+
+export const householdMember = core.table(
+  'household_member',
+  {
+    householdId: uuid('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['adult', 'child'] }).notNull().default('adult'),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.personId] })],
+);
+
+/* ---- Better Auth tables (text ids: Better Auth owns id generation; we pass uuidv7) ---- */
+
+export const authUser = core.table('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  personId: uuid('person_id')
+    .unique()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const authSession = core.table('session', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => authUser.id, { onDelete: 'cascade' }),
+  token: text('token').notNull().unique(),
+  expiresAt: ts('expires_at').notNull(),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const authAccount = core.table('account', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => authUser.id, { onDelete: 'cascade' }),
+  accountId: text('account_id').notNull(),
+  providerId: text('provider_id').notNull(),
+  accessToken: text('access_token'),
+  refreshToken: text('refresh_token'),
+  idToken: text('id_token'),
+  accessTokenExpiresAt: ts('access_token_expires_at'),
+  refreshTokenExpiresAt: ts('refresh_token_expires_at'),
+  scope: text('scope'),
+  password: text('password'),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const authVerification = core.table('verification', {
+  id: text('id').primaryKey(),
+  identifier: text('identifier').notNull(),
+  value: text('value').notNull(),
+  expiresAt: ts('expires_at').notNull(),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** One-time account setup links. Only the sha256 of the token is stored. */
+export const invite = core.table('invite', {
+  id: pk(),
+  personId: uuid('person_id')
+    .notNull()
+    .references(() => person.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: createdAt(),
+  usedAt: ts('used_at'),
+});
+
+/* ---- Access ---- */
+
+export const group = core.table(
+  'group',
+  {
+    id: pk(),
+    communityId: uuid('community_id')
+      .notNull()
+      .references(() => community.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** everyone = automatic membership of every person in the community */
+    kind: text('kind', { enum: ['everyone', 'admins', 'leaders', 'custom'] }).notNull().default('custom'),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('group_name_uq').on(t.communityId, t.name)],
+);
+
+export const groupMember = core.table(
+  'group_member',
+  {
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => group.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.personId] })],
+);
+
+export const grant = core.table(
+  'grant',
+  {
+    id: pk(),
+    /** Null only for `church.admin`. */
+    communityId: uuid('community_id').references(() => community.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id').references(() => person.id, { onDelete: 'cascade' }),
+    groupId: uuid('group_id').references(() => group.id, { onDelete: 'cascade' }),
+    permission: text('permission').notNull(),
+    /** Optional scope key, e.g. one schedule type. Null = all. */
+    scope: text('scope'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('grant_target', sql`(${t.personId} is null) <> (${t.groupId} is null)`),
+    index('grant_person_idx').on(t.personId),
+    index('grant_group_idx').on(t.groupId),
+  ],
+);
+
+export const moduleSeeded = core.table(
+  'module_seeded',
+  {
+    communityId: uuid('community_id')
+      .notNull()
+      .references(() => community.id, { onDelete: 'cascade' }),
+    moduleKey: text('module_key').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.communityId, t.moduleKey] })],
+);
+
+/* ---- Directory extras ---- */
+
+export const fieldDef = core.table(
+  'field_def',
+  {
+    id: pk(),
+    communityId: uuid('community_id')
+      .notNull()
+      .references(() => community.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    label: text('label').notNull(),
+    type: text('type', {
+      enum: ['text', 'number', 'date', 'boolean', 'select', 'multiselect', 'person'],
+    }).notNull(),
+    options: jsonb('options').$type<string[]>().notNull().default([]),
+    showInDirectory: boolean('show_in_directory').notNull().default(false),
+    visibleTo: text('visible_to', { enum: ['everyone', 'leaders', 'admins'] }).notNull().default('everyone'),
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [unique('field_def_key_uq').on(t.communityId, t.key)],
+);
+
+/** Editable lists: person statuses, meeting kinds. */
+export const listItem = core.table(
+  'list_item',
+  {
+    id: pk(),
+    communityId: uuid('community_id')
+      .notNull()
+      .references(() => community.id, { onDelete: 'cascade' }),
+    list: text('list', { enum: ['status', 'meeting_kind'] }).notNull(),
+    key: text('key').notNull(),
+    label: text('label').notNull(),
+    position: integer('position').notNull().default(0),
+    archived: boolean('archived').notNull().default(false),
+  },
+  (t) => [unique('list_item_uq').on(t.communityId, t.list, t.key)],
+);
+
+export const note = core.table(
+  'note',
+  {
+    id: pk(),
+    communityId: uuid('community_id')
+      .notNull()
+      .references(() => community.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id').references(() => person.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    visibility: text('visibility', { enum: ['private', 'leaders', 'community'] }).notNull().default('private'),
+    source: jsonb('source').$type<{ type: string; id: string } | null>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('note_person_idx').on(t.personId)],
+);
+
+/** One Zod-validated row per module per community. Module `notify` holds email switches. */
+export const setting = core.table(
+  'setting',
+  {
+    module: text('module').notNull(),
+    communityId: uuid('community_id')
+      .notNull()
+      .references(() => community.id, { onDelete: 'cascade' }),
+    value: jsonb('value').$type<Record<string, unknown>>().notNull().default({}),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.module, t.communityId] })],
+);
+
+export const moduleRelease = core.table('module_release', {
+  module: text('module').primaryKey(),
+  mode: text('mode', { enum: ['develop', 'test', 'live'] }).notNull().default('develop'),
+  changedBy: uuid('changed_by').references(() => person.id, { onDelete: 'set null' }),
+  changedAt: ts('changed_at').notNull().defaultNow(),
+});
+
+/* ---- Meetings ---- */
+
+export const meeting = core.table(
+  'meeting',
+  {
+    id: pk(),
+    communityId: uuid('community_id')
+      .notNull()
+      .references(() => community.id, { onDelete: 'cascade' }),
+    startsAt: ts('starts_at').notNull(),
+    endsAt: ts('ends_at').notNull(),
+    status: text('status', { enum: ['planned', 'cancelled'] }).notNull().default('planned'),
+    kind: text('kind').notNull().default('regular'),
+    title: text('title'),
+    location: text('location'),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('meeting_start_uq').on(t.communityId, t.startsAt), index('meeting_start_idx').on(t.startsAt)],
+);
+
+/* ---- Notify / events ---- */
+
+/** Every email attempt and every job/calendar write held by Develop mode. */
+export const outbox = core.table(
+  'outbox',
+  {
+    id: pk(),
+    createdAt: createdAt(),
+    kind: text('kind', { enum: ['email', 'job', 'calendar'] }).notNull(),
+    moduleKey: text('module_key').notNull(),
+    communityId: uuid('community_id'),
+    /** sent | held (Develop mode) | console (no SMTP configured) | failed | disabled */
+    status: text('status').notNull(),
+    toAddress: text('to_address'),
+    subject: text('subject'),
+    body: text('body'),
+    meta: jsonb('meta').$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [index('outbox_created_idx').on(t.createdAt)],
+);
+
+/** Transactional outbox for events: written in the publisher's transaction, dispatched to pg-boss after commit. */
+export const eventOutbox = core.table('event_outbox', {
+  id: pk(),
+  type: text('type').notNull(),
+  communityId: uuid('community_id').notNull(),
+  actor: jsonb('actor').$type<{ type: string; id: string } | null>(),
+  payload: jsonb('payload').$type<unknown>(),
+  occurredAt: ts('occurred_at').notNull().defaultNow(),
+  dispatchedAt: ts('dispatched_at'),
+});

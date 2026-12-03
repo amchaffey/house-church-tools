@@ -1,0 +1,259 @@
+import type {
+  CapabilityInput,
+  CapabilityOutput,
+  EventEnvelope,
+  GrantRule,
+  MeetingSummary,
+  MultiCapabilityName,
+  Ref,
+  SingleCapabilityName,
+} from '@hct/contracts';
+import type { PgDatabase } from 'drizzle-orm/pg-core';
+
+/** A drizzle database or transaction handle (node-postgres or PGlite). */
+// biome-ignore lint/suspicious/noExplicitAny: drizzle generics differ per driver
+export type Db = PgDatabase<any, any, any>;
+
+export type ReleaseMode = 'develop' | 'test' | 'live';
+
+/* ---------------- identity ---------------- */
+
+export interface ContextUser {
+  /** Better Auth user id */
+  id: string;
+  personId: string;
+  communityId: string;
+  name: string;
+  email: string;
+  /** Named by DEVELOPER_EMAIL. Not a grant. */
+  isDeveloper: boolean;
+}
+
+/** A verified signed action link (see ctx.links). */
+export interface VerifiedLink {
+  module: string;
+  action: string;
+  personId: string;
+  /** The item it is about, e.g. a meeting id. */
+  item: string | null;
+  data: Record<string, unknown> | null;
+}
+
+/* ---------------- directory ---------------- */
+
+export interface Person {
+  id: string;
+  communityId: string | null;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  birthday: string | null;
+  gender: string | null;
+  status: string;
+  custom: Record<string, unknown>;
+  archivedAt: Date | null;
+}
+
+export type PersonInput = Partial<Omit<Person, 'id' | 'communityId' | 'archivedAt'>> & {
+  firstName: string;
+  lastName: string;
+};
+
+export interface HouseholdMember {
+  personId: string;
+  role: 'adult' | 'child';
+}
+export interface Household {
+  id: string;
+  name: string;
+  address: string | null;
+  members: HouseholdMember[];
+}
+
+export interface FieldDef {
+  id: string;
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect' | 'person';
+  options: string[];
+  showInDirectory: boolean;
+  visibleTo: 'everyone' | 'leaders' | 'admins';
+  position: number;
+}
+
+export interface PeopleQuery {
+  search?: string;
+  status?: string;
+  includeArchived?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+/** Directory, always scoped to the current community. */
+export interface DirectoryService {
+  getPerson(id: string): Promise<Person | null>;
+  getPeople(ids: string[]): Promise<Person[]>;
+  listPeople(query?: PeopleQuery): Promise<Person[]>;
+  /** Name/email prefix search for pickers. Archived people excluded. */
+  searchPeople(q: string, limit?: number): Promise<Person[]>;
+  getHousehold(id: string): Promise<Household | null>;
+  householdOfPerson(personId: string): Promise<Household | null>;
+  listHouseholds(): Promise<Household[]>;
+  listFieldDefs(): Promise<FieldDef[]>;
+  displayName(person: Pick<Person, 'firstName' | 'lastName'>): string;
+  /* Writes: for the People module (check permissions in your own procedure first). */
+  createPerson(input: PersonInput): Promise<Person>;
+  updatePerson(id: string, patch: Partial<PersonInput>): Promise<Person>;
+  archivePerson(id: string, archived: boolean): Promise<void>;
+  createHousehold(input: { name: string; address?: string | null; members?: HouseholdMember[] }): Promise<Household>;
+  updateHousehold(id: string, patch: { name?: string; address?: string | null; members?: HouseholdMember[] }): Promise<Household>;
+}
+
+export type NoteVisibility = 'private' | 'leaders' | 'community';
+export interface Note {
+  id: string;
+  personId: string;
+  authorId: string | null;
+  body: string;
+  visibility: NoteVisibility;
+  source: Ref | null;
+  createdAt: Date;
+}
+
+/** Notes about people. Visibility is enforced here: Private = author only, Leaders = holders of `core.notes.leaders`, Community = everyone. */
+export interface NotesService {
+  add(input: { personId: string; body: string; visibility?: NoteVisibility; source?: Ref }): Promise<Note>;
+  /** Only the notes the current user may see, newest first. */
+  listFor(personId: string): Promise<Note[]>;
+  update(id: string, patch: { body?: string; visibility?: NoteVisibility }): Promise<Note>;
+  remove(id: string): Promise<void>;
+}
+
+/* ---------------- meetings ---------------- */
+
+export interface MeetingPatch {
+  title?: string | null;
+  location?: string | null;
+  note?: string | null;
+  kind?: string;
+  startsAt?: Date;
+  endsAt?: Date;
+}
+
+export interface MeetingsService {
+  get(id: string): Promise<MeetingSummary | null>;
+  list(opts?: { from?: Date; to?: Date; includeCancelled?: boolean; limit?: number }): Promise<MeetingSummary[]>;
+  /** The next not-yet-started, not-cancelled meeting. */
+  next(): Promise<MeetingSummary | null>;
+  update(id: string, patch: MeetingPatch): Promise<MeetingSummary>;
+  /** Cancels and (unless notify: false) emails everyone via the `meetings.cancelled` email. */
+  cancel(id: string, opts?: { note?: string; notify?: boolean }): Promise<MeetingSummary>;
+  uncancel(id: string): Promise<MeetingSummary>;
+  /** Editable list of meeting kinds (regular, prayer, game, ...). */
+  kinds(): Promise<{ key: string; label: string }[]>;
+}
+
+/* ---------------- notify / links / settings / jobs ---------------- */
+
+export type Recipient = { personId: string } | { email: string; name?: string };
+
+export interface SendResult {
+  to: string;
+  /** sent | held (Develop mode) | console (no SMTP) | disabled (switched off in Admin) | skipped (no email) | failed */
+  status: 'sent' | 'held' | 'console' | 'disabled' | 'skipped' | 'failed';
+}
+
+export interface NotifyService {
+  /**
+   * Send a registered email (`emails: [...]` in your manifest). `templateKey` is the full key
+   * (`<module>.<name>`). Release mode, per-email switch, SMTP fallback and the dev outbox are
+   * applied for you. Props are validated with the template's Zod schema.
+   */
+  send(templateKey: string, to: Recipient | Recipient[], props?: unknown): Promise<SendResult[]>;
+}
+
+export interface LinksService {
+  /**
+   * Create a signed single-purpose link for one person and one action on one item.
+   * It never expires and is not a login. The URL opens `/a/<token>` in the app, whose page
+   * (your `linkPages[action]` component) confirms and then POSTs to your API.
+   */
+  create(input: {
+    action: string;
+    personId: string;
+    item?: string;
+    data?: Record<string, unknown>;
+  }): { token: string; url: string };
+  /** Verify a token string. Returns null when forged/garbled. Pass `action` to also require it. */
+  verify(token: string, expect?: { action?: string }): VerifiedLink | null;
+}
+
+export interface SettingsService {
+  /** This module's settings for the current community, parsed with the manifest's Zod schema (defaults applied). */
+  get<T = Record<string, unknown>>(): Promise<T>;
+  /** Replace the settings (validated). */
+  set<T = Record<string, unknown>>(value: T): Promise<T>;
+}
+
+export interface JobsService {
+  /** Queue a one-off task for one of this module's jobs with retries (pg-boss). The job's `sweep` is called with `now`; use `data` via ctx only for hints. Prefer sweeps. */
+  enqueue(jobKey: string, opts?: { startAfterSeconds?: number }): Promise<void>;
+}
+
+export interface EventsService {
+  /** Publish a committed fact inside your transaction. Delivered at-least-once to `on` handlers. */
+  publish(tx: Db, type: string, payload: unknown, actor?: Ref): Promise<void>;
+}
+
+export interface CapabilitiesService {
+  /** Single-provider capability. Returns null when no provider is available (degrade silently). */
+  call<N extends SingleCapabilityName>(name: N, input: CapabilityInput<N>): Promise<CapabilityOutput<N> | null>;
+  /** Multi-provider capability: contributions of every available provider, concatenated. */
+  callAll<N extends MultiCapabilityName>(name: N, input: CapabilityInput<N>): Promise<CapabilityOutput<N>>;
+}
+
+/* ---------------- the context ---------------- */
+
+export interface TxOptions {
+  /** Read across house churches. Only allowed when the manifest declares `tenancy: { crossCommunityRead: true }`. */
+  crossCommunity?: boolean;
+}
+
+/**
+ * Passed to every oRPC procedure (as `context`), capability provider, job and event handler.
+ * `user` is null in jobs, event handlers and signed-link requests.
+ */
+export interface ModuleContext {
+  moduleId: string;
+  communityId: string;
+  user: ContextUser | null;
+  link: VerifiedLink | null;
+  /** Run queries in a transaction scoped to the community (sets `app.community_id` for RLS). */
+  tx<T>(fn: (tx: Db) => Promise<T>, opts?: TxOptions): Promise<T>;
+  /** Does the current user hold `permission` (for all scopes, or the given scope)? False when there is no user. */
+  can(permission: string, scope?: string): Promise<boolean>;
+  /** Holds it for at least one scope (for showing UI). */
+  canAny(permission: string): Promise<boolean>;
+  /** Throws FORBIDDEN unless can(). */
+  assertCan(permission: string, scope?: string): Promise<void>;
+  /** Check a permission for some other person (e.g. who may be notified). */
+  personCan(personId: string, permission: string, scope?: string): Promise<boolean>;
+  capabilities: CapabilitiesService;
+  notify: NotifyService;
+  settings: SettingsService;
+  meetings: MeetingsService;
+  directory: DirectoryService;
+  notes: NotesService;
+  links: LinksService;
+  jobs: JobsService;
+  events: EventsService;
+  now(): Date;
+  log: { info(...a: unknown[]): void; warn(...a: unknown[]): void; error(...a: unknown[]): void };
+}
+
+export type AuthedContext = ModuleContext & { user: ContextUser };
+export type LinkContext = ModuleContext & { link: VerifiedLink };
+
+export type { EventEnvelope, GrantRule };

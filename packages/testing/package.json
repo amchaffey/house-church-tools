@@ -1,0 +1,12 @@
+{
+  "name": "@hct/testing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@hct/contracts": "workspace:*",
+    "@hct/kernel-sdk": "workspace:*",
+    "@orpc/server": "1.17.3"
+  }
+}

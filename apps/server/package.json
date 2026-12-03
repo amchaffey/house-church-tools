@@ -1,0 +1,21 @@
+{
+  "name": "@hct/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch run src/index.ts",
+    "start": "bun run src/index.ts"
+  },
+  "dependencies": {
+    "@hct/contracts": "workspace:*",
+    "@hct/kernel": "workspace:*",
+    "@hct/kernel-sdk": "workspace:*",
+    "@orpc/server": "1.17.3",
+    "better-auth": "1.7.29",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  }
+}

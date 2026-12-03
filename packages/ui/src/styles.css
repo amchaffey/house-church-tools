@@ -1,0 +1,167 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design system v0.6 tokens. Light on :root, dark on .dark (the web app toggles .dark from prefers-color-scheme). */
+:root {
+  --background: #fafaf9;
+  --card: #ffffff;
+  --foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #5f5f69;
+  --border: #e7e7ea;
+  --primary: #24508f;
+  --primary-foreground: #ffffff;
+  --accent: #ebf1fa;
+  --destructive: #b42318;
+  --warning: #8f5b00;
+  --warning-bg: #fff4db;
+  --success: #1e6e45;
+  --success-bg: #e6f4ec;
+  --ring: var(--primary);
+  --leadline: #26231f;
+  --radius: 12px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  --hue-slate: #2f5e9e;
+  --hue-teal: #137a7a;
+  --hue-indigo: #3b3fa0;
+  --hue-plum: #7a3a8c;
+  --hue-gold: #b57a0e;
+  --hue-brick: #a8462a;
+  --hue-olive: #4f7a1e;
+  --hue-violet: #6b3fa6;
+  --hue-rose: #b8396e;
+  --hue-tomato: #b32a2a;
+  --hue-blue: #1f5fbf;
+  --hue-stone: #6b6258;
+  --hue-pine: #1e6b4a;
+  --hue-cyan: #0b7a9e;
+}
+
+.dark {
+  --background: #0f1012;
+  --card: #17181b;
+  --foreground: #f4f4f5;
+  --muted: #222327;
+  --muted-foreground: #a1a1aa;
+  --border: #2a2b30;
+  --primary: #8db4ec;
+  --primary-foreground: #0e1a2c;
+  --accent: #1b2638;
+  --destructive: #f2867e;
+  --warning: #f0c064;
+  --warning-bg: #33290f;
+  --success: #7fd3a0;
+  --success-bg: #173022;
+  --leadline: #0b0b0c;
+
+  --hue-slate: #8fb3e6;
+  --hue-teal: #6fd0cc;
+  --hue-indigo: #a6a9f0;
+  --hue-plum: #d9a2e6;
+  --hue-gold: #f2c45e;
+  --hue-brick: #f2a083;
+  --hue-olive: #afd77a;
+  --hue-violet: #c3a5f2;
+  --hue-rose: #f29dc0;
+  --hue-tomato: #f49a8e;
+  --hue-blue: #8db2f5;
+  --hue-stone: #c2b8ab;
+  --hue-pine: #7fd1a8;
+  --hue-cyan: #7ccfea;
+}
+
+/* --hue-<key>-tint = 14% of the hue over the card */
+:root, .dark {
+  --hue-slate-tint: color-mix(in srgb, var(--hue-slate) 14%, var(--card));
+  --hue-teal-tint: color-mix(in srgb, var(--hue-teal) 14%, var(--card));
+  --hue-indigo-tint: color-mix(in srgb, var(--hue-indigo) 14%, var(--card));
+  --hue-plum-tint: color-mix(in srgb, var(--hue-plum) 14%, var(--card));
+  --hue-gold-tint: color-mix(in srgb, var(--hue-gold) 14%, var(--card));
+  --hue-brick-tint: color-mix(in srgb, var(--hue-brick) 14%, var(--card));
+  --hue-olive-tint: color-mix(in srgb, var(--hue-olive) 14%, var(--card));
+  --hue-violet-tint: color-mix(in srgb, var(--hue-violet) 14%, var(--card));
+  --hue-rose-tint: color-mix(in srgb, var(--hue-rose) 14%, var(--card));
+  --hue-tomato-tint: color-mix(in srgb, var(--hue-tomato) 14%, var(--card));
+  --hue-blue-tint: color-mix(in srgb, var(--hue-blue) 14%, var(--card));
+  --hue-stone-tint: color-mix(in srgb, var(--hue-stone) 14%, var(--card));
+  --hue-pine-tint: color-mix(in srgb, var(--hue-pine) 14%, var(--card));
+  --hue-cyan-tint: color-mix(in srgb, var(--hue-cyan) 14%, var(--card));
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-ring: var(--ring);
+  --color-leadline: var(--leadline);
+  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-lg: var(--radius);
+  --radius-md: 8px;
+  --radius-sm: 6px;
+  --shadow-hover: 0 8px 24px -10px rgb(0 0 0 / 0.18);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.14);
+  --ease-out-soft: var(--ease);
+  --text-display: 30px;
+  --text-title: 24px;
+  --text-heading: 16px;
+  --text-small: 13px;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  /* tool hues as utilities: bg-hue-slate, text-hue-slate, bg-hue-slate-tint ... */
+  --color-hue-slate: var(--hue-slate);   --color-hue-slate-tint: var(--hue-slate-tint);
+  --color-hue-teal: var(--hue-teal);     --color-hue-teal-tint: var(--hue-teal-tint);
+  --color-hue-indigo: var(--hue-indigo); --color-hue-indigo-tint: var(--hue-indigo-tint);
+  --color-hue-plum: var(--hue-plum);     --color-hue-plum-tint: var(--hue-plum-tint);
+  --color-hue-gold: var(--hue-gold);     --color-hue-gold-tint: var(--hue-gold-tint);
+  --color-hue-brick: var(--hue-brick);   --color-hue-brick-tint: var(--hue-brick-tint);
+  --color-hue-olive: var(--hue-olive);   --color-hue-olive-tint: var(--hue-olive-tint);
+  --color-hue-violet: var(--hue-violet); --color-hue-violet-tint: var(--hue-violet-tint);
+  --color-hue-rose: var(--hue-rose);     --color-hue-rose-tint: var(--hue-rose-tint);
+  --color-hue-tomato: var(--hue-tomato); --color-hue-tomato-tint: var(--hue-tomato-tint);
+  --color-hue-blue: var(--hue-blue);     --color-hue-blue-tint: var(--hue-blue-tint);
+  --color-hue-stone: var(--hue-stone);   --color-hue-stone-tint: var(--hue-stone-tint);
+  --color-hue-pine: var(--hue-pine);     --color-hue-pine-tint: var(--hue-pine-tint);
+  --color-hue-cyan: var(--hue-cyan);     --color-hue-cyan-tint: var(--hue-cyan-tint);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 22px;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { letter-spacing: -0.02em; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@keyframes hct-sheet-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes hct-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hct-rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes hct-pop-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
