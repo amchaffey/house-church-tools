@@ -15,15 +15,4 @@ import scheduling from '@hct/module-scheduling/server';
 import songbook from '@hct/module-songbook/server';
 import square from '@hct/module-square/server';
 
-export const modules: ModuleManifest[] = [
-  agenda,
-  calendar,
-  meals,
-  ministryMap,
-  people,
-  pipeline,
-  prayer,
-  scheduling,
-  songbook,
-  square,
-];
+export const modules: ModuleManifest[] = [agenda, calendar, meals, ministryMap, people, pipeline, prayer, scheduling, songbook, square];
