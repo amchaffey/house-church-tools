@@ -1,5 +1,5 @@
 import { Link, useMutation, useQuery, useQueryClient } from '@hct/kernel-sdk/client';
-import { Avatar, Badge, Button, Card, CardContent, Dialog, DialogContent, EmptyState, Input, PageHeader, toast } from '@hct/ui';
+import { Avatar, Badge, Button, Card, CardContent, Dialog, DialogContent, EmptyState, Input, PageHeader, Switch, toast } from '@hct/ui';
 import { Lock, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { orpc } from './api.ts';
@@ -48,13 +48,31 @@ function AddDisciple() {
 
 export function Home() {
   const qc = useQueryClient();
-  const list = useQuery(orpc.disciples.queryOptions());
+  const [showHidden, setShowHidden] = useState(false);
+  const list = useQuery(orpc.disciples.queryOptions({ input: { hidden: showHidden } }));
   const done = () => qc.invalidateQueries({ queryKey: orpc.disciples.key() });
-  const hide = useMutation({ ...orpc.discipleHide.mutationOptions(), onSuccess: done });
-  const remove = useMutation({ ...orpc.discipleRemove.mutationOptions(), onSuccess: done });
+  const restore = useMutation({ ...orpc.discipleRestore.mutationOptions(), onSuccess: done });
+  const readd = useMutation({ ...orpc.discipleAdd.mutationOptions(), onSuccess: done });
+  const hide = useMutation({
+    ...orpc.discipleHide.mutationOptions(),
+    onSuccess: (_r, v) => {
+      done();
+      toast('Hidden from your list', { action: { label: 'Undo', onClick: () => restore.mutate(v) } });
+    },
+  });
+  const remove = useMutation({
+    ...orpc.discipleRemove.mutationOptions(),
+    onSuccess: (_r, v) => {
+      done();
+      toast('Removed from your list', { action: { label: 'Undo', onClick: () => readd.mutate(v) } });
+    },
+  });
   return (
     <>
       <PageHeader title="My disciples" description="Only you can see this page and what you record here." action={<AddDisciple />} />
+      <label className="mb-4 flex items-center gap-2 text-[15px]">
+        <Switch checked={showHidden} onCheckedChange={setShowHidden} aria-label="Show hidden" /> Show hidden
+      </label>
       {list.data?.length === 0 ? <EmptyState icon={Users} text="No disciples yet. Add someone you disciple to start." /> : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {list.data?.map((d) => (
@@ -87,11 +105,11 @@ export function Home() {
                   size="sm"
                   variant="ghost"
                   onClick={() => {
-                    (d.canRemove ? remove : hide).mutate({ personId: d.person.id });
-                    toast(d.canRemove ? 'Removed from your list' : 'Hidden from your list');
+                    if (d.hidden) restore.mutate({ personId: d.person.id });
+                    else (d.canRemove ? remove : hide).mutate({ personId: d.person.id });
                   }}
                 >
-                  {d.canRemove ? 'Remove' : 'Hide'}
+                  {d.hidden ? 'Restore' : d.canRemove ? 'Remove' : 'Hide'}
                 </Button>
               </div>
             </CardContent>

@@ -67,6 +67,8 @@ export const StartInput = z
 export const MoveInput = z.object({
   id,
   direction: z.enum(['back', 'advance']),
+  /** The stage the maker was looking at; a different current stage answers CONFLICT. */
+  fromStage: z.number().int().min(1).max(4).optional(),
   note: z.string().trim().max(2000).optional(),
   /** Required to advance past D4. */
   launched: z.boolean().optional(),

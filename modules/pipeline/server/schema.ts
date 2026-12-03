@@ -1,5 +1,5 @@
-import { moduleDb } from '@hct/kernel-sdk/db';
-import { boolean, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { moduleDb, sql } from '@hct/kernel-sdk/db';
+import { boolean, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 const { schema, table, id, communityId, personId, createdAt } = moduleDb('pipeline');
 export { schema };
@@ -88,18 +88,25 @@ export const roleState = table(
   (t) => [primaryKey({ columns: [t.discipleshipId, t.optionId] })],
 );
 
-export const focus = table('focus', {
-  id: id(),
-  communityId: communityId(),
-  discipleshipId: uuid('discipleship_id')
-    .notNull()
-    .references(() => discipleship.id, { onDelete: 'cascade' }),
-  optionId: uuid('option_id')
-    .notNull()
-    .references(() => option.id, { onDelete: 'cascade' }),
-  addedAt: ts('added_at').notNull().defaultNow(),
-  removedAt: ts('removed_at'),
-});
+export const focus = table(
+  'focus',
+  {
+    id: id(),
+    communityId: communityId(),
+    discipleshipId: uuid('discipleship_id')
+      .notNull()
+      .references(() => discipleship.id, { onDelete: 'cascade' }),
+    optionId: uuid('option_id')
+      .notNull()
+      .references(() => option.id, { onDelete: 'cascade' }),
+    addedAt: ts('added_at').notNull().defaultNow(),
+    removedAt: ts('removed_at'),
+  },
+  (t) => [
+    // one live focus per option per disciple, even under concurrent adds
+    uniqueIndex('focus_active_uq').on(t.discipleshipId, t.optionId).where(sql`removed_at is null`),
+  ],
+);
 
 /** Private to the maker, so not the kernel note table. `sourceEvent` makes event-made notes idempotent. */
 export const focusNote = table(

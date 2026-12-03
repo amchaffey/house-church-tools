@@ -143,7 +143,9 @@ export function TrackPage() {
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" aria-label="Note" />
             <Button
               disabled={move.isPending}
-              onClick={() => ask && move.mutate({ id, direction: ask, note: note || undefined, launched: launching || undefined })}
+              onClick={() =>
+                ask && move.mutate({ id, fromStage: d.stage, direction: ask, note: note || undefined, launched: launching || undefined })
+              }
             >
               {launching ? 'Yes, they launched' : ask === 'back' ? 'Move back' : 'Advance'}
             </Button>

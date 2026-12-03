@@ -10,7 +10,8 @@ let seed: Awaited<ReturnType<typeof t.seedCommunity>>;
 let alice: string;
 let bob: string;
 let carol: string;
-const as = (personId: string, permissions: string[]) =>
+const focus = { type: 'pipeline.focus', id: '00000000-0000-4000-8000-000000000001' };
+const as = (personId: string, permissions: string[], resolves: unknown[] | null = null) =>
   fakeContext({
     db: t.db,
     communityId: seed.communityId,
@@ -18,7 +19,11 @@ const as = (personId: string, permissions: string[]) =>
     permissions,
     user: { personId },
     people: seed.people.map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, archivedAt: null })),
-    capabilities: { 'refs.resolve': [] },
+    capabilities: {
+      'refs.resolve': resolves ?? [
+        { ref: focus, label: 'Three Circles · Bob Disciple', href: `/pipeline/people/${bob}?focus=${focus.id}` },
+      ],
+    },
   });
 
 beforeAll(async () => {
@@ -36,7 +41,6 @@ afterAll(async () => {
 
 describe('square', () => {
   let id: string;
-  const focus = { type: 'pipeline.focus', id: '00000000-0000-4000-8000-000000000001' };
 
   it('starts a track and does not duplicate an active one for the same skill Ref', async () => {
     const ctx = as(alice, ['square.access']);
@@ -46,7 +50,7 @@ describe('square', () => {
     id = a.id;
     const list = await call(router.list, { includeLaunched: false }, { context: ctx });
     expect(list[0]).toMatchObject({ disciple: 'Bob Disciple', stage: 1, daysInStage: 0 });
-    expect(list[0]!.skill).toMatchObject({ label: 'Three Circles', removed: true });
+    expect(list[0]!.skill).toMatchObject({ label: 'Three Circles', removed: false });
   });
 
   it('moves forward and back, and launching publishes square.launched', async () => {
@@ -60,6 +64,42 @@ describe('square', () => {
     expect(r.status).toBe('launched');
     expect(ctx.published).toHaveLength(1);
     expect(ctx.published[0]).toMatchObject({ type: 'square.launched', payload: { skill: focus } });
+  });
+
+  it('start requires the skill Ref to resolve for the caller and be about the same disciple', async () => {
+    const other = { type: 'pipeline.focus', id: '00000000-0000-4000-8000-000000000002' };
+    await expect(call(router.start, { discipleId: bob, skillRef: other }, { context: as(alice, ['square.access']) })).rejects.toMatchObject(
+      {
+        code: 'BAD_REQUEST',
+      },
+    );
+    const wrong = [{ ref: other, label: 'X · Carol', href: `/pipeline/people/${carol}?focus=${other.id}` }];
+    await expect(
+      call(router.start, { discipleId: bob, skillRef: other }, { context: as(alice, ['square.access'], wrong) }),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+  });
+
+  it('two moves from the same stage: one wins, the other gets CONFLICT', async () => {
+    const ctx = as(alice, ['square.access']);
+    const { id: tid } = await call(router.start, { discipleId: bob, skillText: 'Racing' }, { context: ctx });
+    const results = await Promise.allSettled([
+      call(router.move, { id: tid, direction: 'advance', fromStage: 1 }, { context: as(alice, ['square.access']) }),
+      call(router.move, { id: tid, direction: 'advance', fromStage: 1 }, { context: as(alice, ['square.access']) }),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const lost = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(lost.reason).toMatchObject({ code: 'CONFLICT' });
+    const got = await call(router.get, { id: tid }, { context: ctx });
+    expect(got.stage).toBe(2);
+    expect(got.changes).toHaveLength(2);
+  });
+
+  it('focusTrack returns the latest track whatever its status', async () => {
+    const ctx = as(alice, ['square.access']);
+    const t = await call(router.focusTrack, { focusId: focus.id }, { context: ctx });
+    expect(t).toMatchObject({ status: 'launched' });
   });
 
   it('an admin with * and the disciple see nothing', async () => {

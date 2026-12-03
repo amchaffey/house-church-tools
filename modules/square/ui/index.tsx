@@ -40,7 +40,7 @@ function Followup(props: {
     />
   );
   if (props.mode === 'added') {
-    if (dismissed || track.data) return track.data ? <p>Square started.</p> : null;
+    if (dismissed || (track.data && track.data.status !== 'closed')) return track.data ? <p>Square started.</p> : null;
     return (
       <div className="rounded-md border p-3">
         <p className="font-medium">Track this with a Discipleship Square?</p>
@@ -55,11 +55,22 @@ function Followup(props: {
     );
   }
   if (track.isLoading) return null;
-  return track.data ? (
-    <Link to={`/square/tracks/${track.data.id}`} className="inline-flex items-center gap-2 self-start">
-      Square: <StageChip stage={track.data.stage} />
-    </Link>
-  ) : (
+  const t = track.data;
+  if (t?.status === 'launched') {
+    return (
+      <Link to={`/square/tracks/${t.id}`} className="inline-flex items-center gap-2 self-start">
+        Square: <StageChip stage={4} name="Launched" />
+      </Link>
+    );
+  }
+  if (t?.status === 'active') {
+    return (
+      <Link to={`/square/tracks/${t.id}`} className="inline-flex items-center gap-2 self-start">
+        Square: <StageChip stage={t.stage} />
+      </Link>
+    );
+  }
+  return (
     <>
       <Button variant="link" className="h-auto self-start p-0" onClick={() => setOpen(true)}>
         Start a Square

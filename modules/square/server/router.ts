@@ -148,15 +148,17 @@ export const router = {
       if (input.discipleId === me(context)) throw new ORPCError('BAD_REQUEST', { message: 'Choose someone you disciple' });
       const p = await context.directory.getPerson(input.discipleId);
       if (!p || p.archivedAt) throw notFound();
-      return context.tx(async (tx) => {
-        if (input.skillRef) {
-          const existing = await tx
-            .select()
-            .from(track)
-            .where(and(eq(track.makerId, me(context)), eq(track.discipleId, input.discipleId), eq(track.status, 'active')));
-          const dup = existing.find((r) => r.skillRef?.type === input.skillRef!.type && r.skillRef.id === input.skillRef!.id);
-          if (dup) return { id: dup.id, existing: true };
+      let skillLabel = input.skillLabel || null;
+      if (input.skillRef) {
+        // The Ref must resolve for THIS caller (so it is theirs) and be about this disciple.
+        const hits = await context.capabilities.callAll('refs.resolve', { refs: [input.skillRef] });
+        const hit = hits.find((h) => h.ref.type === input.skillRef!.type && h.ref.id === input.skillRef!.id);
+        if (!hit || !hit.href?.includes(input.discipleId)) {
+          throw new ORPCError('BAD_REQUEST', { message: 'That skill is not one of your focuses for this person' });
         }
+        skillLabel = stripPerson(hit.label);
+      }
+      return context.tx(async (tx) => {
         const now = context.now();
         const [t] = await tx
           .insert(track)
@@ -166,22 +168,32 @@ export const router = {
             makerId: me(context),
             skillRef: input.skillRef ?? null,
             skillText: input.skillText ?? null,
-            skillLabel: input.skillLabel || null,
+            skillLabel,
             stage: input.stage,
             startedAt: now,
             stageSince: now,
           })
+          .onConflictDoNothing()
           .returning();
+        if (!t) {
+          const existing = await tx
+            .select()
+            .from(track)
+            .where(and(eq(track.makerId, me(context)), eq(track.discipleId, input.discipleId), eq(track.status, 'active')));
+          const dup = existing.find((r) => r.skillRef?.type === input.skillRef?.type && r.skillRef?.id === input.skillRef?.id);
+          if (!dup) throw new ORPCError('CONFLICT', { message: 'Could not start this track' });
+          return { id: dup.id, existing: true };
+        }
         await tx.insert(stageChange).values({
           communityId: context.communityId,
-          trackId: t!.id,
+          trackId: t.id,
           fromStage: null,
           toStage: input.stage,
           at: now,
           by: me(context),
           note: null,
         });
-        return { id: t!.id, existing: false };
+        return { id: t.id, existing: false };
       });
     }),
 
@@ -189,20 +201,31 @@ export const router = {
     .can('square.access')
     .input(MoveInput)
     .handler(async ({ context, input }) => {
-      const t = await ownTrack(context, input.id);
-      if (t.status !== 'active') throw new ORPCError('BAD_REQUEST', { message: 'This track is closed' });
-      const next = input.direction === 'advance' ? t.stage + 1 : t.stage - 1;
-      if (next < 1) throw new ORPCError('BAD_REQUEST', { message: 'Already at D1' });
-      const launching = next > 4;
-      if (launching && !input.launched) throw new ORPCError('BAD_REQUEST', { message: 'Confirm that they launched' });
-      const to = launching ? 4 : next;
+      const first = await ownTrack(context, input.id);
+      const skills = await resolveSkills(context, [first]);
       const now = context.now();
-      const skills = await resolveSkills(context, [t]);
-      await context.tx(async (tx) => {
-        await tx
+      return context.tx(async (tx) => {
+        const [t] = await tx
+          .select()
+          .from(track)
+          .where(and(eq(track.id, input.id), eq(track.makerId, me(context))));
+        if (!t) throw notFound();
+        if (t.status !== 'active') throw new ORPCError('BAD_REQUEST', { message: 'This track is closed' });
+        if (input.fromStage !== undefined && input.fromStage !== t.stage) {
+          throw new ORPCError('CONFLICT', { message: 'This track just changed. Reload and try again.' });
+        }
+        const next = input.direction === 'advance' ? t.stage + 1 : t.stage - 1;
+        if (next < 1) throw new ORPCError('BAD_REQUEST', { message: 'Already at D1' });
+        const launching = next > 4;
+        if (launching && !input.launched) throw new ORPCError('BAD_REQUEST', { message: 'Confirm that they launched' });
+        const to = launching ? 4 : next;
+        // Compare-and-set on the stage we read: a concurrent move makes this match no row.
+        const updated = await tx
           .update(track)
           .set(launching ? { status: 'launched' as const } : { stage: to, stageSince: now })
-          .where(eq(track.id, t.id));
+          .where(and(eq(track.id, t.id), eq(track.makerId, me(context)), eq(track.status, 'active'), eq(track.stage, t.stage)))
+          .returning({ id: track.id });
+        if (!updated.length) throw new ORPCError('CONFLICT', { message: 'This track just changed. Reload and try again.' });
         await tx.insert(stageChange).values({
           communityId: context.communityId,
           trackId: t.id,
@@ -226,8 +249,8 @@ export const router = {
             personRef(me(context)),
           );
         }
+        return { stage: to, status: launching ? ('launched' as const) : ('active' as const) };
       });
-      return { stage: to, status: launching ? ('launched' as const) : ('active' as const) };
     }),
 
   close: api
@@ -273,6 +296,7 @@ export const router = {
       if (!p) throw notFound();
       return { id: p.id, name: context.directory.displayName(p) };
     }),
+  /** The caller's latest track for a Pipeline focus, whatever its status. */
   focusTrack: api
     .can('square.access')
     .input(FocusInput)
@@ -281,9 +305,10 @@ export const router = {
         tx
           .select()
           .from(track)
-          .where(and(eq(track.makerId, me(context)), eq(track.status, 'active'))),
+          .where(eq(track.makerId, me(context)))
+          .orderBy(desc(track.startedAt)),
       );
       const t = rows.find((r) => r.skillRef?.type === 'pipeline.focus' && r.skillRef.id === input.focusId);
-      return t ? { id: t.id, stage: t.stage } : null;
+      return t ? { id: t.id, stage: t.stage, status: t.status } : null;
     }),
 };

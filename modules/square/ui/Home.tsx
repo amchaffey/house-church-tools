@@ -64,12 +64,12 @@ export function Home() {
       </label>
       <div className="grid gap-3 md:grid-cols-3 md:grid-rows-[auto_auto_auto]">
         <Side stage={1} items={at(1)} className="md:col-span-3 md:row-start-1" />
+        <Side stage={2} items={at(2)} className="md:col-start-3 md:row-start-2" />
+        <Side stage={3} items={at(3)} className="md:col-span-3 md:row-start-3" />
         <Side stage={4} items={at(4)} className="md:col-start-1 md:row-start-2" />
         <div className="hidden items-center justify-center text-muted-foreground md:col-start-2 md:row-start-2 md:flex" aria-hidden>
           <RotateCw className="size-8" />
         </div>
-        <Side stage={2} items={at(2)} className="md:col-start-3 md:row-start-2" />
-        <Side stage={3} items={at(3)} className="md:col-span-3 md:row-start-3" />
       </div>
       <p className="mt-3 hidden text-[13px] text-muted-foreground md:block">Stages run clockwise: D1, D2, D3, D4, then launch.</p>
       <StartDialog open={start} onOpenChange={setStart} />

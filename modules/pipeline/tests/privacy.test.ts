@@ -1,6 +1,7 @@
 import { call, fakeContext, provide, testDatabase } from '@hct/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { between } from '../shared/index.ts';
+import { detailFollowupProps } from '../ui/lib.ts';
 import pipeline from '../server/index.ts';
 import { router } from '../server/router.ts';
 
@@ -81,7 +82,8 @@ describe('pipeline privacy', () => {
     expect(mine[0]).toMatchObject({ sensitive: true });
     expect(await prov(pipeline, 'profile.summary', input(carol), as(carol, ['*']))).toEqual([]);
     expect(await prov(pipeline, 'profile.summary', input(bob), as(bob, ['pipeline.access']))).toEqual([]);
-    expect(await prov(pipeline, 'profile.summary', { ...input(alice), context: 'prayer' }, as(alice, ['pipeline.access']))).toEqual([]);
+    expect(await prov(pipeline, 'profile.summary', { ...input(alice), context: 'prayer' }, as(alice, ['pipeline.access']))).toHaveLength(1);
+    expect(await prov(pipeline, 'profile.summary', { ...input(carol), context: 'prayer' }, as(carol, ['*']))).toEqual([]);
     // a caller cannot claim to be the maker
     expect(await prov(pipeline, 'profile.summary', input(alice), as(carol, ['*']))).toEqual([]);
   });
@@ -113,6 +115,52 @@ describe('pipeline privacy', () => {
     await pipeline.on['square.launched'](event, sys);
     const f = await call(router.focusGet, { focusId }, { context: as(alice, ['pipeline.access']) });
     expect(f.notes.filter((n) => n.milestone && n.body.startsWith('Launched'))).toHaveLength(1);
+  });
+
+  it('the launch note is keyed on the track: a second event for the same track adds nothing', async () => {
+    const sys = fakeContext({ db: t.db, communityId: seed.communityId, moduleId: 'pipeline', user: null });
+    const mk = (id: string) => ({
+      id,
+      type: 'square.launched',
+      communityId: seed.communityId,
+      occurredAt: new Date(),
+      actor: null,
+      payload: {
+        track: { type: 'square.track', id: 't1' },
+        maker: { type: 'core.person', id: alice },
+        disciple: { type: 'core.person', id: bob },
+        skill: { type: 'pipeline.focus', id: focusId },
+        skillLabel: 'Three Circles',
+      },
+    });
+    await pipeline.on['square.launched'](mk('evt-other-id'), sys);
+    const f = await call(router.focusGet, { focusId }, { context: as(alice, ['pipeline.access']) });
+    expect(f.notes.filter((n) => n.body.startsWith('Launched'))).toHaveLength(1);
+  });
+
+  it('concurrent adds of the same option make one live focus', async () => {
+    const tpl = await call(router.template, undefined, { context: as(alice, ['pipeline.access']) });
+    const opt = tpl.options.find((o) => o.label === 'Prayer rhythm')!;
+    const rs = await Promise.all([
+      call(router.focusAdd, { personId: bob, optionId: opt.id }, { context: as(alice, ['pipeline.access']) }),
+      call(router.focusAdd, { personId: bob, optionId: opt.id }, { context: as(alice, ['pipeline.access']) }),
+    ]);
+    expect(rs[0].focusId).toBe(rs[1].focusId);
+    const grid = await call(router.grid, { personId: bob }, { context: as(alice, ['pipeline.access']) });
+    expect(grid.focuses.filter((f) => f.optionId === opt.id)).toHaveLength(1);
+  });
+
+  it('a column with recorded focuses cannot change kind', async () => {
+    const mgr = as(alice, ['pipeline.access', 'pipeline.template.manage']);
+    const tpl = await call(router.template, undefined, { context: mgr });
+    const col = tpl.columns.find((c) => c.name === 'Content and Vehicle')!;
+    await expect(call(router.columnUpdate, { id: col.id, kind: 'role' }, { context: mgr })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('followups slot props: only for columns that offer a Square, about the focus person', () => {
+    const f = { id: 'f1', label: 'X · Bob', person: { id: 'p1' } };
+    expect(detailFollowupProps({ ...f, offersSquare: false })).toBeNull();
+    expect(detailFollowupProps({ ...f, offersSquare: true })).toMatchObject({ person: { type: 'core.person', id: 'p1' }, mode: 'detail' });
   });
 
   it('removing a focus archives it and keeps notes', async () => {

@@ -20,8 +20,10 @@ export default defineModule({
      * the developer) gets nothing: `viewerId` must be the maker and the rows are filtered by it.
      */
     'profile.summary': async ({ personId, viewerId, context }, ctx) => {
-      if (context !== 'profile' || !viewerId || viewerId === personId) return [];
+      if (!viewerId || viewerId === personId) return [];
       if (ctx.user && ctx.user.personId !== viewerId) return [];
+      const target = await ctx.directory.getPerson(personId);
+      if (!target || target.archivedAt) return [];
       return ctx.tx(async (tx) => {
         const [d] = await tx
           .select()
@@ -57,6 +59,18 @@ export default defineModule({
           },
         ];
       });
+    },
+
+    /** People this maker added by hand. Only answers the maker themselves (used by Square's picker). */
+    'relations.handAdded': async ({ makerPersonId }, ctx) => {
+      if (!ctx.user || ctx.user.personId !== makerPersonId) return [];
+      const rows = await ctx.tx((tx) =>
+        tx
+          .select({ id: discipleship.discipleId })
+          .from(discipleship)
+          .where(and(eq(discipleship.makerId, makerPersonId), eq(discipleship.addedByHand, true), isNull(discipleship.hiddenAt))),
+      );
+      return rows.map((r) => ({ person: ref('core.person', r.id) }));
     },
 
     /** Labels like "Three Circles · Sam Lee", only for the maker's own focuses. */
@@ -113,7 +127,7 @@ export default defineModule({
             at: event.occurredAt,
             body: 'Launched in a Discipleship Square (D4): ready to teach someone else.',
             milestone: true,
-            sourceEvent: event.id,
+            sourceEvent: `square.launched:${p.data.track.id}`,
           })
           .onConflictDoNothing();
       });

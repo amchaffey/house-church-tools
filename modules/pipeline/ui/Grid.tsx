@@ -20,6 +20,7 @@ import {
 import { ArrowLeft, Flag, Lock, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { orpc } from './api.ts';
+import { detailFollowupProps, visibleStructure } from './lib.ts';
 
 const fmt = (d: Date | string) => new Date(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -49,15 +50,13 @@ function FocusSheet({ focusId, personId, onClose }: { focusId: string; personId:
     },
   });
   const f = q.data;
+  const detail = f ? detailFollowupProps(f) : null;
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent title={f ? `${f.label} · ${f.person.name}` : 'Focus'} description={f?.help ?? 'Notes only you can see'}>
         {f ? (
           <div className="flex flex-col gap-4">
-            <Slot
-              name="pipeline.focus.added.followups"
-              props={{ person: personRef(personId), focus: ref('pipeline.focus', focusId), label: f.label, mode: 'detail' }}
-            />
+            {detail ? <Slot name="pipeline.focus.added.followups" props={detail} /> : null}
             <form
               className="flex flex-col gap-2"
               onSubmit={(e) => {
@@ -118,10 +117,10 @@ export function PersonGrid() {
   });
 
   if (!tpl.data || !grid.data) return <p className="text-muted-foreground">Loading…</p>;
-  const levels = tpl.data.levels.filter((l) => !l.archivedAt);
-  const columns = tpl.data.columns.filter((c) => !c.archivedAt);
   const roles = new Map(grid.data.roles.map((r) => [r.optionId, r]));
   const focuses = grid.data.focuses;
+  const used = new Set([...grid.data.roles.filter((r) => r.active).map((r) => r.optionId), ...focuses.map((f) => f.optionId)]);
+  const { levels, columns } = visibleStructure(tpl.data, used);
   const shown = [...levels].reverse(); // bottom to top: the top level is the last one
   const tabLevel = Math.min(tab, shown.length - 1);
 
@@ -163,19 +162,21 @@ export function PersonGrid() {
                     <h3 className="mb-2 text-[13px] font-semibold tracking-wide text-muted-foreground uppercase">{c.name}</h3>
                     {c.kind === 'role' ? (
                       <ul className="flex flex-col gap-1">
-                        {live.map((o) => {
-                          const on = roles.get(o.id)?.active ?? false;
-                          return (
-                            <li key={o.id} className="flex min-h-11 items-center justify-between gap-2">
-                              <span>{o.label}</span>
-                              <Switch
-                                aria-label={`${o.label} active`}
-                                checked={on}
-                                onCheckedChange={(active) => setRole.mutate({ personId, optionId: o.id, active })}
-                              />
-                            </li>
-                          );
-                        })}
+                        {opts
+                          .filter((o) => !o.archivedAt || roles.get(o.id)?.active)
+                          .map((o) => {
+                            const on = roles.get(o.id)?.active ?? false;
+                            return (
+                              <li key={o.id} className="flex min-h-11 items-center justify-between gap-2">
+                                <span>{o.label}</span>
+                                <Switch
+                                  aria-label={`${o.label} active`}
+                                  checked={on}
+                                  onCheckedChange={(active) => setRole.mutate({ personId, optionId: o.id, active })}
+                                />
+                              </li>
+                            );
+                          })}
                       </ul>
                     ) : (
                       <div className="flex flex-wrap items-center gap-1.5">

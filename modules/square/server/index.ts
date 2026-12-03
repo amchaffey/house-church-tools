@@ -19,8 +19,10 @@ export default defineModule({
      * PRIVACY: only the track's maker gets a section. The disciple, admins with `*` and everyone else get nothing.
      */
     'profile.summary': async ({ personId, viewerId, context }, ctx) => {
-      if (context !== 'profile' || !viewerId || viewerId === personId) return [];
+      if (!viewerId || viewerId === personId) return [];
       if (ctx.user && ctx.user.personId !== viewerId) return [];
+      const target = await ctx.directory.getPerson(personId);
+      if (!target || target.archivedAt) return [];
       const rows = await ctx.tx((tx) =>
         tx
           .select()
