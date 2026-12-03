@@ -1,6 +1,6 @@
 import { defineEmail } from '@hct/kernel-sdk';
 import { EmailShell } from '@hct/kernel-sdk/email';
-import { church, community, eq, eventDelivery, eventOutbox, grant, group, moduleRelease, moduleSeeded, outbox, person } from '@hct/kernel-sdk/db';
+import { eq, eventDelivery, eventOutbox, grant, moduleRelease, moduleSeeded } from '@hct/kernel-sdk/db';
 import { sql } from 'drizzle-orm';
 import { createElement } from 'react';
 import { z } from 'zod';
@@ -33,7 +33,10 @@ const mail = (key: string) =>
 describe.skipIf(!ready)('notify', () => {
   const a = rid();
   const b = rid();
-  const registry = new ModuleRegistry([testModule(a, { emails: [mail(`${a}.hello`)] }), testModule(b, { emails: [mail(`${b}.hello`)] })], coreEmails);
+  const registry = new ModuleRegistry(
+    [testModule(a, { emails: [mail(`${a}.hello`)] }), testModule(b, { emails: [mail(`${b}.hello`)] })],
+    coreEmails,
+  );
   const deps = { db, env, registry, mailer: new Mailer(env) };
 
   it('a module may send only its own emails (and allowlisted kernel keys)', async () => {
@@ -49,24 +52,41 @@ describe.skipIf(!ready)('notify', () => {
     const [p] = c.people;
     // caller a is Develop (no row); b is Live. The caller's mode wins for a core template.
     await db.insert(moduleRelease).values({ module: b, mode: 'live' }).onConflictDoNothing();
-    const r = await createNotify(deps, c.communityId, a).send('meetings.cancelled', { personId: p!.id }, { meetingId: 'x', startsAt: new Date().toISOString() });
+    const r = await createNotify(deps, c.communityId, a).send(
+      'meetings.cancelled',
+      { personId: p!.id },
+      { meetingId: 'x', startsAt: new Date().toISOString() },
+    );
     expect(r[0]!.status).toBe('held');
-    await db.insert(moduleRelease).values({ module: a, mode: 'live' }).onConflictDoUpdate({ target: moduleRelease.module, set: { mode: 'live' } });
-    const r2 = await createNotify(deps, c.communityId, a).send('meetings.cancelled', { personId: p!.id }, { meetingId: 'x', startsAt: new Date().toISOString() });
+    await db
+      .insert(moduleRelease)
+      .values({ module: a, mode: 'live' })
+      .onConflictDoUpdate({ target: moduleRelease.module, set: { mode: 'live' } });
+    const r2 = await createNotify(deps, c.communityId, a).send(
+      'meetings.cancelled',
+      { personId: p!.id },
+      { meetingId: 'x', startsAt: new Date().toISOString() },
+    );
     expect(r2[0]!.status).not.toBe('held');
   });
 
   it('ignores recipients from another house church', async () => {
     const c1 = await makeCommunity(db, 'N3', [{ firstName: 'A', email: email() }]);
     const c2 = await makeCommunity(db, 'N4', [{ firstName: 'B', email: email() }]);
-    const r = await createNotify(deps, c1.communityId, a).send(`${a}.hello`, [{ personId: c1.people[0]!.id }, { personId: c2.people[0]!.id }]);
+    const r = await createNotify(deps, c1.communityId, a).send(`${a}.hello`, [
+      { personId: c1.people[0]!.id },
+      { personId: c2.people[0]!.id },
+    ]);
     expect(r.map((x) => x.status)).toEqual([expect.not.stringMatching(/skipped/), 'skipped']);
   });
 });
 
 describe.skipIf(!ready)('directory households', () => {
   it('refuses a household from another house church and members from another house church, changing nothing', async () => {
-    const c1 = await makeCommunity(db, 'D1', [{ firstName: 'A', email: email() }, { firstName: 'B', email: email() }]);
+    const c1 = await makeCommunity(db, 'D1', [
+      { firstName: 'A', email: email() },
+      { firstName: 'B', email: email() },
+    ]);
     const c2 = await makeCommunity(db, 'D2', [{ firstName: 'C', email: email() }]);
     const d1 = createDirectory(db, c1.communityId);
     const d2 = createDirectory(db, c2.communityId);
@@ -141,7 +161,8 @@ describe.skipIf(!ready)('events', () => {
     ];
     const k = new Kernel({ env, modules: mods, database: { pool, db } });
     const c = await makeCommunity(db, 'E1');
-    for (const m of [live, dev, bad]) await db.execute(sql`insert into core.community_module (community_id, module_key) values (${c.communityId}, ${m})`);
+    for (const m of [live, dev, bad])
+      await db.execute(sql`insert into core.community_module (community_id, module_key) values (${c.communityId}, ${m})`);
     for (const m of [live, bad]) await db.insert(moduleRelease).values({ module: m, mode: 'test' });
     await db.insert(eventOutbox).values([
       { type, communityId: c.communityId, payload: { n: 2 }, occurredAt: new Date('2026-01-02') },

@@ -6,7 +6,9 @@ import { greeting } from './schema.ts';
 
 export const router = {
   list: api.can('hello.access').handler(async ({ context }) => {
-    const rows = await context.tx((tx) => tx.select().from(greeting).where(eq(greeting.communityId, context.communityId)).orderBy(desc(greeting.createdAt)).limit(50));
+    const rows = await context.tx((tx) =>
+      tx.select().from(greeting).where(eq(greeting.communityId, context.communityId)).orderBy(desc(greeting.createdAt)).limit(50),
+    );
     const s = await context.settings.get<HelloSettings>();
     return { greeting: s.greeting, rows };
   }),

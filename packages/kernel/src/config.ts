@@ -26,7 +26,8 @@ export type Env = z.infer<typeof EnvSchema>;
 /** Production refuses to boot with a weak or missing secret, or without the URLs the app cannot work without. */
 export function assertProductionEnv(env: Env, src: Record<string, string | undefined>) {
   const problems: string[] = [];
-  if (env.APP_SECRET === DEV_APP_SECRET || !src.APP_SECRET) problems.push('APP_SECRET must be set to a private random value (not the development default)');
+  if (env.APP_SECRET === DEV_APP_SECRET || !src.APP_SECRET)
+    problems.push('APP_SECRET must be set to a private random value (not the development default)');
   else if (Buffer.byteLength(env.APP_SECRET) < 32) problems.push('APP_SECRET must be at least 32 bytes');
   if (!src.APP_URL) problems.push('APP_URL is required (the public https URL)');
   if (!env.WAKE_SECRET) problems.push('WAKE_SECRET is required (the hourly wake-up and its sweeps depend on it)');

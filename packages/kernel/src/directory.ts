@@ -77,7 +77,8 @@ export function createDirectory(db: Db, communityId: string, opts: DirectoryOpti
             inCommunity,
           ),
         );
-      if (found.length !== unique.length) throw new ORPCError('BAD_REQUEST', { message: 'Everyone in a household must be in this house church' });
+      if (found.length !== unique.length)
+        throw new ORPCError('BAD_REQUEST', { message: 'Everyone in a household must be in this house church' });
     }
     await tx.delete(householdMember).where(eq(householdMember.householdId, householdId));
     if (unique.length) await tx.insert(householdMember).values(unique.map((m) => ({ householdId, ...m })));

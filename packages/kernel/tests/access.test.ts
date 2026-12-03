@@ -19,7 +19,8 @@ describe('grant rows', () => {
 });
 
 describe('manifest defaultGrants', () => {
-  const reg = (grants: { everyone?: string[]; leaders?: string[] }) => () => new ModuleRegistry([testModule('prayer', { defaultGrants: grants })]);
+  const reg = (grants: { everyone?: string[]; leaders?: string[] }) => () =>
+    new ModuleRegistry([testModule('prayer', { defaultGrants: grants })]);
   it('accepts the module own permissions', () => {
     expect(reg({ everyone: ['prayer.access'] })).not.toThrow();
   });

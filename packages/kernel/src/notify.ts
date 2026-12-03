@@ -159,7 +159,12 @@ async function sendEmail(
     });
     const html = await render(element);
     const text = await render(element, { plainText: true });
-    const base = { kind: 'email' as const, moduleKey: callerModuleId ?? moduleId, communityId, meta: { template: def.key, originalTo: email } };
+    const base = {
+      kind: 'email' as const,
+      moduleKey: callerModuleId ?? moduleId,
+      communityId,
+      meta: { template: def.key, originalTo: email },
+    };
 
     if (policy === 'hold' || (policy === 'developer-only' && !env.DEVELOPER_EMAIL)) {
       await db.insert(outbox).values({ ...base, status: 'held', toAddress: email, subject, body: html });

@@ -8,7 +8,22 @@ import {
   type VerifiedLink,
   crossCommunityRead,
 } from '@hct/kernel-sdk';
-import { and, asc, authUser, community, communityModule, eq, eventDelivery, eventOutbox, inArray, isNull, moduleRelease, outbox, person, sql } from '@hct/kernel-sdk/db';
+import {
+  and,
+  asc,
+  authUser,
+  community,
+  communityModule,
+  eq,
+  eventDelivery,
+  eventOutbox,
+  inArray,
+  isNull,
+  moduleRelease,
+  outbox,
+  person,
+  sql,
+} from '@hct/kernel-sdk/db';
 import { ORPCError } from '@orpc/server';
 import { PgBoss } from 'pg-boss';
 import { type Env, deriveLinkKey, loadEnv } from './config.ts';
@@ -101,7 +116,9 @@ export class Kernel {
     );
     const role = r.rows[0];
     if (!role || role.rolsuper || role.rolbypassrls)
-      throw new Error(`Refusing to start: the database role "${role?.rolname}" bypasses row level security. Connect as a plain role (hct_app).`);
+      throw new Error(
+        `Refusing to start: the database role "${role?.rolname}" bypasses row level security. Connect as a plain role (hct_app).`,
+      );
   }
 
   async stop() {
@@ -339,9 +356,11 @@ export class Kernel {
       .limit(100);
     const enabledCache = new Map<string, Map<string, boolean>>();
     const enabledFor = async (cid: string) => {
-      let m = enabledCache.get(cid);
-      if (!m) enabledCache.set(cid, (m = await this.enabledIn(cid)));
-      return m;
+      const hit = enabledCache.get(cid);
+      if (hit) return hit;
+      const fresh = await this.enabledIn(cid);
+      enabledCache.set(cid, fresh);
+      return fresh;
     };
     const existing = pending.length
       ? await this.db
@@ -364,10 +383,7 @@ export class Kernel {
         if (prior && (prior.status === 'delivered' || prior.status === 'dead' || prior.status === 'held')) continue;
         const mode = effectiveMode(m.id, modes.get(m.id));
         if (mode === 'develop') {
-          await this.db
-            .insert(eventDelivery)
-            .values({ eventId: ev.id, moduleKey: m.id, status: 'held' })
-            .onConflictDoNothing();
+          await this.db.insert(eventDelivery).values({ eventId: ev.id, moduleKey: m.id, status: 'held' }).onConflictDoNothing();
           await this.db.insert(outbox).values({
             kind: 'job',
             moduleKey: m.id,
@@ -420,7 +436,11 @@ export class Kernel {
 
   /** Events held while a module was in Develop are delivered once it is in Test or Live. */
   private async replayHeldEvents(modes: Map<string, ReleaseMode>) {
-    const held = await this.db.select().from(eventDelivery).where(inArray(eventDelivery.status, ['held', 'failed'])).limit(200);
+    const held = await this.db
+      .select()
+      .from(eventDelivery)
+      .where(inArray(eventDelivery.status, ['held', 'failed']))
+      .limit(200);
     for (const d of held) {
       const m = this.registry.get(d.moduleKey);
       if (!m || effectiveMode(m.id, modes.get(m.id)) === 'develop') continue;

@@ -34,7 +34,15 @@ export async function makeCommunity(db: Db, name = 'T', people: { firstName: str
   const ps = people.length
     ? await db
         .insert(person)
-        .values(people.map((p) => ({ firstName: p.firstName, lastName: 'T', email: p.email, communityId: c!.id, archivedAt: p.archived ? new Date() : null })))
+        .values(
+          people.map((p) => ({
+            firstName: p.firstName,
+            lastName: 'T',
+            email: p.email,
+            communityId: c!.id,
+            archivedAt: p.archived ? new Date() : null,
+          })),
+        )
         .returning()
     : [];
   return { communityId: c!.id, churchId: ch!.id, people: ps };

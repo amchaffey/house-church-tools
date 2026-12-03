@@ -199,7 +199,9 @@ export async function replanAfterPatternChange(db: Db, communityId: string, befo
   const future = await db
     .select()
     .from(meeting)
-    .where(and(eq(meeting.communityId, communityId), eq(meeting.status, 'planned'), gt(meeting.startsAt, now), isNotNull(meeting.patternDate)));
+    .where(
+      and(eq(meeting.communityId, communityId), eq(meeting.status, 'planned'), gt(meeting.startsAt, now), isNotNull(meeting.patternDate)),
+    );
   for (const m of future) {
     const [y, mo, d] = m.patternDate!.split('-').map(Number);
     const [sh = 18, sm = 30] = before.startTime.split(':').map(Number);

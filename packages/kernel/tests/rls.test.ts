@@ -24,7 +24,11 @@ describe.skipIf(!ready)('row level security as a non-superuser', () => {
           with check (community_id = nullif(current_setting('app.community_id', true), '')::uuid)`),
     );
     await t.setupRole(); // grants on the new schema
-    await t.admin.execute(sql.raw(`insert into "${schema}"."thing" (community_id, label) values ('${seed.communityId}','mine'), ('${other.communityId}','theirs')`));
+    await t.admin.execute(
+      sql.raw(
+        `insert into "${schema}"."thing" (community_id, label) values ('${seed.communityId}','mine'), ('${other.communityId}','theirs')`,
+      ),
+    );
   });
   afterAll(async () => {
     await t.admin.execute(sql.raw(`drop schema "${schema}" cascade`));

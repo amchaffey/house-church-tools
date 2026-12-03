@@ -4,14 +4,14 @@ import { evaluateCan } from '@hct/contracts';
 import { effectiveMode, loadGrants } from '@hct/kernel';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
-import { serveStatic } from 'hono/bun';
+import type { MiddlewareHandler } from 'hono';
 import { existsSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
 import { community, eq, person } from '@hct/kernel-sdk/db';
 
 const NOT_AVAILABLE = { message: 'Not available to you' };
 
-export function createApp(kernel: Kernel, opts: { webDist?: string } = {}) {
+export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?: (o: { root: string }) => MiddlewareHandler } = {}) {
   const app = new Hono();
   const prod = kernel.env.NODE_ENV === 'production';
 
@@ -102,8 +102,8 @@ export function createApp(kernel: Kernel, opts: { webDist?: string } = {}) {
 
   // Built SPA
   const dist = opts.webDist;
-  if (dist && existsSync(dist)) {
-    app.use('/*', serveStatic({ root: dist }));
+  if (dist && existsSync(dist) && opts.serveStatic) {
+    app.use('/*', opts.serveStatic({ root: dist }));
     app.get('*', async (c) => {
       if (c.req.path.startsWith('/api/')) return c.json({ message: 'Not found' }, 404);
       return c.html(await Bun.file(`${dist}/index.html`).text());

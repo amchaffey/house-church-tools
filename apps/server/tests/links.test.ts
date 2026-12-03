@@ -23,7 +23,11 @@ const mod = defineModule({
   id,
   permissions: { [`${id}.access`]: { label: 'Use' } },
   api: {
-    act: api.link('act').handler(async ({ context }) => ({ personId: context.link.personId, user: context.user?.personId ?? null, community: context.communityId })),
+    act: api.link('act').handler(async ({ context }) => ({
+      personId: context.link.personId,
+      user: context.user?.personId ?? null,
+      community: context.communityId,
+    })),
   },
 });
 const env = loadEnv({ DATABASE_URL: url, APP_SECRET: 'x'.repeat(40), APP_URL: 'http://localhost:3999' });
@@ -47,7 +51,10 @@ const call = async (token: string | null, cookie?: string) => {
 async function setup(mode: 'develop' | 'test' | 'live') {
   const [ch] = await db.insert(church).values({ name: 'L' }).returning();
   const [c] = await db.insert(communityTable).values({ churchId: ch!.id, name: 'L' }).returning();
-  const [p] = await db.insert(person).values({ firstName: 'P', lastName: 'L', email: `p-${crypto.randomUUID()}@t.example`, communityId: c!.id }).returning();
+  const [p] = await db
+    .insert(person)
+    .values({ firstName: 'P', lastName: 'L', email: `p-${crypto.randomUUID()}@t.example`, communityId: c!.id })
+    .returning();
   await db.insert(communityModule).values({ communityId: c!.id, moduleKey: id, enabled: true });
   await db.insert(moduleRelease).values({ module: id, mode }).onConflictDoUpdate({ target: moduleRelease.module, set: { mode } });
   const token = createLinks(kernel.linkKey, env.APP_URL, id).create({ action: 'act', personId: p!.id }).token;
@@ -77,7 +84,10 @@ describe.skipIf(!ready)('signed links on module APIs', () => {
   it('is honoured alongside a session, also for a church admin without a house church', async () => {
     const s = await setup('live');
     // church admin with no house church
-    const [admin] = await db.insert(person).values({ firstName: 'Ad', lastName: 'Min', email: `ad-${crypto.randomUUID()}@t.example`, communityId: null }).returning();
+    const [admin] = await db
+      .insert(person)
+      .values({ firstName: 'Ad', lastName: 'Min', email: `ad-${crypto.randomUUID()}@t.example`, communityId: null })
+      .returning();
     await db.insert(grant).values({ communityId: null, personId: admin!.id, permission: 'church.admin' });
     await createPasswordAccount(kernel.auth, admin!.id, db, 'password-123');
     const res = await kernel.auth.api.signInEmail({ body: { email: admin!.email!, password: 'password-123' }, returnHeaders: true });
@@ -86,7 +96,10 @@ describe.skipIf(!ready)('signed links on module APIs', () => {
     const r = await call(s.token, cookie);
     expect(r.ok && r.r).toMatchObject({ personId: s.p.id, user: null, community: s.c.id });
     // same house church member with a session: ctx.user and ctx.link are both set
-    const [m] = await db.insert(person).values({ firstName: 'M', lastName: 'M', email: `m-${crypto.randomUUID()}@t.example`, communityId: s.c.id }).returning();
+    const [m] = await db
+      .insert(person)
+      .values({ firstName: 'M', lastName: 'M', email: `m-${crypto.randomUUID()}@t.example`, communityId: s.c.id })
+      .returning();
     await createPasswordAccount(kernel.auth, m!.id, db, 'password-123');
     const res2 = await kernel.auth.api.signInEmail({ body: { email: m!.email!, password: 'password-123' }, returnHeaders: true });
     const cookie2 = (res2.headers.getSetCookie?.() ?? []).map((c: string) => c.split(';')[0]).join('; ');
@@ -96,7 +109,10 @@ describe.skipIf(!ready)('signed links on module APIs', () => {
 
   it('lets a church admin through when their house church is archived', async () => {
     const s = await setup('live');
-    const [admin] = await db.insert(person).values({ firstName: 'Ad', lastName: 'Min', email: `ad-${crypto.randomUUID()}@t.example`, communityId: s.c.id }).returning();
+    const [admin] = await db
+      .insert(person)
+      .values({ firstName: 'Ad', lastName: 'Min', email: `ad-${crypto.randomUUID()}@t.example`, communityId: s.c.id })
+      .returning();
     await db.insert(grant).values({ communityId: null, personId: admin!.id, permission: 'church.admin' });
     await createPasswordAccount(kernel.auth, admin!.id, db, 'password-123');
     await db.update(communityTable).set({ archivedAt: new Date() }).where(eq(communityTable.id, s.c.id));
@@ -104,9 +120,16 @@ describe.skipIf(!ready)('signed links on module APIs', () => {
     const headers = new Headers({ cookie: (res.headers.getSetCookie?.() ?? []).map((c: string) => c.split(';')[0]).join('; ') });
     expect(await kernel.sessionFromHeaders(headers)).toMatchObject({ personId: admin!.id, communityId: null });
     // an ordinary member of the archived house church is still locked out
-    const [m] = await db.insert(person).values({ firstName: 'M', lastName: 'M', email: `m-${crypto.randomUUID()}@t.example`, communityId: s.c.id }).returning();
+    const [m] = await db
+      .insert(person)
+      .values({ firstName: 'M', lastName: 'M', email: `m-${crypto.randomUUID()}@t.example`, communityId: s.c.id })
+      .returning();
     await createPasswordAccount(kernel.auth, m!.id, db, 'password-123');
     const res2 = await kernel.auth.api.signInEmail({ body: { email: m!.email!, password: 'password-123' }, returnHeaders: true });
-    expect(await kernel.sessionFromHeaders(new Headers({ cookie: (res2.headers.getSetCookie?.() ?? []).map((c: string) => c.split(';')[0]).join('; ') }))).toBeNull();
+    expect(
+      await kernel.sessionFromHeaders(
+        new Headers({ cookie: (res2.headers.getSetCookie?.() ?? []).map((c: string) => c.split(';')[0]).join('; ') }),
+      ),
+    ).toBeNull();
   });
 });

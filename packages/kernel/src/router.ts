@@ -243,7 +243,8 @@ export const kernelRouter = {
           .select({ id: person.id })
           .from(person)
           .where(and(inArray(person.id, ids), eq(person.communityId, context.communityId)));
-        if (found.length !== ids.length) throw new ORPCError('BAD_REQUEST', { message: 'Everyone in a group must be in this house church' });
+        if (found.length !== ids.length)
+          throw new ORPCError('BAD_REQUEST', { message: 'Everyone in a group must be in this house church' });
       }
       await db.transaction(async (tx) => {
         await tx.delete(groupMember).where(eq(groupMember.groupId, g.id));
@@ -485,7 +486,9 @@ export const kernelRouter = {
         }),
       )
       .handler(async ({ context, input }) => {
-        const r = await createCommunity(context.kernel.db, context.kernel.registry, input, { reservedEmails: context.kernel.reservedEmails() });
+        const r = await createCommunity(context.kernel.db, context.kernel.registry, input, {
+          reservedEmails: context.kernel.reservedEmails(),
+        });
         for (const pid of r.adminPersonIds) await sendInvite(context.kernel, pid);
         return r;
       }),

@@ -1,5 +1,18 @@
 import type { Db } from '@hct/kernel-sdk';
-import { and, church, community, communityModule, eq, grant, group, groupMember, listItem, moduleSeeded, person, sql } from '@hct/kernel-sdk/db';
+import {
+  and,
+  church,
+  community,
+  communityModule,
+  eq,
+  grant,
+  group,
+  groupMember,
+  listItem,
+  moduleSeeded,
+  person,
+  sql,
+} from '@hct/kernel-sdk/db';
 import { ORPCError } from '@orpc/server';
 import type { ModuleRegistry } from './registry.ts';
 
@@ -52,12 +65,7 @@ export interface NewCommunity {
 }
 
 /** Creates a house church with Everyone/Admins/Leaders, the default grants and lists. Returns ids (invites are the caller's job). */
-export async function createCommunity(
-  db: Db,
-  registry: ModuleRegistry,
-  input: NewCommunity,
-  opts: { reservedEmails?: string[] } = {},
-) {
+export async function createCommunity(db: Db, registry: ModuleRegistry, input: NewCommunity, opts: { reservedEmails?: string[] } = {}) {
   const reserved = new Set((opts.reservedEmails ?? []).map((e) => e.toLowerCase()));
   // Validate every admin before anything is created: no people from another house church, no reserved emails for new people.
   for (const a of input.admins ?? []) {

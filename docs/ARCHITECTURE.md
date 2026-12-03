@@ -47,6 +47,13 @@ Production is one Fly machine (app + Postgres 18 on a 1 GB volume) with auto sto
 church's pattern, every module's `jobs[].sweep(ctx, now)` per enabled house church, then dispatches pending events. Everything is idempotent.
 pg-boss is used only for `ctx.jobs.enqueue` (retries).
 
+## Database roles and RLS
+
+Migrations (`scripts/migrate.ts`, run by the entrypoint as the Postgres superuser over the unix socket) apply `migrations/`, FORCE row level security on every
+community table, and create the login role `hct_app` (NOSUPERUSER NOBYPASSRLS, owns nothing; grants and default privileges for all app schemas, own `pgboss` schema).
+The app runs as its own OS user with `hct_app` over TCP (password from `APP_DB_PASSWORD` or generated on the volume) and refuses to boot in production on a role that bypasses RLS.
+Production also refuses to boot with a default/short `APP_SECRET` or missing `APP_URL`/`WAKE_SECRET`. Link signing uses HMAC(APP_SECRET, 'hct-links').
+
 ## Auth
 
 Better Auth on Drizzle (schema `core`: user, session, account, verification). Public sign-up is closed: accounts come from an invite link (works once,
