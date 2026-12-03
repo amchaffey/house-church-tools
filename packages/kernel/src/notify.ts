@@ -65,13 +65,26 @@ export interface NotifyDeps {
   mailer: Mailer;
 }
 
-export function createNotify(deps: NotifyDeps, communityId: string | null): NotifyService {
+/** Kernel emails a module may send through ctx.notify (everything else under identity./meetings. is the kernel's own). */
+export const MODULE_SENDABLE_KERNEL_KEYS = new Set<string>(['meetings.cancelled']);
+
+const STRICTNESS: Record<ReleaseMode, number> = { develop: 0, test: 1, live: 2 };
+/** The more restrictive of two release modes (develop < test < live). */
+export const stricterMode = (a: ReleaseMode, b: ReleaseMode): ReleaseMode => (STRICTNESS[a] <= STRICTNESS[b] ? a : b);
+
+/**
+ * `callerModuleId` is the module whose ctx is sending (omit for the kernel itself). A module may send only its own
+ * `<module>.*` emails plus MODULE_SENDABLE_KERNEL_KEYS, and the stricter of the caller's and the template owner's release mode applies.
+ */
+export function createNotify(deps: NotifyDeps, communityId: string | null, callerModuleId?: string): NotifyService {
   const { registry } = deps;
   return {
     async send(templateKey, to, props) {
       const found = registry.email(templateKey);
       if (!found) throw new Error(`Unknown email "${templateKey}": register it in the module manifest (emails)`);
-      return sendEmail(deps, communityId, found.moduleId, found.def, Array.isArray(to) ? to : [to], props);
+      if (callerModuleId && !templateKey.startsWith(`${callerModuleId}.`) && !MODULE_SENDABLE_KERNEL_KEYS.has(templateKey))
+        throw new Error(`Module "${callerModuleId}" may not send "${templateKey}" (only "${callerModuleId}.*" emails)`);
+      return sendEmail(deps, communityId, found.moduleId, found.def, Array.isArray(to) ? to : [to], props, callerModuleId);
     },
   };
 }
@@ -83,6 +96,7 @@ async function sendEmail(
   def: EmailDef<any>,
   to: Recipient[],
   rawProps: unknown,
+  callerModuleId?: string,
 ): Promise<SendResult[]> {
   const { db, env, mailer } = deps;
   const props = def.props.parse(rawProps ?? {});
@@ -90,7 +104,11 @@ async function sendEmail(
   const communityName = c?.name ?? 'House Church';
   const cfg = (communityId ? (await getEmailConfig(db, communityId))[def.key] : undefined) ?? {};
   const [rel] = await db.select().from(moduleRelease).where(eq(moduleRelease.module, moduleId));
-  const mode: ReleaseMode = effectiveMode(moduleId, rel?.mode);
+  let mode: ReleaseMode = effectiveMode(moduleId, rel?.mode);
+  if (callerModuleId && callerModuleId !== moduleId) {
+    const [crel] = await db.select().from(moduleRelease).where(eq(moduleRelease.module, callerModuleId));
+    mode = stricterMode(mode, effectiveMode(callerModuleId, crel?.mode));
+  }
   const policy = sideEffectPolicy(mode);
   const results: SendResult[] = [];
 
@@ -106,7 +124,7 @@ async function sendEmail(
       const [p] = await db
         .select()
         .from(person)
-        .where(and(eq(person.id, r.personId)));
+        .where(and(eq(person.id, r.personId), communityId ? eq(person.communityId, communityId) : undefined));
       email = p?.email ?? null;
       name = p ? `${p.firstName} ${p.lastName}` : '';
       first = p?.firstName ?? '';
@@ -141,7 +159,12 @@ async function sendEmail(
     });
     const html = await render(element);
     const text = await render(element, { plainText: true });
-    const base = { kind: 'email' as const, moduleKey: moduleId, communityId, meta: { template: def.key, originalTo: email } };
+    const base = {
+      kind: 'email' as const,
+      moduleKey: callerModuleId ?? moduleId,
+      communityId,
+      meta: { template: def.key, originalTo: email },
+    };
 
     if (policy === 'hold' || (policy === 'developer-only' && !env.DEVELOPER_EMAIL)) {
       await db.insert(outbox).values({ ...base, status: 'held', toAddress: email, subject, body: html });

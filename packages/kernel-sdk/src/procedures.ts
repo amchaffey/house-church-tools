@@ -24,10 +24,20 @@ export const api = {
   /**
    * Signed-in user holding `permission`. `scope` optionally derives a scope key from the input
    * (e.g. the schedule type id): the user then needs the permission for that scope (or unscoped).
+   *
+   * ORDER: the permission check runs BEFORE `.input(...)` validation, so `scope` receives the RAW, unvalidated input
+   * (possibly undefined or the wrong shape). Read it defensively (`(i) => i?.scheduleKey`); if `scope` throws, the request is
+   * refused with FORBIDDEN. Never trust a scope derived from the input beyond this gate: re-check inside the handler with the
+   * validated input when the real scope depends on a stored record (`await context.assertCan(permission, record.scheduleKey)`).
    */
   can: (permission: string, opts?: { scope?: (input: any) => string | undefined }) =>
     authed.use(async ({ context, next }, input) => {
-      const scope = opts?.scope?.(input);
+      let scope: string | undefined;
+      try {
+        scope = opts?.scope?.(input);
+      } catch {
+        throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+      }
       if (!(await context.can(permission, scope))) {
         throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
       }

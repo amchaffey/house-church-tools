@@ -1,6 +1,6 @@
 import type { MeetingSummary } from '@hct/contracts';
 import type { Db, MeetingsService, NotifyService } from '@hct/kernel-sdk';
-import { and, asc, community, eq, gte, listItem, lte, meeting, ne, person, isNull } from '@hct/kernel-sdk/db';
+import { and, asc, community, eq, gt, gte, isNotNull, listItem, lte, meeting, ne, person, isNull } from '@hct/kernel-sdk/db';
 
 const map = (r: typeof meeting.$inferSelect): MeetingSummary => ({
   id: r.id,
@@ -131,11 +131,11 @@ export function planMeetings(
   },
   now: Date,
   weeks = 8,
-): { startsAt: Date; endsAt: Date }[] {
+): { startsAt: Date; endsAt: Date; patternDate: string }[] {
   const [sh = 18, sm = 30] = c.startTime.split(':').map(Number);
   const [eh = 21, em = 30] = c.endTime.split(':').map(Number);
   const anchor = c.patternStart ? new Date(`${c.patternStart}T00:00:00Z`) : null;
-  const out: { startsAt: Date; endsAt: Date }[] = [];
+  const out: { startsAt: Date; endsAt: Date; patternDate: string }[] = [];
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   for (let i = 0; i < weeks * 7; i++) {
     const day = new Date(today.getTime() + i * 86400000);
@@ -151,12 +151,16 @@ export function planMeetings(
       d = day.getUTCDate();
     const startsAt = zonedToUtc(y, m, d, sh, sm, c.timezone);
     const endsAt = zonedToUtc(y, m, d, eh, em, c.timezone);
-    if (endsAt > now) out.push({ startsAt, endsAt });
+    const patternDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    if (endsAt > now) out.push({ startsAt, endsAt, patternDate });
   }
   return out;
 }
 
-/** Idempotent sweep: create the upcoming meetings for one community (existing starts are skipped). */
+/**
+ * Idempotent sweep: create the upcoming meetings for one community. Each planned slot is keyed by its pattern date
+ * (`pattern_date`), so a meeting that was moved or cancelled is never recreated at its original date.
+ */
 export async function ensureUpcomingMeetings(db: Db, communityId: string, now: Date, weeks = 8): Promise<number> {
   const [c] = await db.select().from(community).where(eq(community.id, communityId));
   if (!c || c.archivedAt) return 0;
@@ -165,7 +169,46 @@ export async function ensureUpcomingMeetings(db: Db, communityId: string, now: D
   const res = await db
     .insert(meeting)
     .values(planned.map((p) => ({ communityId, ...p, kind: 'regular' })))
-    .onConflictDoNothing()
+    .onConflictDoNothing() // either unique key: same start, or same pattern date (moved meeting)
     .returning({ id: meeting.id });
   return res.length;
+}
+
+export type MeetingPattern = Pick<
+  typeof community.$inferSelect,
+  'timezone' | 'meetingWeekday' | 'startTime' | 'endTime' | 'everyNWeeks' | 'patternStart' | 'patternEnd'
+>;
+export const patternChanged = (a: MeetingPattern, b: MeetingPattern) =>
+  a.timezone !== b.timezone ||
+  a.meetingWeekday !== b.meetingWeekday ||
+  a.startTime !== b.startTime ||
+  a.endTime !== b.endTime ||
+  a.everyNWeeks !== b.everyNWeeks ||
+  a.patternStart !== b.patternStart ||
+  a.patternEnd !== b.patternEnd;
+
+/**
+ * After the pattern changed: cancel the future meetings the sweep created from the OLD pattern that nobody has touched
+ * (still at their original time, no title/location/note, regular kind) and that the new pattern no longer plans.
+ * No emails. Their pattern date is cleared so a new slot on that date can be created. Then plan the new pattern.
+ */
+export async function replanAfterPatternChange(db: Db, communityId: string, before: MeetingPattern, now: Date, weeks = 8) {
+  const [c] = await db.select().from(community).where(eq(community.id, communityId));
+  if (!c) return;
+  const keep = new Set(planMeetings(c, now, weeks).map((p) => p.startsAt.getTime()));
+  const future = await db
+    .select()
+    .from(meeting)
+    .where(
+      and(eq(meeting.communityId, communityId), eq(meeting.status, 'planned'), gt(meeting.startsAt, now), isNotNull(meeting.patternDate)),
+    );
+  for (const m of future) {
+    const [y, mo, d] = m.patternDate!.split('-').map(Number);
+    const [sh = 18, sm = 30] = before.startTime.split(':').map(Number);
+    const original = zonedToUtc(y!, mo!, d!, sh, sm, before.timezone).getTime();
+    const untouched = m.startsAt.getTime() === original && !m.title && !m.location && !m.note && m.kind === 'regular';
+    if (!untouched || keep.has(m.startsAt.getTime())) continue;
+    await db.update(meeting).set({ status: 'cancelled', patternDate: null }).where(eq(meeting.id, m.id));
+  }
+  await ensureUpcomingMeetings(db, communityId, now, weeks);
 }

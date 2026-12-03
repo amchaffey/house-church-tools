@@ -1,5 +1,5 @@
 # ONE machine runs the app and Postgres 18 on a 1 GB volume. It sleeps when idle.
-# Secrets (fly secrets set ...): APP_URL, APP_SECRET, DEVELOPER_EMAIL, CHURCH_ADMIN_EMAIL, WAKE_SECRET,
+# Secrets (fly secrets set ...): APP_URL, APP_SECRET (32+ random bytes), WAKE_SECRET (required), APP_DB_PASSWORD (optional: generated on the volume if unset), DEVELOPER_EMAIL, CHURCH_ADMIN_EMAIL,
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM
 # IPs: use the shared IPv4 only (`fly ips list`; do not allocate a dedicated IPv4).
 # Hourly wake-up (scheduled machine that just calls the app, which runs every module's sweeps):
@@ -7,6 +7,9 @@
 #     -- curl -fsS -X POST -H "x-wake-secret: $WAKE_SECRET" https://house-church-tools.fly.dev/internal/wake
 app = "house-church-tools"
 primary_region = "ord"
+# Long enough for the app to stop and `pg_ctl stop -m fast` to finish before Fly kills the machine (top level, not under a section).
+kill_signal = "SIGTERM"
+kill_timeout = 30
 
 [build]
   dockerfile = "Dockerfile"
@@ -37,7 +40,3 @@ primary_region = "ord"
 [[vm]]
   size = "shared-cpu-1x"
   memory = "512mb"
-
-# Long enough for the app to stop and `pg_ctl stop -m fast` to finish before Fly kills the machine.
-kill_signal = "SIGTERM"
-kill_timeout = 30
