@@ -7,7 +7,7 @@ import type { RegisteredModuleUi } from '@hct/kernel-sdk/client';
 
 // import agenda from '@hct/module-agenda/ui';
 // import calendar from '@hct/module-calendar/ui';
-// import meals from '@hct/module-meals/ui';
+import meals from '@hct/module-meals/ui';
 // import ministryMap from '@hct/module-ministry-map/ui';
 // import people from '@hct/module-people/ui';
 // import pipeline from '@hct/module-pipeline/ui';
@@ -19,7 +19,7 @@ import scheduling from '@hct/module-scheduling/ui';
 export const moduleUis: RegisteredModuleUi[] = [
   // { id: 'agenda', ui: agenda },
   // { id: 'calendar', ui: calendar },
-  // { id: 'meals', ui: meals },
+  { id: 'meals', ui: meals },
   // { id: 'ministry-map', ui: ministryMap },
   // { id: 'people', ui: people },
   // { id: 'pipeline', ui: pipeline },
