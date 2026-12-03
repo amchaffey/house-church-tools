@@ -5,7 +5,12 @@ import { meeting } from './schema.ts';
 
 /** Provider of calendar.events: every Agenda meeting in range, with invitees' login emails. */
 export async function calendarEvents(input: { range: { from: Date; to: Date } }, ctx: ModuleContext) {
-  const rows = await ctx.tx((tx) => tx.select().from(meeting).where(and(gte(meeting.startsAt, input.range.from), lte(meeting.startsAt, input.range.to))));
+  const rows = await ctx.tx((tx) =>
+    tx
+      .select()
+      .from(meeting)
+      .where(and(gte(meeting.startsAt, input.range.from), lte(meeting.startsAt, input.range.to))),
+  );
   const out = [];
   for (const m of rows) {
     const ids = await ctx.tx((tx) => inviteesOf(ctx, tx, m.id));

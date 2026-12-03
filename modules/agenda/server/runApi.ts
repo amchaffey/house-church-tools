@@ -31,7 +31,14 @@ export const runApi = {
           .from(item)
           .where(and(eq(item.status, 'open')))
           .orderBy(asc(item.createdAt));
-        const review = (await viewItems(context, tx, v, prevRows.filter((r) => r.meetingId !== m.id))).map((i) => ({
+        const review = (
+          await viewItems(
+            context,
+            tx,
+            v,
+            prevRows.filter((r) => r.meetingId !== m.id),
+          )
+        ).map((i) => ({
           ...i,
           revisitDue: i.kind === 'deferred' && !!i.revisitOn && i.revisitOn <= dayOf(m.startsAt, tz),
         }));
@@ -49,9 +56,18 @@ export const runApi = {
             invitedCount: (await inviteesOf(context, tx, m.id)).length,
           },
           now: context.now(),
-          agenda: topics.filter((t) => t.status === 'agenda' && t.kind === 'topic').sort((a, b) => (a.agendaOrder ?? 0) - (b.agendaOrder ?? 0)),
+          agenda: topics
+            .filter((t) => t.status === 'agenda' && t.kind === 'topic')
+            .sort((a, b) => (a.agendaOrder ?? 0) - (b.agendaOrder ?? 0)),
           highlights: topics.filter((t) => t.kind === 'highlight'),
-          notes: notes.map((n) => ({ id: n.id, step: n.step, topicId: n.topicId, at: n.at, body: n.body, authorName: names.get(n.authorId) ?? 'Someone' })),
+          notes: notes.map((n) => ({
+            id: n.id,
+            step: n.step,
+            topicId: n.topicId,
+            at: n.at,
+            body: n.body,
+            authorName: names.get(n.authorId) ?? 'Someone',
+          })),
           newItems: await viewItems(context, tx, v, newRows),
           review,
           mapAccess,
@@ -87,10 +103,19 @@ export const runApi = {
       const v = await viewerOf(context);
       return context.tx(async (tx) => {
         const m = await loadMeeting(context, tx, v, input.meetingId);
-        if (!['in_progress', 'closed'].includes(m.status)) throw new ORPCError('BAD_REQUEST', { message: 'Notes open when the meeting starts' });
+        if (!['in_progress', 'closed'].includes(m.status))
+          throw new ORPCError('BAD_REQUEST', { message: 'Notes open when the meeting starts' });
         const [row] = await tx
           .insert(note)
-          .values({ communityId: context.communityId, meetingId: m.id, step: input.step, topicId: input.topicId ?? null, body: input.body, authorId: v.personId, at: context.now() })
+          .values({
+            communityId: context.communityId,
+            meetingId: m.id,
+            step: input.step,
+            topicId: input.topicId ?? null,
+            body: input.body,
+            authorId: v.personId,
+            at: context.now(),
+          })
           .returning();
         return { id: row!.id };
       });
@@ -122,8 +147,18 @@ export const runApi = {
         const rows = await tx.select().from(note).where(eq(note.meetingId, m.id)).orderBy(asc(note.at));
         const hidden = v.lead
           ? new Set<string>()
-          : new Set((await tx.select({ id: topic.id }).from(topic).where(and(eq(topic.meetingId, m.id), eq(topic.leadersOnly, true)))).map((t) => t.id));
-        const names = await nameMap(context, rows.map((r) => r.authorId));
+          : new Set(
+              (
+                await tx
+                  .select({ id: topic.id })
+                  .from(topic)
+                  .where(and(eq(topic.meetingId, m.id), eq(topic.leadersOnly, true)))
+              ).map((t) => t.id),
+            );
+        const names = await nameMap(
+          context,
+          rows.map((r) => r.authorId),
+        );
         return rows
           .filter((r) => !r.topicId || !hidden.has(r.topicId))
           .map((n) => ({ id: n.id, step: n.step, at: n.at, body: n.body, authorName: names.get(n.authorId) ?? 'Someone' }));
@@ -140,10 +175,26 @@ export const runApi = {
       const res = await context.tx(async (tx) => {
         const [m] = await tx.select().from(meeting).where(eq(meeting.id, input.meetingId));
         if (!m || m.status !== 'in_progress') throw new ORPCError('BAD_REQUEST', { message: 'The meeting is not in progress' });
-        const items = await tx.select().from(item).where(and(eq(item.meetingId, m.id), eq(item.status, 'open')));
-        const ppl = items.length ? await tx.select().from(itemPerson).where(inArray(itemPerson.itemId, items.map((i) => i.id))) : [];
+        const items = await tx
+          .select()
+          .from(item)
+          .where(and(eq(item.meetingId, m.id), eq(item.status, 'open')));
+        const ppl = items.length
+          ? await tx
+              .select()
+              .from(itemPerson)
+              .where(
+                inArray(
+                  itemPerson.itemId,
+                  items.map((i) => i.id),
+                ),
+              )
+          : [];
         const bad = items.filter((i) => !ppl.some((p) => p.itemId === i.id) || !(i.dueOn ?? i.revisitOn));
-        if (bad.length) throw new ORPCError('BAD_REQUEST', { message: `Every outbox item needs a person and a date: ${bad.map((b) => b.title).join(', ')}` });
+        if (bad.length)
+          throw new ORPCError('BAD_REQUEST', {
+            message: `Every outbox item needs a person and a date: ${bad.map((b) => b.title).join(', ')}`,
+          });
         const now = context.now();
         const st = structuredClone(m.stepTimes);
         if (st.current && st.steps[st.current]?.startedAt) {
@@ -152,7 +203,10 @@ export const runApi = {
           s.startedAt = null;
         }
         st.current = null;
-        await tx.update(topic).set({ status: 'next' }).where(and(eq(topic.meetingId, m.id), eq(topic.status, 'inbox'), eq(topic.kind, 'topic')));
+        await tx
+          .update(topic)
+          .set({ status: 'next' })
+          .where(and(eq(topic.meetingId, m.id), eq(topic.status, 'inbox'), eq(topic.kind, 'topic')));
         await tx.update(meeting).set({ status: 'closed', closedAt: now, stepTimes: st }).where(eq(meeting.id, m.id));
         const n = await nextLiveMeeting(tx, m);
         if (n) await carryForward(context, tx, n);
@@ -165,8 +219,21 @@ export const runApi = {
         const lead = (await context.personCan(personId, 'agenda.lead')) || (await context.personCan(personId, 'agenda.manage'));
         const lines = res.views
           .filter((i) => lead || !i.leadersOnly)
-          .map((i) => ({ title: i.title, people: i.people.map((p) => p.name).join(', '), due: (i.dueOn ?? i.revisitOn) ? fmtDay((i.dueOn ?? i.revisitOn) as string) : null }));
-        if (await sendOnce(context, { template: 'agenda.recap', recipientId: personId, subjectId: res.m.id, day: 'closed', props: { ...meetingBase(res.m, tz), items: lines } })) emailed++;
+          .map((i) => ({
+            title: i.title,
+            people: i.people.map((p) => p.name).join(', '),
+            due: (i.dueOn ?? i.revisitOn) ? fmtDay((i.dueOn ?? i.revisitOn) as string) : null,
+          }));
+        if (
+          await sendOnce(context, {
+            template: 'agenda.recap',
+            recipientId: personId,
+            subjectId: res.m.id,
+            day: 'closed',
+            props: { ...meetingBase(res.m, tz), items: lines },
+          })
+        )
+          emailed++;
       }
       return { emailed };
     }),

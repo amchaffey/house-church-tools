@@ -90,9 +90,7 @@ export async function viewItems(ctx: ModuleContext, tx: Db, v: Viewer, rows: Ite
           name: p.groupId ? (groupNames.get(p.groupId) ?? 'Group') : (names.get(p.personId as string) ?? 'Someone'),
           role: p.role,
         })),
-      latestUpdate: ups[0]
-        ? { body: ups[0].body, authorName: names.get(ups[0].authorId) ?? 'Someone', createdAt: ups[0].createdAt }
-        : null,
+      latestUpdate: ups[0] ? { body: ups[0].body, authorName: names.get(ups[0].authorId) ?? 'Someone', createdAt: ups[0].createdAt } : null,
       updatesCount: ups.length,
       mine,
     });
@@ -116,7 +114,12 @@ export async function itemPeopleIds(ctx: ModuleContext, tx: Db, itemId: string, 
   const rows = await tx.select().from(itemPerson).where(eq(itemPerson.itemId, itemId));
   const sel = roles ? rows.filter((r) => roles.includes(r.role)) : rows;
   const ids = new Set(sel.flatMap((r) => (r.personId ? [r.personId] : [])));
-  for (const p of await membersOfGroups(ctx, tx, sel.flatMap((r) => (r.groupId ? [r.groupId] : [])))) ids.add(p);
+  for (const p of await membersOfGroups(
+    ctx,
+    tx,
+    sel.flatMap((r) => (r.groupId ? [r.groupId] : [])),
+  ))
+    ids.add(p);
   return [...ids];
 }
 
@@ -138,4 +141,3 @@ export async function writeItemPeople(
     })),
   );
 }
-

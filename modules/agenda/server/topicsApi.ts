@@ -78,7 +78,8 @@ export const topicApi = {
       await context.tx(async (tx) => {
         const { t, m } = await loadTopic(context, tx, v, input.id);
         const own = t.authorId === v.personId && m.status === 'scheduled';
-        if (!own && !v.manage) throw new ORPCError('FORBIDDEN', { message: 'You can withdraw your own topic until the agenda is published' });
+        if (!own && !v.manage)
+          throw new ORPCError('FORBIDDEN', { message: 'You can withdraw your own topic until the agenda is published' });
         await tx.update(topic).set({ status: 'withdrawn', agendaOrder: null }).where(eq(topic.id, t.id));
         await tx.delete(pick).where(eq(pick.topicId, t.id));
       });
@@ -92,7 +93,10 @@ export const topicApi = {
       await context.tx(async (tx) => {
         const { t } = await loadTopic(context, tx, v, input.id);
         if (input.on)
-          await tx.insert(topicSupport).values({ communityId: context.communityId, topicId: t.id, personId: v.personId }).onConflictDoNothing();
+          await tx
+            .insert(topicSupport)
+            .values({ communityId: context.communityId, topicId: t.id, personId: v.personId })
+            .onConflictDoNothing();
         else await tx.delete(topicSupport).where(and(eq(topicSupport.topicId, t.id), eq(topicSupport.personId, v.personId)));
       });
     }),
@@ -123,11 +127,16 @@ export const topicApi = {
             .select({ id: topic.id, leadersOnly: topic.leadersOnly })
             .from(topic)
             .where(and(eq(topic.meetingId, m.id), inArray(topic.id, ids), inArray(topic.status, ['inbox', 'agenda'])));
-          if (ok.length !== ids.length || ok.some((o) => o.leadersOnly && !v.lead)) throw new ORPCError('BAD_REQUEST', { message: 'Pick topics from the inbox' });
+          if (ok.length !== ids.length || ok.some((o) => o.leadersOnly && !v.lead))
+            throw new ORPCError('BAD_REQUEST', { message: 'Pick topics from the inbox' });
         }
         await tx.delete(pick).where(and(eq(pick.meetingId, m.id), eq(pick.personId, v.personId)));
         if (ids.length)
-          await tx.insert(pick).values(ids.map((topicId, i) => ({ communityId: context.communityId, meetingId: m.id, personId: v.personId, topicId, rank: i + 1 })));
+          await tx
+            .insert(pick)
+            .values(
+              ids.map((topicId, i) => ({ communityId: context.communityId, meetingId: m.id, personId: v.personId, topicId, rank: i + 1 })),
+            );
       });
     }),
 
@@ -161,7 +170,15 @@ export const topicApi = {
             .where(and(eq(emailLog.template, 'agenda.cant_make_it'), eq(emailLog.subjectId, m.id)));
           const pickers = await tx.select({ p: pick.personId }).from(pick).where(eq(pick.meetingId, m.id));
           return {
-            meeting: { id: m.id, title: m.title, startsAt: m.startsAt, status: m.status, picksDueOn: m.picksDueOn, finalizeDueOn: m.finalizeDueOn, noteTakerId: m.noteTakerId },
+            meeting: {
+              id: m.id,
+              title: m.title,
+              startsAt: m.startsAt,
+              status: m.status,
+              picksDueOn: m.picksDueOn,
+              finalizeDueOn: m.finalizeDueOn,
+              noteTakerId: m.noteTakerId,
+            },
             today: dayOf(context.now(), tz),
             agenda,
             inbox,
@@ -174,19 +191,29 @@ export const topicApi = {
       }),
     save: api
       .can('agenda.manage')
-      .input(z.object({ meetingId: z.string(), agenda: z.array(z.object({ id: z.string(), minutes: z.number().int().min(0).max(240).nullable() })), noteTakerId: z.string().nullable() }))
+      .input(
+        z.object({
+          meetingId: z.string(),
+          agenda: z.array(z.object({ id: z.string(), minutes: z.number().int().min(0).max(240).nullable() })),
+          noteTakerId: z.string().nullable(),
+        }),
+      )
       .handler(async ({ context, input }) => {
         const v = await viewerOf(context);
         requireManage(v);
         await context.tx(async (tx) => {
           const [m] = await tx.select().from(meeting).where(eq(meeting.id, input.meetingId));
-          if (!m || m.status !== 'scheduled') throw new ORPCError('BAD_REQUEST', { message: 'The agenda can only be changed before it is published' });
+          if (!m || m.status !== 'scheduled')
+            throw new ORPCError('BAD_REQUEST', { message: 'The agenda can only be changed before it is published' });
           await tx
             .update(topic)
             .set({ status: 'inbox', agendaOrder: null })
             .where(and(eq(topic.meetingId, m.id), eq(topic.status, 'agenda')));
           for (const [i, a] of input.agenda.entries())
-            await tx.update(topic).set({ status: 'agenda', agendaOrder: i, minutes: a.minutes }).where(and(eq(topic.id, a.id), eq(topic.meetingId, m.id)));
+            await tx
+              .update(topic)
+              .set({ status: 'agenda', agendaOrder: i, minutes: a.minutes })
+              .where(and(eq(topic.id, a.id), eq(topic.meetingId, m.id)));
           await tx.update(meeting).set({ noteTakerId: input.noteTakerId }).where(eq(meeting.id, m.id));
         });
       }),

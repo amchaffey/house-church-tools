@@ -68,9 +68,7 @@ export const TopicInput = z.object({
 });
 
 export const PersonRole = z.enum(['owner', 'communicator', 'receiver']);
-export const ItemPeople = z.array(
-  z.object({ kind: z.enum(['person', 'group']), id: z.string(), role: PersonRole.default('owner') }),
-);
+export const ItemPeople = z.array(z.object({ kind: z.enum(['person', 'group']), id: z.string(), role: PersonRole.default('owner') }));
 export const ItemInput = z.object({
   kind: z.enum(ITEM_KINDS),
   title: z.string().trim().min(1).max(300),

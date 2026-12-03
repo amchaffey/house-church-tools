@@ -10,7 +10,9 @@ import { item, itemUpdate } from './schema.ts';
 const Id = z.object({ id: z.string() });
 
 function datesFor(kind: string, input: { dueOn?: string | null; revisitOn?: string | null }) {
-  return kind === 'deferred' ? { dueOn: null, revisitOn: input.revisitOn ?? input.dueOn ?? null } : { dueOn: input.dueOn ?? null, revisitOn: null };
+  return kind === 'deferred'
+    ? { dueOn: null, revisitOn: input.revisitOn ?? input.dueOn ?? null }
+    : { dueOn: input.dueOn ?? null, revisitOn: null };
 }
 
 export const itemApi = {
@@ -32,21 +34,31 @@ export const itemApi = {
           const open = await myOpenItems(context, tx, v);
           rows = input.status && input.status !== 'open' ? [] : open;
           if (input.status && input.status !== 'open') {
-            const all = await viewItems(context, tx, v, await tx.select().from(item).where(eq(item.status, input.status)).orderBy(desc(item.createdAt)).limit(200));
+            const all = await viewItems(
+              context,
+              tx,
+              v,
+              await tx.select().from(item).where(eq(item.status, input.status)).orderBy(desc(item.createdAt)).limit(200),
+            );
             return all.filter((i) => i.mine && (!input.kind || i.kind === input.kind));
           }
         } else {
           rows = await tx
             .select()
             .from(item)
-            .where(and(input.status ? eq(item.status, input.status) : undefined, input.q ? ilike(item.title, `%${input.q.replace(/[%_]/g, '')}%`) : undefined))
+            .where(
+              and(
+                input.status ? eq(item.status, input.status) : undefined,
+                input.q ? ilike(item.title, `%${input.q.replace(/[%_]/g, '')}%`) : undefined,
+              ),
+            )
             .orderBy(desc(item.createdAt))
             .limit(300);
         }
         const views = await viewItems(context, tx, v, rows);
         return views
           .filter((i) => (!input.kind || i.kind === input.kind) && (!input.q || i.title.toLowerCase().includes(input.q.toLowerCase())))
-          .sort((a, b) => ((a.dueOn ?? a.revisitOn) ?? '9999').localeCompare((b.dueOn ?? b.revisitOn) ?? '9999'));
+          .sort((a, b) => (a.dueOn ?? a.revisitOn ?? '9999').localeCompare(b.dueOn ?? b.revisitOn ?? '9999'));
       });
     }),
 
@@ -58,8 +70,17 @@ export const itemApi = {
       return context.tx(async (tx) => {
         await canActOnItem(context, tx, v, input.id);
         const rows = await tx.select().from(itemUpdate).where(eq(itemUpdate.itemId, input.id)).orderBy(desc(itemUpdate.createdAt));
-        const names = await nameMap(context, rows.map((r) => r.authorId));
-        return rows.map((r) => ({ id: r.id, body: r.body, statusTo: r.statusTo, createdAt: r.createdAt, authorName: names.get(r.authorId) ?? 'Someone' }));
+        const names = await nameMap(
+          context,
+          rows.map((r) => r.authorId),
+        );
+        return rows.map((r) => ({
+          id: r.id,
+          body: r.body,
+          statusTo: r.statusTo,
+          createdAt: r.createdAt,
+          authorName: names.get(r.authorId) ?? 'Someone',
+        }));
       });
     }),
 
@@ -97,7 +118,8 @@ export const itemApi = {
       const v = await viewerOf(context);
       await context.tx(async (tx) => {
         const row = await canActOnItem(context, tx, v, input.id);
-        if (!v.manage && row.createdBy !== v.personId) throw new ORPCError('FORBIDDEN', { message: 'Only shepherds can edit someone else’s item' });
+        if (!v.manage && row.createdBy !== v.personId)
+          throw new ORPCError('FORBIDDEN', { message: 'Only shepherds can edit someone else’s item' });
         const kind = input.kind ?? row.kind;
         await tx
           .update(item)
@@ -105,7 +127,10 @@ export const itemApi = {
             kind,
             title: input.title ?? row.title,
             notes: input.notes ?? row.notes,
-            ...datesFor(kind, { dueOn: input.dueOn !== undefined ? input.dueOn : row.dueOn, revisitOn: input.revisitOn !== undefined ? input.revisitOn : row.revisitOn }),
+            ...datesFor(kind, {
+              dueOn: input.dueOn !== undefined ? input.dueOn : row.dueOn,
+              revisitOn: input.revisitOn !== undefined ? input.revisitOn : row.revisitOn,
+            }),
             receiverText: input.receiverText !== undefined ? input.receiverText : row.receiverText,
             leadersOnly: input.leadersOnly ?? row.leadersOnly,
           })
@@ -141,8 +166,13 @@ export const itemApi = {
       const v = await viewerOf(context);
       await context.tx(async (tx) => {
         const row = await canActOnItem(context, tx, v, input.id);
-        await tx.update(item).set(row.kind === 'deferred' ? { revisitOn: input.date } : { dueOn: input.date }).where(eq(item.id, row.id));
-        await tx.insert(itemUpdate).values({ communityId: context.communityId, itemId: row.id, authorId: v.personId, body: `Date changed to ${input.date}` });
+        await tx
+          .update(item)
+          .set(row.kind === 'deferred' ? { revisitOn: input.date } : { dueOn: input.date })
+          .where(eq(item.id, row.id));
+        await tx
+          .insert(itemUpdate)
+          .values({ communityId: context.communityId, itemId: row.id, authorId: v.personId, body: `Date changed to ${input.date}` });
       });
     }),
 
@@ -154,7 +184,9 @@ export const itemApi = {
       await context.tx(async (tx) => {
         const row = await canActOnItem(context, tx, v, input.id);
         await tx.update(item).set({ kind: 'deferred', dueOn: null, revisitOn: input.revisitOn }).where(eq(item.id, row.id));
-        await tx.insert(itemUpdate).values({ communityId: context.communityId, itemId: row.id, authorId: v.personId, body: `Deferred to ${input.revisitOn}` });
+        await tx
+          .insert(itemUpdate)
+          .values({ communityId: context.communityId, itemId: row.id, authorId: v.personId, body: `Deferred to ${input.revisitOn}` });
       });
     }),
 
@@ -166,7 +198,13 @@ export const itemApi = {
       await context.tx(async (tx) => {
         const row = await canActOnItem(context, tx, v, input.id);
         await tx.update(item).set({ status: 'dropped' }).where(eq(item.id, row.id));
-        await tx.insert(itemUpdate).values({ communityId: context.communityId, itemId: row.id, authorId: v.personId, body: input.note ?? 'Dropped', statusTo: 'dropped' });
+        await tx.insert(itemUpdate).values({
+          communityId: context.communityId,
+          itemId: row.id,
+          authorId: v.personId,
+          body: input.note ?? 'Dropped',
+          statusTo: 'dropped',
+        });
       });
     }),
 
@@ -177,7 +215,8 @@ export const itemApi = {
       const v = await viewerOf(context);
       await context.tx(async (tx) => {
         const row = await canActOnItem(context, tx, v, input.id);
-        if (!v.manage && row.createdBy !== v.personId) throw new ORPCError('FORBIDDEN', { message: 'Only shepherds can remove someone else’s item' });
+        if (!v.manage && row.createdBy !== v.personId)
+          throw new ORPCError('FORBIDDEN', { message: 'Only shepherds can remove someone else’s item' });
         await tx.delete(item).where(eq(item.id, row.id));
       });
     }),
@@ -194,5 +233,7 @@ export async function markDone(
   const row = await canActOnItem(context, tx, v as Viewer, itemId, v.personId);
   if (row.status !== 'open') return;
   await tx.update(item).set({ status: 'done', doneAt: context.now(), doneBy: v.personId }).where(eq(item.id, row.id));
-  await tx.insert(itemUpdate).values({ communityId: context.communityId, itemId: row.id, authorId: v.personId, body: note, statusTo: 'done' });
+  await tx
+    .insert(itemUpdate)
+    .values({ communityId: context.communityId, itemId: row.id, authorId: v.personId, body: note, statusTo: 'done' });
 }

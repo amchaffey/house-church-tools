@@ -120,7 +120,10 @@ export const pick = table(
       .references(() => topic.id, { onDelete: 'cascade' }),
     rank: integer('rank').notNull(),
   },
-  (t) => [unique('agenda_pick_rank_uq').on(t.meetingId, t.personId, t.rank), unique('agenda_pick_topic_uq').on(t.meetingId, t.personId, t.topicId)],
+  (t) => [
+    unique('agenda_pick_rank_uq').on(t.meetingId, t.personId, t.rank),
+    unique('agenda_pick_topic_uq').on(t.meetingId, t.personId, t.topicId),
+  ],
 );
 
 export const note = table(

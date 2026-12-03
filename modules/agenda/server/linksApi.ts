@@ -17,7 +17,9 @@ export const linkApi = {
         const row = await mine(context, tx, personId, id);
         if (row.status !== 'open') return;
         await tx.update(item).set({ status: 'done', doneAt: context.now(), doneBy: personId }).where(eq(item.id, row.id));
-        await tx.insert(itemUpdate).values({ communityId: context.communityId, itemId: row.id, authorId: personId, body: input.note ?? '', statusTo: 'done' });
+        await tx
+          .insert(itemUpdate)
+          .values({ communityId: context.communityId, itemId: row.id, authorId: personId, body: input.note ?? '', statusTo: 'done' });
       });
     }),
   updateInfo: api.link('update').handler(async ({ context }) => itemInfo(context)),
@@ -32,7 +34,12 @@ export const linkApi = {
       });
     }),
   cantInfo: api.link('cantmake').handler(async ({ context }) => {
-    const [m] = await context.tx((tx) => tx.select().from(meeting).where(eq(meeting.id, context.link.item ?? '')));
+    const [m] = await context.tx((tx) =>
+      tx
+        .select()
+        .from(meeting)
+        .where(eq(meeting.id, context.link.item ?? '')),
+    );
     if (!m) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
     return { title: m.title, startsAt: m.startsAt, past: m.startsAt < context.now() || ['closed', 'cancelled'].includes(m.status) };
   }),
@@ -40,13 +47,19 @@ export const linkApi = {
     const { personId, item: id } = context.link;
     if (!id) throw new ORPCError('BAD_REQUEST', { message: 'No meeting' });
     await context.tx((tx) =>
-      tx.insert(emailLog).values({ communityId: context.communityId, template: 'agenda.cant_make_it', recipientId: personId, subjectId: id, day: 'x' }).onConflictDoNothing(),
+      tx
+        .insert(emailLog)
+        .values({ communityId: context.communityId, template: 'agenda.cant_make_it', recipientId: personId, subjectId: id, day: 'x' })
+        .onConflictDoNothing(),
     );
   }),
 };
 
 async function mine(context: LinkContext, tx: Db, personId: string, id: string | null) {
-  const [row] = await tx.select().from(item).where(eq(item.id, id ?? ''));
+  const [row] = await tx
+    .select()
+    .from(item)
+    .where(eq(item.id, id ?? ''));
   if (!row) throw new ORPCError('NOT_FOUND', { message: 'Item not found' });
   const who = await itemPeopleIds(context, tx, row.id);
   if (!who.includes(personId)) throw new ORPCError('FORBIDDEN', { message: 'This item is not yours' });

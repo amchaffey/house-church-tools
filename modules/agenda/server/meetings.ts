@@ -13,13 +13,11 @@ import {
   listGroups,
   loadMeeting,
   nameMap,
-  requireManage,
   viewerOf,
 } from './access.ts';
 import { dueSoonCount } from './queries.ts';
 import { fmtDay, meetingBase, sendOnce } from './mail.ts';
 import { invite, item, meeting, pick, topic } from './schema.ts';
-import { visibleTopics } from './topics.ts';
 
 export type Phase = 'inbox' | 'picking' | 'finalizing' | 'published' | 'in_progress' | 'closed' | 'cancelled';
 
@@ -42,12 +40,28 @@ export async function carryForward(ctx: ModuleContext, tx: Db, target: Meeting) 
   const open = await tx
     .select()
     .from(topic)
-    .where(and(inArray(topic.meetingId, earlier.map((e) => e.id)), eq(topic.status, 'next')));
+    .where(
+      and(
+        inArray(
+          topic.meetingId,
+          earlier.map((e) => e.id),
+        ),
+        eq(topic.status, 'next'),
+      ),
+    );
   if (!open.length) return;
   const done = await tx
     .select({ from: topic.carriedFromId })
     .from(topic)
-    .where(and(eq(topic.meetingId, target.id), inArray(topic.carriedFromId, open.map((o) => o.id))));
+    .where(
+      and(
+        eq(topic.meetingId, target.id),
+        inArray(
+          topic.carriedFromId,
+          open.map((o) => o.id),
+        ),
+      ),
+    );
   const copied = new Set(done.map((d) => d.from));
   const fresh = open.filter((o) => !copied.has(o.id));
   if (!fresh.length) return;
@@ -145,7 +159,10 @@ export const meetingApi = {
     return context.tx(async (tx) => {
       const all = await visibleMeetings(context, tx, v);
       const live = all.filter((m) => !['closed', 'cancelled'].includes(m.status));
-      const past = all.filter((m) => ['closed', 'cancelled'].includes(m.status)).reverse().slice(0, 10);
+      const past = all
+        .filter((m) => ['closed', 'cancelled'].includes(m.status))
+        .reverse()
+        .slice(0, 10);
       const next = live[0] ?? null;
       return {
         tz,
@@ -166,7 +183,12 @@ export const meetingApi = {
       const today = dayOf(context.now(), tz);
       return context.tx(async (tx) => {
         const m = await loadMeeting(context, tx, v, input.id);
-        return { tz, today, viewer: { personId: v.personId, lead: v.lead, manage: v.manage }, meeting: await card(context, tx, v, m, today) };
+        return {
+          tz,
+          today,
+          viewer: { personId: v.personId, lead: v.lead, manage: v.manage },
+          meeting: await card(context, tx, v, m, today),
+        };
       });
     }),
 
@@ -175,7 +197,8 @@ export const meetingApi = {
     .input(ScheduleInput)
     .handler(async ({ context, input }) => {
       const { timezone: tz } = await context.community();
-      if (input.picksDueOn > input.finalizeDueOn) throw new ORPCError('BAD_REQUEST', { message: 'Top three must be due before the agenda is finalized' });
+      if (input.picksDueOn > input.finalizeDueOn)
+        throw new ORPCError('BAD_REQUEST', { message: 'Top three must be due before the agenda is finalized' });
       const m = await context.tx(async (tx) => {
         const [prev] = input.fromMeetingId
           ? await tx.select().from(meeting).where(eq(meeting.id, input.fromMeetingId))
@@ -245,7 +268,8 @@ export const meetingApi = {
       await context.tx(async (tx) => {
         const [m] = await tx.select().from(meeting).where(eq(meeting.id, input.id));
         if (!m) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
-        if (!['scheduled', 'published'].includes(m.status)) throw new ORPCError('BAD_REQUEST', { message: 'Only a meeting that has not started can be cancelled' });
+        if (!['scheduled', 'published'].includes(m.status))
+          throw new ORPCError('BAD_REQUEST', { message: 'Only a meeting that has not started can be cancelled' });
         await tx
           .update(topic)
           .set({ status: 'next', agendaOrder: null })
@@ -265,7 +289,10 @@ export const meetingApi = {
         const [m] = await tx.select().from(meeting).where(eq(meeting.id, input.id));
         if (!m) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
         if (m.status !== 'scheduled') throw new ORPCError('BAD_REQUEST', { message: 'The agenda is already published' });
-        await tx.update(topic).set({ status: 'next' }).where(and(eq(topic.meetingId, m.id), eq(topic.status, 'inbox'), eq(topic.kind, 'topic')));
+        await tx
+          .update(topic)
+          .set({ status: 'next' })
+          .where(and(eq(topic.meetingId, m.id), eq(topic.status, 'inbox'), eq(topic.kind, 'topic')));
         await tx.update(meeting).set({ status: 'published', publishedAt: context.now() }).where(eq(meeting.id, m.id));
         const agenda = await tx
           .select()
@@ -278,7 +305,7 @@ export const meetingApi = {
       });
       let sent = 0;
       for (const personId of out.people) {
-        const lead = await context.personCan(personId, 'agenda.lead') || (await context.personCan(personId, 'agenda.manage'));
+        const lead = (await context.personCan(personId, 'agenda.lead')) || (await context.personCan(personId, 'agenda.manage'));
         const topics = out.agenda.filter((t) => lead || !t.leadersOnly).map((t) => ({ title: t.title, minutes: t.minutes }));
         const { url } = context.links.create({ action: 'cantmake', personId, item: out.m.id });
         const ok = await sendOnce(context, {
@@ -301,7 +328,8 @@ export const meetingApi = {
         const [m] = await tx.select().from(meeting).where(eq(meeting.id, input.id));
         if (!m) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
         if (m.status === 'in_progress') return;
-        if (!['scheduled', 'published'].includes(m.status)) throw new ORPCError('BAD_REQUEST', { message: 'This meeting cannot be started' });
+        if (!['scheduled', 'published'].includes(m.status))
+          throw new ORPCError('BAD_REQUEST', { message: 'This meeting cannot be started' });
         const now = context.now();
         await tx
           .update(meeting)
@@ -343,7 +371,11 @@ export const meetingApi = {
       const all = await visibleMeetings(context, tx, v);
       for (const m of all) {
         if (m.status !== 'scheduled' || m.picksDueOn < today) continue;
-        const mine = await tx.select({ id: pick.id }).from(pick).where(and(eq(pick.meetingId, m.id), eq(pick.personId, v.personId))).limit(1);
+        const mine = await tx
+          .select({ id: pick.id })
+          .from(pick)
+          .where(and(eq(pick.meetingId, m.id), eq(pick.personId, v.personId)))
+          .limit(1);
         if (!mine.length) {
           const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short' }).format(new Date(`${m.picksDueOn}T12:00:00Z`));
           return { line: m.picksDueOn === today ? 'Top three due today' : `Top three due ${wd}`, count: 1 };

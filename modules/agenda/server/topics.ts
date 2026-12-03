@@ -44,10 +44,16 @@ export async function visibleTopics(ctx: ModuleContext, tx: Db, v: Viewer, meeti
   const merged = rows.filter((r) => r.status === 'merged');
   const ids = rows.map((r) => r.id);
   const supports = ids.length ? await tx.select().from(topicSupport).where(inArray(topicSupport.topicId, ids)) : [];
-  const comments = ids.length ? await tx.select().from(topicComment).where(inArray(topicComment.topicId, ids)).orderBy(topicComment.createdAt) : [];
+  const comments = ids.length
+    ? await tx.select().from(topicComment).where(inArray(topicComment.topicId, ids)).orderBy(topicComment.createdAt)
+    : [];
   const picks = await tx.select().from(pick).where(eq(pick.meetingId, meetingId));
   const iPicked = picks.some((p) => p.personId === v.personId);
-  const names = await nameMap(ctx, [...rows.map((r) => r.authorId), ...supports.map((s) => s.personId), ...comments.map((c) => c.authorId)]);
+  const names = await nameMap(ctx, [
+    ...rows.map((r) => r.authorId),
+    ...supports.map((s) => s.personId),
+    ...comments.map((c) => c.authorId),
+  ]);
   return live.map((r) => {
     const sup = supports.filter((s) => s.topicId === r.id);
     const mergedHere = merged.filter((x) => x.mergedIntoId === r.id);
@@ -74,7 +80,13 @@ export async function visibleTopics(ctx: ModuleContext, tx: Db, v: Viewer, meeti
       myRank: picks.find((p) => p.topicId === r.id && p.personId === v.personId)?.rank ?? null,
       comments: comments
         .filter((c) => c.topicId === r.id)
-        .map((c) => ({ id: c.id, authorId: c.authorId, authorName: names.get(c.authorId) ?? 'Someone', body: c.body, createdAt: c.createdAt })),
+        .map((c) => ({
+          id: c.id,
+          authorId: c.authorId,
+          authorName: names.get(c.authorId) ?? 'Someone',
+          body: c.body,
+          createdAt: c.createdAt,
+        })),
     };
   });
 }
@@ -83,7 +95,10 @@ export async function visibleTopics(ctx: ModuleContext, tx: Db, v: Viewer, meeti
 export function trigramSimilarity(a: string, b: string): number {
   const grams = (s: string) => {
     const out = new Set<string>();
-    for (const w of s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)) {
+    for (const w of s
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)) {
       const p = `  ${w} `;
       for (let i = 0; i < p.length - 2; i++) out.add(p.slice(i, i + 3));
     }
@@ -154,7 +169,8 @@ export async function mergeTopics(ctx: ModuleContext, tx: Db, v: Viewer, fromId:
   if (fromId === intoId) throw new ORPCError('BAD_REQUEST', { message: 'Pick two different topics' });
   const [from] = await tx.select().from(topic).where(eq(topic.id, fromId));
   const [into] = await tx.select().from(topic).where(eq(topic.id, intoId));
-  if (!from || !into || from.meetingId !== into.meetingId) throw new ORPCError('BAD_REQUEST', { message: 'Topics must be in the same meeting' });
+  if (!from || !into || from.meetingId !== into.meetingId)
+    throw new ORPCError('BAD_REQUEST', { message: 'Topics must be in the same meeting' });
   const base = { communityId: ctx.communityId };
   const sups = await tx.select().from(topicSupport).where(eq(topicSupport.topicId, fromId));
   const people = new Set([...sups.map((s) => s.personId), from.authorId]);

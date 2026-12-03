@@ -166,7 +166,12 @@ export const outboxEmail = defineEmail({
   subject: '{count} outbox items need you',
   opening: 'Hi {first_name}, here is your outbox. Be ready to give a quick update.',
   variables: ['first_name', 'count'],
-  props: z.object({ count: z.number(), items: z.array(DigestItem), othersCount: z.number().default(0), nextMeeting: z.string().nullable() }),
+  props: z.object({
+    count: z.number(),
+    items: z.array(DigestItem),
+    othersCount: z.number().default(0),
+    nextMeeting: z.string().nullable(),
+  }),
   render: ({ opening, props, community, appUrl }) => (
     <EmailShell communityName={community.name} footer="You get this because you are named on open outbox items.">
       <EmailText>{opening}</EmailText>
