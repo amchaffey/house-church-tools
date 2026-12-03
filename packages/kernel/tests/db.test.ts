@@ -1,0 +1,183 @@
+import { defineEmail } from '@hct/kernel-sdk';
+import { EmailShell } from '@hct/kernel-sdk/email';
+import { eq, eventDelivery, eventOutbox, grant, moduleRelease, moduleSeeded } from '@hct/kernel-sdk/db';
+import { sql } from 'drizzle-orm';
+import { createElement } from 'react';
+import { z } from 'zod';
+import { afterAll, describe, expect, it } from 'vitest';
+import { loadEnv } from '../src/config.ts';
+import { seedModuleDefaults, createCommunity } from '../src/communities.ts';
+import { coreEmails } from '../src/core-emails.tsx';
+import { createDirectory } from '../src/directory.ts';
+import { Kernel } from '../src/kernel.ts';
+import { Mailer, createNotify } from '../src/notify.ts';
+import { ModuleRegistry } from '../src/registry.ts';
+import { DB_URL, dbReady, email, makeCommunity, openPool, rid, testModule } from './helpers.ts';
+
+const ready = await dbReady();
+const env = loadEnv({ DATABASE_URL: DB_URL, DEVELOPER_EMAIL: 'dev-never@test.example' });
+const { pool, db } = openPool();
+afterAll(() => pool.end());
+
+const mail = (key: string) =>
+  defineEmail({
+    key,
+    name: key,
+    trigger: 't',
+    subject: 'Hi',
+    opening: 'Hello',
+    props: z.object({}).loose(),
+    render: ({ opening }) => createElement(EmailShell, { communityName: 'x', children: opening } as never),
+  });
+
+describe.skipIf(!ready)('notify', () => {
+  const a = rid();
+  const b = rid();
+  const registry = new ModuleRegistry(
+    [testModule(a, { emails: [mail(`${a}.hello`)] }), testModule(b, { emails: [mail(`${b}.hello`)] })],
+    coreEmails,
+  );
+  const deps = { db, env, registry, mailer: new Mailer(env) };
+
+  it('a module may send only its own emails (and allowlisted kernel keys)', async () => {
+    const c = await makeCommunity(db, 'N', [{ firstName: 'A', email: email() }]);
+    const n = createNotify(deps, c.communityId, a);
+    await expect(n.send(`${b}.hello`, { personId: c.people[0]!.id })).rejects.toThrow(/may not send/);
+    await expect(n.send('identity.invite', { personId: c.people[0]!.id }, { url: 'x' })).rejects.toThrow(/may not send/);
+    await expect(n.send(`${a}.hello`, { personId: c.people[0]!.id })).resolves.toHaveLength(1);
+  });
+
+  it('applies the stricter of caller and template owner release modes', async () => {
+    const c = await makeCommunity(db, 'N2', [{ firstName: 'A', email: email() }]);
+    const [p] = c.people;
+    // caller a is Develop (no row); b is Live. The caller's mode wins for a core template.
+    await db.insert(moduleRelease).values({ module: b, mode: 'live' }).onConflictDoNothing();
+    const r = await createNotify(deps, c.communityId, a).send(
+      'meetings.cancelled',
+      { personId: p!.id },
+      { meetingId: 'x', startsAt: new Date().toISOString() },
+    );
+    expect(r[0]!.status).toBe('held');
+    await db
+      .insert(moduleRelease)
+      .values({ module: a, mode: 'live' })
+      .onConflictDoUpdate({ target: moduleRelease.module, set: { mode: 'live' } });
+    const r2 = await createNotify(deps, c.communityId, a).send(
+      'meetings.cancelled',
+      { personId: p!.id },
+      { meetingId: 'x', startsAt: new Date().toISOString() },
+    );
+    expect(r2[0]!.status).not.toBe('held');
+  });
+
+  it('ignores recipients from another house church', async () => {
+    const c1 = await makeCommunity(db, 'N3', [{ firstName: 'A', email: email() }]);
+    const c2 = await makeCommunity(db, 'N4', [{ firstName: 'B', email: email() }]);
+    const r = await createNotify(deps, c1.communityId, a).send(`${a}.hello`, [
+      { personId: c1.people[0]!.id },
+      { personId: c2.people[0]!.id },
+    ]);
+    expect(r.map((x) => x.status)).toEqual([expect.not.stringMatching(/skipped/), 'skipped']);
+  });
+});
+
+describe.skipIf(!ready)('directory households', () => {
+  it('refuses a household from another house church and members from another house church, changing nothing', async () => {
+    const c1 = await makeCommunity(db, 'D1', [
+      { firstName: 'A', email: email() },
+      { firstName: 'B', email: email() },
+    ]);
+    const c2 = await makeCommunity(db, 'D2', [{ firstName: 'C', email: email() }]);
+    const d1 = createDirectory(db, c1.communityId);
+    const d2 = createDirectory(db, c2.communityId);
+    const h2 = await d2.createHousehold({ name: 'Other', members: [{ personId: c2.people[0]!.id, role: 'adult' }] });
+    // updating a household of another community must not touch its members
+    await expect(d1.updateHousehold(h2.id, { members: [{ personId: c1.people[0]!.id, role: 'adult' }] })).rejects.toThrow();
+    expect((await d2.getHousehold(h2.id))!.members.map((m) => m.personId)).toEqual([c2.people[0]!.id]);
+    // members must be in the community
+    const h1 = await d1.createHousehold({ name: 'Mine', members: [{ personId: c1.people[0]!.id, role: 'adult' }] });
+    await expect(d1.updateHousehold(h1.id, { members: [{ personId: c2.people[0]!.id, role: 'adult' }] })).rejects.toThrow();
+    expect((await d1.getHousehold(h1.id))!.members.map((m) => m.personId)).toEqual([c1.people[0]!.id]);
+    await expect(d1.createHousehold({ name: 'Bad', members: [{ personId: c2.people[0]!.id, role: 'adult' }] })).rejects.toThrow();
+    expect((await d1.listHouseholds()).map((h) => h.name)).toEqual(['Mine']);
+  });
+
+  it('keeps the sign-in email in step and protects reserved emails', async () => {
+    const c = await makeCommunity(db, 'D3', [{ firstName: 'A', email: email('old') }]);
+    const dir = createDirectory(db, c.communityId, { reservedEmails: ['boss@test.example'] });
+    await expect(dir.createPerson({ firstName: 'X', lastName: 'Y', email: 'BOSS@test.example' })).rejects.toThrow(/reserved/);
+    await expect(dir.updatePerson(c.people[0]!.id, { email: 'boss@test.example' })).rejects.toThrow(/reserved/);
+    const updated = await dir.updatePerson(c.people[0]!.id, { email: email('new') });
+    expect(updated.email).toMatch(/^new-/);
+  });
+});
+
+describe.skipIf(!ready)('seeding and sweeps', () => {
+  const id = rid();
+  const manifest = testModule(id, { defaultGrants: { everyone: [`${id}.access`] } });
+
+  it('seedModuleDefaults is race safe: concurrent runs insert the grants once', async () => {
+    const registry = new ModuleRegistry([manifest]);
+    const { communityId } = await createCommunity(db, new ModuleRegistry([]), { name: 'S1' });
+    await Promise.all([1, 2, 3, 4].map(() => seedModuleDefaults(db, registry, communityId)));
+    const rows = await db.select().from(grant).where(eq(grant.communityId, communityId));
+    expect(rows.filter((g) => g.permission === `${id}.access`)).toHaveLength(1);
+    expect(await db.select().from(moduleSeeded).where(eq(moduleSeeded.communityId, communityId))).toHaveLength(1);
+  });
+
+  it('sweep skips while another run holds the advisory lock', async () => {
+    const k = new Kernel({ env, modules: [], database: { pool, db } });
+    const holder = await pool.connect();
+    try {
+      await holder.query('select pg_advisory_lock(7240001)');
+      expect(await k.sweep()).toBe(false);
+    } finally {
+      await holder.query('select pg_advisory_unlock(7240001)');
+      holder.release();
+    }
+    expect(await k.sweep()).toBe(true);
+  });
+});
+
+describe.skipIf(!ready)('events', () => {
+  it('delivers in order to Live and Test modules, holds Develop, retries then dead-letters', async () => {
+    const live = rid();
+    const dev = rid();
+    const bad = rid();
+    const seen: string[] = [];
+    const type = `t.${rid()}`;
+    let badCalls = 0;
+    const mods = [
+      testModule(live, { on: { [type]: async (e) => void seen.push(`${live}:${(e.payload as { n: number }).n}`) } }),
+      testModule(dev, { on: { [type]: async () => void seen.push(`${dev}`) } }),
+      testModule(bad, {
+        on: {
+          [type]: async () => {
+            badCalls++;
+            throw new Error('boom');
+          },
+        },
+      }),
+    ];
+    const k = new Kernel({ env, modules: mods, database: { pool, db } });
+    const c = await makeCommunity(db, 'E1');
+    for (const m of [live, dev, bad])
+      await db.execute(sql`insert into core.community_module (community_id, module_key) values (${c.communityId}, ${m})`);
+    for (const m of [live, bad]) await db.insert(moduleRelease).values({ module: m, mode: 'test' });
+    await db.insert(eventOutbox).values([
+      { type, communityId: c.communityId, payload: { n: 2 }, occurredAt: new Date('2026-01-02') },
+      { type, communityId: c.communityId, payload: { n: 1 }, occurredAt: new Date('2026-01-01') },
+    ]);
+    for (let i = 0; i < Kernel.MAX_EVENT_ATTEMPTS + 1; i++) await k.dispatchEvents();
+    expect(seen.filter((s) => s.startsWith(live))).toEqual([`${live}:1`, `${live}:2`]); // ordered, once each
+    expect(seen).not.toContain(dev); // Develop: held
+    expect(badCalls).toBe(2 * Kernel.MAX_EVENT_ATTEMPTS);
+    const d = await db.select().from(eventDelivery);
+    expect(d.filter((x) => x.moduleKey === bad && x.status === 'dead')).toHaveLength(2);
+    expect(d.filter((x) => x.moduleKey === dev && x.status === 'held')).toHaveLength(2);
+    // releasing the Develop module replays what it missed
+    await db.insert(moduleRelease).values({ module: dev, mode: 'test' });
+    await k.dispatchEvents();
+    expect(seen.filter((s) => s === dev)).toHaveLength(2);
+  });
+});

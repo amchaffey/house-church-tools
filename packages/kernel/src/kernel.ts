@@ -8,21 +8,37 @@ import {
   type VerifiedLink,
   crossCommunityRead,
 } from '@hct/kernel-sdk';
-import { and, authUser, community, communityModule, eq, eventOutbox, isNull, moduleRelease, outbox, person, sql } from '@hct/kernel-sdk/db';
+import {
+  and,
+  asc,
+  authUser,
+  community,
+  communityModule,
+  eq,
+  eventDelivery,
+  eventOutbox,
+  inArray,
+  isNull,
+  moduleRelease,
+  outbox,
+  person,
+  sql,
+} from '@hct/kernel-sdk/db';
 import { ORPCError } from '@orpc/server';
 import { PgBoss } from 'pg-boss';
-import { type Env, loadEnv } from './config.ts';
+import { type Env, deriveLinkKey, loadEnv } from './config.ts';
 import { ensureUpcomingMeetings, createMeetings } from './meetings.ts';
+import type { TxServices } from '@hct/kernel-sdk';
 import { createDirectory } from './directory.ts';
 import { createNotes } from './notes.ts';
 import { createLinks, verifyLink } from './links.ts';
 import { createSettings } from './settings.ts';
 import { Mailer, createNotify } from './notify.ts';
 import { loadGrants } from './access.ts';
-import { type Auth, createAuth, createInviteToken, ensureFirstRun } from './identity.ts';
+import { type Auth, createAuth, createInviteToken, ensureDeveloperPerson, ensureFirstRun } from './identity.ts';
 import { type Database, createDatabase } from './db.ts';
 import { ModuleRegistry } from './registry.ts';
-import { effectiveMode, isModuleVisible, sideEffectPolicy } from './release.ts';
+import { CORE_MODULES, effectiveMode, isModuleVisible, sideEffectPolicy } from './release.ts';
 import { coreEmails } from './core-emails.tsx';
 import { seedModuleDefaults } from './communities.ts';
 
@@ -39,6 +55,8 @@ export class Kernel {
   readonly mailer: Mailer;
   readonly auth: Auth;
   private boss: PgBoss | null = null;
+  /** Key for signed action links, derived from APP_SECRET (never the secret itself). */
+  readonly linkKey: string;
 
   constructor(opts: { env?: Env; modules: ModuleManifest[]; database?: Database }) {
     this.env = opts.env ?? loadEnv();
@@ -46,6 +64,7 @@ export class Kernel {
     this.db = this.database.db;
     this.registry = new ModuleRegistry(opts.modules, coreEmails);
     this.mailer = new Mailer(this.env);
+    this.linkKey = deriveLinkKey(this.env.APP_SECRET);
     this.auth = createAuth(this.db, this.env, {
       sendReset: async (personId, email, name, url) => {
         if (!personId) return;
@@ -57,22 +76,49 @@ export class Kernel {
     });
   }
 
+  /** Emails only the seeded developer / church admin person may hold. */
+  reservedEmails(): string[] {
+    return [this.env.DEVELOPER_EMAIL, this.env.CHURCH_ADMIN_EMAIL].filter((e): e is string => !!e).map((e) => e.trim().toLowerCase());
+  }
+
   notifyDeps() {
     return { db: this.db, env: this.env, registry: this.registry, mailer: this.mailer };
   }
 
   /* ---------- startup ---------- */
 
+  /**
+   * Initialise (first run, job queue) and kick off the startup sweep IN THE BACKGROUND: call this after the HTTP server is
+   * listening, so a slow sweep never delays the first request or the health check.
+   */
   async start() {
-    await ensureFirstRun(this.db, this.env).then(async (r) => {
-      if (r) {
-        const url = `${this.env.APP_URL}/invite/${r.token}`;
-        console.log(`[first-run] church admin invite: ${url}`);
-        await createNotify(this.notifyDeps(), null).send('identity.invite', { personId: r.personId }, { url });
-      }
-    });
+    if (this.env.NODE_ENV === 'production') await this.assertRestrictedDatabaseRole();
+    const invite = async (personId: string, token: string) => {
+      const url = `${this.env.APP_URL}/invite/${token}`;
+      // Without SMTP nobody could ever receive the email: the console is the only way in (the log is private to the operator).
+      if (!this.mailer.configured) console.log(`[first-run] invite: ${url}`);
+      await createNotify(this.notifyDeps(), null).send('identity.invite', { personId }, { url });
+    };
+    const admin = await ensureFirstRun(this.db, this.env);
+    if (admin) await invite(admin.personId, admin.token);
+    if (this.env.NODE_ENV === 'production') {
+      const dev = await ensureDeveloperPerson(this.db, this.env);
+      if (dev) await invite(dev.personId, dev.token);
+    }
     await this.startBoss();
-    await this.sweep();
+    void this.sweep().catch((e) => console.error('[sweep]', e));
+  }
+
+  /** The app must not connect as a superuser or a BYPASSRLS role: row level security would not apply to it. */
+  async assertRestrictedDatabaseRole() {
+    const r = await this.database.pool.query<{ rolsuper: boolean; rolbypassrls: boolean; rolname: string }>(
+      'select rolname, rolsuper, rolbypassrls from pg_roles where rolname = current_user',
+    );
+    const role = r.rows[0];
+    if (!role || role.rolsuper || role.rolbypassrls)
+      throw new Error(
+        `Refusing to start: the database role "${role?.rolname}" bypasses row level security. Connect as a plain role (hct_app).`,
+      );
   }
 
   async stop() {
@@ -92,11 +138,17 @@ export class Kernel {
       .leftJoin(community, eq(community.id, person.communityId))
       .where(eq(authUser.id, s.user.id));
     if (!row || row.p.archivedAt) return null;
-    if (row.c?.archivedAt) return null;
+    let communityId = row.p.communityId;
+    if (row.c?.archivedAt) {
+      // An archived house church locks its members out, but a church admin must still get in (to unarchive it).
+      const grants = await loadGrants(this.db, row.p.id, null);
+      if (!evaluateCan(grants, 'church.admin')) return null;
+      communityId = null;
+    }
     return {
       id: s.user.id,
       personId: row.p.id,
-      communityId: row.p.communityId,
+      communityId,
       name: `${row.p.firstName} ${row.p.lastName}`,
       email: s.user.email,
       isDeveloper: !!this.env.DEVELOPER_EMAIL && s.user.email.toLowerCase() === this.env.DEVELOPER_EMAIL.toLowerCase(),
@@ -129,14 +181,23 @@ export class Kernel {
 
   /* ---------- contexts ---------- */
 
-  context(o: { moduleId: string; communityId: string; user?: SessionUser | null; link?: VerifiedLink | null }): ModuleContext {
+  context(o: {
+    moduleId: string;
+    communityId: string;
+    user?: SessionUser | null;
+    link?: VerifiedLink | null;
+    /** The module's release mode (callers that already looked it up pass it; unknown = Develop, the safe default). */
+    mode?: ReleaseMode;
+  }): ModuleContext {
     const k = this;
     const manifest = this.registry.get(o.moduleId);
     const user = o.user && o.user.communityId ? ({ ...o.user, communityId: o.user.communityId } as ContextUser) : null;
     const communityId = o.communityId;
     let grants: Promise<GrantRule[]> | null = null;
     const myGrants = () => (grants ??= user ? loadGrants(this.db, user.personId, communityId) : Promise.resolve([]));
-    const notify = createNotify(this.notifyDeps(), communityId);
+    const notify = createNotify(this.notifyDeps(), communityId, o.moduleId);
+    const dirOpts = { reservedEmails: this.reservedEmails() };
+    const release = { mode: o.mode ?? effectiveMode(o.moduleId, undefined) };
 
     const ctx: ModuleContext = {
       moduleId: o.moduleId,
@@ -186,12 +247,27 @@ export class Kernel {
           return (await k.callCapability(name, input, ctx, user?.isDeveloper ?? false)).flat() as never;
         },
       },
+      release,
+      outbox: {
+        async hold(kind, payload) {
+          const { subject, ...meta } = payload;
+          await k.db.insert(outbox).values({ kind, moduleKey: o.moduleId, communityId, status: 'held', subject: subject ?? null, meta });
+        },
+      },
+      inTx(tx: Db): TxServices {
+        return {
+          settings: createSettings(tx, o.moduleId, communityId, manifest?.settings),
+          meetings: createMeetings(tx, communityId, () => notify),
+          directory: createDirectory(tx, communityId, dirOpts),
+          notes: createNotes(tx, communityId, user, () => ctx.can('core.notes.leaders')),
+        };
+      },
       notify,
       settings: createSettings(this.db, o.moduleId, communityId, manifest?.settings),
       meetings: createMeetings(this.db, communityId, () => notify),
-      directory: createDirectory(this.db, communityId),
+      directory: createDirectory(this.db, communityId, dirOpts),
       notes: createNotes(this.db, communityId, user, () => ctx.can('core.notes.leaders')),
-      links: createLinks(this.env.APP_SECRET, this.env.APP_URL, o.moduleId),
+      links: createLinks(this.linkKey, this.env.APP_URL, o.moduleId),
       jobs: { enqueue: (key, opts) => k.enqueueJob(o.moduleId, key, communityId, opts?.startAfterSeconds) },
       events: {
         async publish(tx, type, payload, actor) {
@@ -203,8 +279,8 @@ export class Kernel {
   }
 
   /** Context for jobs/event handlers: no user. */
-  systemContext(moduleId: string, communityId: string) {
-    return this.context({ moduleId, communityId });
+  systemContext(moduleId: string, communityId: string, mode?: ReleaseMode) {
+    return this.context({ moduleId, communityId, mode });
   }
 
   /* ---------- capabilities ---------- */
@@ -222,6 +298,7 @@ export class Kernel {
           moduleId: p.moduleId,
           communityId: caller.communityId,
           user: caller.user ? ({ ...caller.user } as SessionUser) : null,
+          mode: visible.get(p.moduleId),
         });
         out.push(contract.output.parse(await p.fn(parsed, pctx)));
       } catch (e) {
@@ -235,6 +312,8 @@ export class Kernel {
   /* ---------- events ---------- */
 
   private poking = false;
+  private dispatching = false;
+  private dispatchAgain = false;
   pokeEvents() {
     if (this.poking) return;
     this.poking = true;
@@ -244,25 +323,133 @@ export class Kernel {
     }, 0);
   }
 
+  static readonly MAX_EVENT_ATTEMPTS = 5;
+
+  /**
+   * Deliver pending events, oldest first, to every module that handles them, tracking each (event, module) in `event_delivery`:
+   * Live and Test modules get the handler called (a failure is retried on the next pass, up to MAX_EVENT_ATTEMPTS, then dead-lettered);
+   * a module in Develop is held (recorded, Dev outbox) and replayed once it is released. Modules switched off for the house church are skipped.
+   */
   async dispatchEvents() {
-    const pending = await this.db.select().from(eventOutbox).where(isNull(eventOutbox.dispatchedAt)).limit(100);
+    if (this.dispatching) {
+      this.dispatchAgain = true;
+      return;
+    }
+    this.dispatching = true;
+    try {
+      do {
+        this.dispatchAgain = false;
+        await this.dispatchPass();
+      } while (this.dispatchAgain);
+    } finally {
+      this.dispatching = false;
+    }
+  }
+
+  private async dispatchPass() {
+    const modes = await this.releaseModes();
+    const pending = await this.db
+      .select()
+      .from(eventOutbox)
+      .where(isNull(eventOutbox.dispatchedAt))
+      .orderBy(asc(eventOutbox.occurredAt), asc(eventOutbox.id))
+      .limit(100);
+    const enabledCache = new Map<string, Map<string, boolean>>();
+    const enabledFor = async (cid: string) => {
+      const hit = enabledCache.get(cid);
+      if (hit) return hit;
+      const fresh = await this.enabledIn(cid);
+      enabledCache.set(cid, fresh);
+      return fresh;
+    };
+    const existing = pending.length
+      ? await this.db
+          .select()
+          .from(eventDelivery)
+          .where(
+            inArray(
+              eventDelivery.eventId,
+              pending.map((e) => e.id),
+            ),
+          )
+      : [];
     for (const ev of pending) {
-      const visible = await this.visibleModules(ev.communityId, false);
-      let ok = true;
+      const enabled = await enabledFor(ev.communityId);
+      let complete = true;
       for (const m of this.registry.modules.values()) {
         const h = m.on?.[ev.type];
-        if (!h || !visible.has(m.id)) continue;
-        try {
-          await h(
-            { id: ev.id, type: ev.type, communityId: ev.communityId, occurredAt: ev.occurredAt, actor: ev.actor, payload: ev.payload },
-            this.systemContext(m.id, ev.communityId),
-          );
-        } catch (e) {
-          ok = false;
-          console.error(`[event ${ev.type}] ${m.id} failed`, e);
+        if (!h || !(CORE_MODULES.has(m.id) || enabled.get(m.id) === true)) continue;
+        const prior = existing.find((d) => d.eventId === ev.id && d.moduleKey === m.id);
+        if (prior && (prior.status === 'delivered' || prior.status === 'dead' || prior.status === 'held')) continue;
+        const mode = effectiveMode(m.id, modes.get(m.id));
+        if (mode === 'develop') {
+          await this.db.insert(eventDelivery).values({ eventId: ev.id, moduleKey: m.id, status: 'held' }).onConflictDoNothing();
+          await this.db.insert(outbox).values({
+            kind: 'job',
+            moduleKey: m.id,
+            communityId: ev.communityId,
+            status: 'held',
+            subject: `event:${ev.type}`,
+            meta: { note: 'Develop mode: event held until released', eventId: ev.id },
+          });
+          continue;
         }
+        const ok = await this.deliver(ev, m.id, h, mode, prior?.attempts ?? 0);
+        if (!ok) complete = false;
       }
-      if (ok) await this.db.update(eventOutbox).set({ dispatchedAt: new Date() }).where(eq(eventOutbox.id, ev.id));
+      if (complete) await this.db.update(eventOutbox).set({ dispatchedAt: new Date() }).where(eq(eventOutbox.id, ev.id));
+    }
+    await this.replayHeldEvents(modes);
+  }
+
+  /** Run one handler and record the outcome. Returns false when it failed and will be retried. */
+  private async deliver(
+    ev: typeof eventOutbox.$inferSelect,
+    moduleId: string,
+    handler: NonNullable<ModuleManifest['on']>[string],
+    mode: ReleaseMode,
+    priorAttempts: number,
+  ): Promise<boolean> {
+    const record = (status: 'delivered' | 'failed' | 'dead', attempts: number, lastError: string | null) =>
+      this.db
+        .insert(eventDelivery)
+        .values({ eventId: ev.id, moduleKey: moduleId, status, attempts, lastError })
+        .onConflictDoUpdate({
+          target: [eventDelivery.eventId, eventDelivery.moduleKey],
+          set: { status, attempts, lastError, updatedAt: new Date() },
+        });
+    try {
+      await handler(
+        { id: ev.id, type: ev.type, communityId: ev.communityId, occurredAt: ev.occurredAt, actor: ev.actor, payload: ev.payload },
+        this.systemContext(moduleId, ev.communityId, mode),
+      );
+      await record('delivered', priorAttempts + 1, null);
+      return true;
+    } catch (e) {
+      const attempts = priorAttempts + 1;
+      const dead = attempts >= Kernel.MAX_EVENT_ATTEMPTS;
+      console.error(`[event ${ev.type}] ${moduleId} failed (attempt ${attempts}${dead ? ', giving up' : ''})`, e);
+      await record(dead ? 'dead' : 'failed', attempts, String(e)).catch(() => {});
+      return dead;
+    }
+  }
+
+  /** Events held while a module was in Develop are delivered once it is in Test or Live. */
+  private async replayHeldEvents(modes: Map<string, ReleaseMode>) {
+    const held = await this.db
+      .select()
+      .from(eventDelivery)
+      .where(inArray(eventDelivery.status, ['held', 'failed']))
+      .limit(200);
+    for (const d of held) {
+      const m = this.registry.get(d.moduleKey);
+      if (!m || effectiveMode(m.id, modes.get(m.id)) === 'develop') continue;
+      const [ev] = await this.db.select().from(eventOutbox).where(eq(eventOutbox.id, d.eventId));
+      const h = ev && m.on?.[ev.type];
+      if (!ev?.dispatchedAt || !h) continue; // events still being delivered are handled by the main pass
+      const enabled = await this.enabledIn(ev.communityId);
+      if (!(CORE_MODULES.has(m.id) || enabled.get(m.id) === true)) continue;
+      await this.deliver(ev, m.id, h, effectiveMode(m.id, modes.get(m.id)), d.attempts);
     }
   }
 
@@ -270,7 +457,9 @@ export class Kernel {
 
   private async startBoss() {
     try {
-      const boss = new PgBoss(this.env.DATABASE_URL);
+      // A plain app role cannot create schemas: the migration step pre-creates `pgboss` (owned by the app role).
+      const { rows } = await this.database.pool.query("select 1 from pg_namespace where nspname = 'pgboss'");
+      const boss = new PgBoss({ connectionString: this.env.DATABASE_URL, createSchema: rows.length === 0 });
       boss.on('error', (e) => console.error('[pg-boss]', e));
       await boss.start();
       for (const { moduleId, job } of this.registry.jobs()) {
@@ -322,14 +511,38 @@ export class Kernel {
         });
       return;
     }
-    await def.job.sweep(this.systemContext(moduleId, communityId), now);
+    await def.job.sweep(this.systemContext(moduleId, communityId, mode), now);
   }
 
-  /** Run every sweep for every active community. Called on startup and by POST /internal/wake (hourly). Safe to run twice. */
-  async sweep(now = new Date()) {
+  /**
+   * Run every sweep for every active community. Called on startup and by POST /internal/wake (hourly). Safe to run twice;
+   * a Postgres advisory lock makes overlapping runs (startup + wake, or two machines) skip instead of doubling up.
+   * Returns false when another run holds the lock.
+   */
+  async sweep(now = new Date()): Promise<boolean> {
+    const client = await this.database.pool.connect();
+    try {
+      const got = await client.query<{ ok: boolean }>('select pg_try_advisory_lock(7240001) as ok');
+      if (!got.rows[0]?.ok) return false;
+      try {
+        await this.sweepAll(now);
+      } finally {
+        await client.query('select pg_advisory_unlock(7240001)').catch(() => {});
+      }
+      return true;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async sweepAll(now: Date) {
     const communities = await this.db.select().from(community).where(isNull(community.archivedAt));
     for (const c of communities) {
-      await seedModuleDefaults(this.db, this.registry, c.id);
+      try {
+        await seedModuleDefaults(this.db, this.registry, c.id);
+      } catch (e) {
+        console.error('[sweep seed]', e);
+      }
       try {
         await ensureUpcomingMeetings(this.db, c.id, now);
       } catch (e) {
@@ -348,8 +561,15 @@ export class Kernel {
     await this.dispatchEvents().catch((e) => console.error('[events]', e));
   }
 
+  /** Can a signed link for this module be used in this house church? Needs the module switched on and in Test or Live (not Develop). */
+  async linkModuleAvailable(communityId: string, moduleId: string): Promise<boolean> {
+    if (!this.registry.get(moduleId)) return false;
+    const [modes, enabled] = await Promise.all([this.releaseModes(), this.enabledIn(communityId)]);
+    return (CORE_MODULES.has(moduleId) || enabled.get(moduleId) === true) && effectiveMode(moduleId, modes.get(moduleId)) !== 'develop';
+  }
+
   verifyLink(token: string) {
-    return verifyLink(this.env.APP_SECRET, token);
+    return verifyLink(this.linkKey, token);
   }
   createInvite(personId: string) {
     return createInviteToken(this.db, personId);

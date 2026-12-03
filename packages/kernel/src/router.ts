@@ -28,6 +28,7 @@ import { ORPCError, os } from '@orpc/server';
 import { z } from 'zod';
 import { loadGrants } from './access.ts';
 import { createCommunity } from './communities.ts';
+import { replanAfterPatternChange } from './meetings.ts';
 import { createPasswordAccount, peekInvite } from './identity.ts';
 import type { Kernel, SessionUser } from './kernel.ts';
 import { createNotify, getEmailConfig, setEmailConfig } from './notify.ts';
@@ -97,8 +98,18 @@ async function sendInvite(k: Kernel, personId: string) {
   if (!p?.email) throw new ORPCError('BAD_REQUEST', { message: 'This person has no email' });
   const token = await k.createInvite(personId);
   const url = `${k.env.APP_URL}/invite/${token}`;
+  // The link goes to the person's inbox only (in development the email is printed to the console and kept in the outbox).
   await createNotify(k.notifyDeps(), p.communityId).send('identity.invite', { personId }, { url });
-  return url;
+}
+
+/** The person, only if they belong to the admin's house church. */
+async function personInCommunity(k: Kernel, communityId: string, personId: string) {
+  const [p] = await k.db
+    .select()
+    .from(person)
+    .where(and(eq(person.id, personId), eq(person.communityId, communityId)));
+  if (!p) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+  return p;
 }
 
 const id = z.object({ id: z.string() });
@@ -123,10 +134,14 @@ export const kernelRouter = {
     peek: base.input(z.object({ token: z.string() })).handler(async ({ context, input }) => {
       const l = context.kernel.verifyLink(input.token);
       if (!l) throw new ORPCError('NOT_FOUND', { message: 'This link is not valid' });
-      const [p] = await context.kernel.db.select().from(person).where(eq(person.id, l.personId));
-      if (!p) throw new ORPCError('NOT_FOUND', { message: 'This link is not valid' });
-      const visible = p.communityId ? await context.kernel.visibleModules(p.communityId, false) : new Map();
-      return { ...l, available: visible.has(l.module), person: { id: p.id, name: name(p) } };
+      const [row] = await context.kernel.db
+        .select({ p: person, c: community })
+        .from(person)
+        .leftJoin(community, eq(community.id, person.communityId))
+        .where(eq(person.id, l.personId));
+      if (!row || row.p.archivedAt) throw new ORPCError('NOT_FOUND', { message: 'This link is not valid' });
+      const available = !!row.c && !row.c.archivedAt && (await context.kernel.linkModuleAvailable(row.c.id, l.module));
+      return { ...l, available, person: { id: row.p.id, name: name(row.p) } };
     }),
   },
 
@@ -174,20 +189,18 @@ export const kernelRouter = {
       });
     }),
     invite: houseAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
-      const [p] = await context.kernel.db
-        .select()
-        .from(person)
-        .where(and(eq(person.id, input.personId), eq(person.communityId, context.communityId)));
-      if (!p) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
-      return { url: await sendInvite(context.kernel, input.personId) };
+      await personInCommunity(context.kernel, context.communityId, input.personId);
+      await sendInvite(context.kernel, input.personId);
+      return { sent: true as const };
     }),
     signOutEverywhere: houseAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
+      await personInCommunity(context.kernel, context.communityId, input.personId);
       const [u] = await context.kernel.db.select().from(authUser).where(eq(authUser.personId, input.personId));
       if (u) await context.kernel.db.delete(authSession).where(eq(authSession.userId, u.id));
     }),
     sendReset: houseAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
-      const [p] = await context.kernel.db.select().from(person).where(eq(person.id, input.personId));
-      if (p?.email) await context.kernel.auth.api.requestPasswordReset({ body: { email: p.email, redirectTo: '/reset-password' } });
+      const p = await personInCommunity(context.kernel, context.communityId, input.personId);
+      if (p.email) await context.kernel.auth.api.requestPasswordReset({ body: { email: p.email, redirectTo: '/reset-password' } });
     }),
   },
 
@@ -224,8 +237,19 @@ export const kernelRouter = {
         .from(group)
         .where(and(eq(group.id, input.id), eq(group.communityId, context.communityId)));
       if (!g || g.kind === 'everyone') throw new ORPCError('BAD_REQUEST', { message: 'Everyone is automatic' });
-      await db.delete(groupMember).where(eq(groupMember.groupId, g.id));
-      if (input.personIds.length) await db.insert(groupMember).values(input.personIds.map((personId) => ({ groupId: g.id, personId })));
+      const ids = [...new Set(input.personIds)];
+      if (ids.length) {
+        const found = await db
+          .select({ id: person.id })
+          .from(person)
+          .where(and(inArray(person.id, ids), eq(person.communityId, context.communityId)));
+        if (found.length !== ids.length)
+          throw new ORPCError('BAD_REQUEST', { message: 'Everyone in a group must be in this house church' });
+      }
+      await db.transaction(async (tx) => {
+        await tx.delete(groupMember).where(eq(groupMember.groupId, g.id));
+        if (ids.length) await tx.insert(groupMember).values(ids.map((personId) => ({ groupId: g.id, personId })));
+      });
     }),
   },
 
@@ -239,7 +263,15 @@ export const kernelRouter = {
         if (!!input.groupId === !!input.personId) throw new ORPCError('BAD_REQUEST', { message: 'Give a group or a person' });
         const known = input.permission === '*' || context.kernel.registry.permissions().some((p) => p.key === input.permission);
         if (!known) throw new ORPCError('BAD_REQUEST', { message: 'Unknown permission' });
-        const [g] = await context.kernel.db
+        const db = context.kernel.db;
+        if (input.groupId) {
+          const [own] = await db
+            .select({ id: group.id })
+            .from(group)
+            .where(and(eq(group.id, input.groupId), eq(group.communityId, context.communityId)));
+          if (!own) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+        } else await personInCommunity(context.kernel, context.communityId, input.personId!);
+        const [g] = await db
           .insert(grant)
           .values({
             communityId: context.communityId,
@@ -338,7 +370,10 @@ export const kernelRouter = {
         }),
       )
       .handler(async ({ context, input }) => {
-        await context.kernel.db.update(community).set(input).where(eq(community.id, context.communityId));
+        const db = context.kernel.db;
+        const [before] = await db.select().from(community).where(eq(community.id, context.communityId));
+        await db.update(community).set(input).where(eq(community.id, context.communityId));
+        if (before) await replanAfterPatternChange(db, context.communityId, before, new Date());
       }),
   },
 
@@ -451,7 +486,9 @@ export const kernelRouter = {
         }),
       )
       .handler(async ({ context, input }) => {
-        const r = await createCommunity(context.kernel.db, context.kernel.registry, input);
+        const r = await createCommunity(context.kernel.db, context.kernel.registry, input, {
+          reservedEmails: context.kernel.reservedEmails(),
+        });
         for (const pid of r.adminPersonIds) await sendInvite(context.kernel, pid);
         return r;
       }),
