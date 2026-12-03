@@ -71,6 +71,19 @@
         "zod": "4.6.7",
       },
     },
+    "modules/prayer": {
+      "name": "@hct/module-prayer",
+      "version": "0.1.0",
+      "dependencies": {
+        "@hct/contracts": "workspace:*",
+        "@hct/kernel-sdk": "workspace:*",
+        "@hct/ui": "workspace:*",
+        "drizzle-orm": "0.45.4",
+        "lucide-react": "1.86.0",
+        "react": "19.3.1",
+        "zod": "4.6.7",
+      },
+    },
     "modules/songbook": {
       "name": "@hct/module-songbook",
       "version": "0.1.0",
@@ -459,6 +472,8 @@
     "@hct/kernel-sdk": ["@hct/kernel-sdk@workspace:packages/kernel-sdk"],
 
     "@hct/module-people": ["@hct/module-people@workspace:modules/people"],
+
+    "@hct/module-prayer": ["@hct/module-prayer@workspace:modules/prayer"],
 
     "@hct/module-songbook": ["@hct/module-songbook@workspace:modules/songbook"],
 
