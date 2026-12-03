@@ -32,6 +32,8 @@ export interface AppTopBarProps {
   /** Where "My profile" goes (People module). */
   profileHref?: string;
   developerHref?: string;
+  /** Extra account menu items between My profile and Developer (e.g. Password and sign-in). */
+  extraItems?: { key: string; label: string; to: string; icon: LucideIcon }[];
 }
 
 /** 56px white sticky top bar. Dashboard: logo + community. Tool page: logo, back arrow, 28px ToolIcon, tool name. */
@@ -61,8 +63,9 @@ export function AppTopBar(props: AppTopBarProps) {
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuLabel>
+            <div>Signed in as</div>
             <div className="font-medium text-foreground">{props.user.name}</div>
-            <div>{props.user.email}</div>
+            <div className="break-all">{props.user.email}</div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
@@ -70,6 +73,13 @@ export function AppTopBar(props: AppTopBarProps) {
               <User /> My profile
             </UiLink>
           </DropdownMenuItem>
+          {props.extraItems?.map(({ key, label, to, icon: Icon }) => (
+            <DropdownMenuItem key={key} asChild>
+              <UiLink to={to}>
+                <Icon /> {label}
+              </UiLink>
+            </DropdownMenuItem>
+          ))}
           {props.user.isDeveloper ? (
             <DropdownMenuItem asChild>
               <UiLink to={props.developerHref ?? '/developer'}>

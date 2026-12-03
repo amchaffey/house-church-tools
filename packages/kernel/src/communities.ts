@@ -5,6 +5,7 @@ import type { ModuleRegistry } from './registry.ts';
 export const DEFAULT_STATUSES = [
   ['member', 'Member'],
   ['visitor', 'Visitor'],
+  ['not_attending', 'Not attending'],
 ] as const;
 export const DEFAULT_MEETING_KINDS = [
   ['regular', 'Regular'],
@@ -13,6 +14,14 @@ export const DEFAULT_MEETING_KINDS = [
   ['service', 'Service'],
   ['no_childcare', 'No childcare'],
 ] as const;
+
+/** Adds statuses introduced after a house church was created (idempotent; never overwrites an edited label). */
+export async function ensureDefaultStatuses(db: Db, communityId: string) {
+  await db
+    .insert(listItem)
+    .values(DEFAULT_STATUSES.map(([key, label], position) => ({ communityId, list: 'status' as const, key, label, position })))
+    .onConflictDoNothing();
+}
 
 export async function getOrCreateChurch(db: Db, name = 'My Church') {
   const [c] = await db.select().from(church).limit(1);

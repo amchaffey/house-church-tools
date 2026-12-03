@@ -24,7 +24,7 @@ import { type Database, createDatabase } from './db.ts';
 import { ModuleRegistry } from './registry.ts';
 import { effectiveMode, isModuleVisible, sideEffectPolicy } from './release.ts';
 import { coreEmails } from './core-emails.tsx';
-import { seedModuleDefaults } from './communities.ts';
+import { ensureDefaultStatuses, seedModuleDefaults } from './communities.ts';
 
 /** A signed-in user as the kernel sees them (community may be null for a church admin not yet in a house church). */
 export interface SessionUser extends Omit<ContextUser, 'communityId'> {
@@ -326,6 +326,7 @@ export class Kernel {
     const communities = await this.db.select().from(community).where(isNull(community.archivedAt));
     for (const c of communities) {
       await seedModuleDefaults(this.db, this.registry, c.id);
+      await ensureDefaultStatuses(this.db, c.id);
       try {
         await ensureUpcomingMeetings(this.db, c.id, now);
       } catch (e) {

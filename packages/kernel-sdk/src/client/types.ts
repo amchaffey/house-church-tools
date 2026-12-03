@@ -57,6 +57,8 @@ export interface ModuleUi {
 export interface LinkPageProps {
   token: string;
   link: { module: string; action: string; item: string | null; data: Record<string, unknown> | null; person: { id: string; name: string } };
+  /** The recipient's house church name, for `<LandingFrame communityName=...>`. */
+  communityName?: string | null;
 }
 
 export function defineModuleUi(ui: ModuleUi): ModuleUi {

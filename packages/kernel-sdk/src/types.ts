@@ -82,9 +82,25 @@ export interface FieldDef {
   position: number;
 }
 
+/** A group as people see it (designation or permission group). `everyone` is not listed. */
+export interface DirectoryGroup {
+  id: string;
+  name: string;
+  kind: 'admins' | 'leaders' | 'custom';
+  memberIds: string[];
+}
+
+export interface StatusItem {
+  key: string;
+  label: string;
+}
+
 export interface PeopleQuery {
   search?: string;
+  /** One status key. Without it, people with status `not_attending` are left out (member lists and pickers). */
   status?: string;
+  /** Also return people whose status is `not_attending` (when no `status` is given). */
+  includeNotAttending?: boolean;
   includeArchived?: boolean;
   limit?: number;
   offset?: number;
@@ -101,6 +117,10 @@ export interface DirectoryService {
   householdOfPerson(personId: string): Promise<Household | null>;
   listHouseholds(): Promise<Household[]>;
   listFieldDefs(): Promise<FieldDef[]>;
+  /** Editable person statuses (Member, Visitor, Not attending, ...), in order. Archived ones are left out. */
+  listStatuses(): Promise<StatusItem[]>;
+  /** Admins, Leaders and custom groups with their member ids (the automatic Everyone group is not listed). */
+  listGroups(): Promise<DirectoryGroup[]>;
   displayName(person: Pick<Person, 'firstName' | 'lastName'>): string;
   /* Writes: for the People module (check permissions in your own procedure first). */
   createPerson(input: PersonInput): Promise<Person>;

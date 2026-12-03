@@ -20,6 +20,95 @@ const LOCKED = new Set(['identity.invite', 'identity.password_reset']);
 
 export const fillPlaceholders = (tpl: string, vars: Record<string, string>) => tpl.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
 
+/** Placeholder values for subject/opening: first_name, community_name, string/number props, and `date` when props has startsAt. */
+export function emailVars(props: unknown, firstName: string, communityName: string, timezone?: string): Record<string, string> {
+  const vars: Record<string, string> = { first_name: firstName, community_name: communityName };
+  for (const [k, v] of Object.entries((props ?? {}) as Record<string, unknown>))
+    if (typeof v === 'string' || typeof v === 'number') vars[k] = String(v);
+  if (typeof vars.startsAt === 'string')
+    vars.date = new Date(vars.startsAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: timezone });
+  return vars;
+}
+
+/** Best-effort example props from a Zod object schema, so Admin can preview an email without sending it. */
+export function sampleProps(schema: unknown): unknown {
+  const def = (schema as { _zod?: { def?: Record<string, any> } })?._zod?.def;
+  if (!def) return undefined;
+  switch (def.type) {
+    case 'object': {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(def.shape as Record<string, unknown>)) {
+        const inner = (v as { _zod?: { def?: Record<string, any> } })._zod?.def;
+        if (inner?.type === 'optional') continue;
+        out[k] = inner?.type === 'string' && /(At|Date)$/.test(k) ? new Date(Date.now() + 3 * 86400000).toISOString() : sampleProps(v);
+      }
+      return out;
+    }
+    case 'string':
+      return 'https://example.com/example';
+    case 'number':
+      return 3;
+    case 'boolean':
+      return true;
+    case 'date':
+      return new Date();
+    case 'array':
+      return [];
+    case 'record':
+      return {};
+    case 'enum':
+      return Object.values(def.entries as Record<string, unknown>)[0];
+    case 'literal':
+      return (def.values as unknown[])[0];
+    case 'optional':
+    case 'nullable':
+    case 'default':
+    case 'prefault':
+    case 'readonly':
+      return sampleProps(def.innerType);
+    default:
+      return undefined;
+  }
+}
+
+export interface EmailPreview {
+  subject: string;
+  html: string;
+  text: string;
+  /** Set when example props could not be built for this email. */
+  error?: string;
+}
+
+/** Render a registered email for Admin: uses the saved wording unless `override` is given; never sends. */
+export async function previewEmail(
+  deps: NotifyDeps,
+  communityId: string,
+  key: string,
+  forPerson: { firstName: string; email: string | null },
+  override: { subject?: string; opening?: string } = {},
+): Promise<EmailPreview> {
+  const found = deps.registry.email(key);
+  if (!found) throw new Error('Unknown email');
+  const { def } = found;
+  const [c] = await deps.db.select().from(community).where(eq(community.id, communityId));
+  const cfg = (await getEmailConfig(deps.db, communityId))[key] ?? {};
+  const parsed = def.props.safeParse(sampleProps(def.props) ?? {});
+  const communityName = c?.name ?? 'House Church';
+  if (!parsed.success) return { subject: def.subject, html: '', text: '', error: 'No preview is available for this email yet.' };
+  const vars = emailVars(parsed.data, forPerson.firstName, communityName, c?.timezone);
+  const subject = fillPlaceholders(override.subject ?? cfg.subject ?? def.subject, vars);
+  const opening = fillPlaceholders(override.opening ?? cfg.opening ?? def.opening, vars);
+  const element = def.render({
+    props: parsed.data,
+    subject,
+    opening,
+    recipient: { name: forPerson.firstName, email: forPerson.email ?? '' },
+    community: { name: communityName },
+    appUrl: deps.env.APP_URL,
+  });
+  return { subject, html: await render(element), text: await render(element, { plainText: true }) };
+}
+
 export async function getEmailConfig(db: Db, communityId: string): Promise<EmailConfig> {
   const row = await readSettingRow(db, 'notify', communityId);
   return (row.emails as EmailConfig | undefined) ?? {};
@@ -119,16 +208,7 @@ async function sendEmail(
       results.push({ to: '', status: 'skipped' });
       continue;
     }
-    const vars: Record<string, string> = { first_name: first, community_name: communityName };
-    for (const [k, v] of Object.entries(props as Record<string, unknown>))
-      if (typeof v === 'string' || typeof v === 'number') vars[k] = String(v);
-    if (typeof vars.startsAt === 'string')
-      vars.date = new Date(vars.startsAt).toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        timeZone: c?.timezone,
-      });
+    const vars = emailVars(props, first, communityName, c?.timezone);
     const subject = fillPlaceholders(cfg.subject ?? def.subject, vars);
     const opening = fillPlaceholders(cfg.opening ?? def.opening, vars);
     const element = def.render({

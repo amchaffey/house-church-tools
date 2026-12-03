@@ -1,6 +1,9 @@
-import type { DirectoryService, FieldDef, Household, Person, PersonInput, PeopleQuery, Db } from '@hct/kernel-sdk';
-import { and, asc, eq, ilike, inArray, isNull, or, sql } from '@hct/kernel-sdk/db';
-import { fieldDef, household, householdMember, person } from '@hct/kernel-sdk/db';
+import type { Db, DirectoryGroup, DirectoryService, FieldDef, Household, PeopleQuery, Person, PersonInput } from '@hct/kernel-sdk';
+import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from '@hct/kernel-sdk/db';
+import { fieldDef, group, groupMember, household, householdMember, listItem, person } from '@hct/kernel-sdk/db';
+
+/** Status key for people who no longer come: hidden from default lists and pickers. */
+export const NOT_ATTENDING = 'not_attending';
 
 const toPerson = (r: typeof person.$inferSelect): Person => ({
   id: r.id,
@@ -70,6 +73,7 @@ export function createDirectory(db: Db, communityId: string): DirectoryService {
       const conds = [inCommunity];
       if (!q.includeArchived) conds.push(isNull(person.archivedAt));
       if (q.status) conds.push(eq(person.status, q.status));
+      else if (!q.includeNotAttending) conds.push(ne(person.status, NOT_ATTENDING));
       if (q.search) {
         const s = `%${q.search.replace(/[%_]/g, '')}%`;
         const m = or(
@@ -109,6 +113,37 @@ export function createDirectory(db: Db, communityId: string): DirectoryService {
         showInDirectory: r.showInDirectory,
         visibleTo: r.visibleTo,
         position: r.position,
+      }));
+    },
+    async listStatuses() {
+      const rows = await db
+        .select()
+        .from(listItem)
+        .where(and(eq(listItem.communityId, communityId), eq(listItem.list, 'status'), eq(listItem.archived, false)))
+        .orderBy(asc(listItem.position), asc(listItem.label));
+      return rows.map((r) => ({ key: r.key, label: r.label }));
+    },
+    async listGroups(): Promise<DirectoryGroup[]> {
+      const gs = await db
+        .select()
+        .from(group)
+        .where(and(eq(group.communityId, communityId), ne(group.kind, 'everyone')))
+        .orderBy(asc(group.name));
+      if (!gs.length) return [];
+      const ms = await db
+        .select()
+        .from(groupMember)
+        .where(
+          inArray(
+            groupMember.groupId,
+            gs.map((g) => g.id),
+          ),
+        );
+      return gs.map((g) => ({
+        id: g.id,
+        name: g.name,
+        kind: g.kind as DirectoryGroup['kind'],
+        memberIds: ms.filter((m) => m.groupId === g.id).map((m) => m.personId),
       }));
     },
     async createPerson(input: PersonInput) {

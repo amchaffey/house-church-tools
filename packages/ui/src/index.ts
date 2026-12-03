@@ -10,6 +10,7 @@ export * from './components/dialog.tsx';
 export * from './components/dropdown-menu.tsx';
 export * from './components/empty-state.tsx';
 export * from './components/input.tsx';
+export * from './components/landing.tsx';
 export * from './components/page-header.tsx';
 export * from './components/popover.tsx';
 export * from './components/select.tsx';
