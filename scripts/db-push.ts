@@ -24,11 +24,15 @@ const code = await proc.exited;
 const fix = new pg.Client({ connectionString: url });
 await fix.connect();
 const { rows } = await fix.query<{ schemaname: string; tablename: string; policyname: string }>(
-  "select schemaname, tablename, policyname from pg_policies where qual is null and (policyname like '%\\_community' or policyname like '%\\_cross\\_read')",
+  "select schemaname, tablename, policyname from pg_policies where qual is null and (policyname like '%\\_community' or policyname like '%\\_cross\\_read' or policyname like '%\\_cross\\_update')",
 );
 for (const r of rows) {
   const on = `"${r.policyname}" on "${r.schemaname}"."${r.tablename}"`;
-  if (r.policyname.endsWith('_cross_read'))
+  if (r.policyname.endsWith('_cross_update'))
+    await fix.query(
+      `alter policy ${on} using (current_setting('app.cross_community', true) = 'on') with check (current_setting('app.cross_community', true) = 'on')`,
+    );
+  else if (r.policyname.endsWith('_cross_read'))
     await fix.query(`alter policy ${on} using (current_setting('app.cross_community', true) = 'on')`);
   else
     await fix.query(

@@ -20,7 +20,11 @@ export const schemaNameFor = (moduleId: string) => moduleId.replace(/-/g, '_');
  * transaction opened with `ctx.tx(fn, { crossCommunity: true })` (modules that declare
  * `tenancy: { crossCommunityRead: true }`, i.e. the Songbook's shared songs).
  */
-export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, opts: { crossCommunityRead?: boolean } = {}) {
+export function communityPolicy(
+  name: string,
+  _communityIdColumn: AnyPgColumn,
+  opts: { crossCommunityRead?: boolean; crossCommunityUpdate?: boolean } = {},
+) {
   // plain SQL (no column interpolation): drizzle-kit drops interpolated columns from policy expressions
   const match = sql`community_id = nullif(current_setting('app.community_id', true), '')::uuid`;
   const cross = sql`current_setting('app.cross_community', true) = 'on'`;
@@ -32,6 +36,11 @@ export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, o
       withCheck: match,
     }),
     ...(opts.crossCommunityRead ? [pgPolicy(`${name}_cross_read`, { as: 'permissive', for: 'select', using: cross })] : []),
+    // UPDATE (never insert/delete) of rows owned by another house church, in a cross-community transaction. The module must
+    // restrict its own UPDATE statements to the rows it means to share (Songbook: shared songs).
+    ...(opts.crossCommunityUpdate
+      ? [pgPolicy(`${name}_cross_update`, { as: 'permissive', for: 'update', using: cross, withCheck: cross })]
+      : []),
   ];
 }
 
@@ -48,7 +57,7 @@ export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, o
  * community isolation policy. The table MUST have a `communityId` column (use communityId()).
  * For a table with no community (rare) use `schema.table(...)` directly.
  */
-export function moduleDb(moduleId: string, opts: { crossCommunityRead?: boolean } = {}) {
+export function moduleDb(moduleId: string, opts: { crossCommunityRead?: boolean; crossCommunityUpdate?: boolean } = {}) {
   const schema = pgSchema(schemaNameFor(moduleId));
   return {
     schema,
