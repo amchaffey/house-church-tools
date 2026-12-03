@@ -1,9 +1,10 @@
 import { type Db, type LinkContext, ORPCError, api } from '@hct/kernel-sdk';
 import { eq } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
-import { nameMap } from './access.ts';
+import { isInvited, nameMap, peopleWith } from './access.ts';
 import { itemPeopleIds } from './items.ts';
-import { item, itemUpdate, emailLog, meeting } from './schema.ts';
+import { cantMake, item, itemUpdate, meeting } from './schema.ts';
+import { meetingBase, sendOnce } from './mail.ts';
 
 /** Signed one-click link procedures: no session; the link names the person and item. */
 export const linkApi = {
@@ -41,17 +42,37 @@ export const linkApi = {
         .where(eq(meeting.id, context.link.item ?? '')),
     );
     if (!m) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
-    return { title: m.title, startsAt: m.startsAt, past: m.startsAt < context.now() || ['closed', 'cancelled'].includes(m.status) };
+    return { title: m.title, startsAt: m.startsAt, past: isOver(m, context.now()) };
   }),
   cant: api.link('cantmake').handler(async ({ context }) => {
     const { personId, item: id } = context.link;
-    if (!id) throw new ORPCError('BAD_REQUEST', { message: 'No meeting' });
-    await context.tx((tx) =>
-      tx
-        .insert(emailLog)
-        .values({ communityId: context.communityId, template: 'agenda.cant_make_it', recipientId: personId, subjectId: id, day: 'x' })
-        .onConflictDoNothing(),
-    );
+    const { timezone: tz } = await context.community();
+    const m = await context.tx(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(meeting)
+        .where(eq(meeting.id, id ?? ''));
+      if (!row) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
+      if (isOver(row, context.now())) throw new ORPCError('BAD_REQUEST', { message: 'This meeting is over' });
+      if (!(await isInvited(context, tx, row.id, personId)))
+        throw new ORPCError('FORBIDDEN', { message: 'You are not invited to this meeting' });
+      const ins = await tx
+        .insert(cantMake)
+        .values({ communityId: context.communityId, meetingId: row.id, personId })
+        .onConflictDoNothing()
+        .returning({ id: cantMake.id });
+      return ins.length ? row : null;
+    });
+    if (!m) return;
+    const who = (await nameMap(context, [personId])).get(personId) ?? 'Someone';
+    for (const to of await peopleWith(context, ['agenda.manage']))
+      await sendOnce(context, {
+        template: 'agenda.cant_make',
+        recipientId: to,
+        subjectId: `${m.id}:${personId}`,
+        day: 'x',
+        props: { ...meetingBase(m, tz), who },
+      });
   }),
 };
 
@@ -74,3 +95,6 @@ async function itemInfo(context: LinkContext) {
     return { title: row.title, status: row.status, kind: row.kind, dueOn: row.dueOn, who: names.get(personId) ?? '' };
   });
 }
+
+const isOver = (m: { status: string; startsAt: Date }, now: Date) =>
+  m.startsAt < now || ['closed', 'cancelled', 'in_progress'].includes(m.status);

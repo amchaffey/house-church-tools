@@ -6,8 +6,9 @@ import { trigramSimilarity } from '../server/topics.ts';
 import { readActions } from '../scripts/import-ministry-map-actions.ts';
 
 describe('agenda', () => {
-  it('registers six emails and the calendar provider', () => {
+  it('registers the seven emails and the calendar provider', () => {
     expect(agenda.emails.map((e) => e.key).sort()).toEqual([
+      'agenda.cant_make',
       'agenda.finalize',
       'agenda.inbox_open',
       'agenda.outbox',

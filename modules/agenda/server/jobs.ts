@@ -41,18 +41,37 @@ async function meetingReminders(ctx: ModuleContext, m: typeof meeting.$inferSele
           template: 'agenda.pick_three',
           recipientId: p,
           subjectId: m.id,
-          day: first,
+          day: 'first',
           props: { ...base, picksDue: fmtDay(m.picksDueOn), second: false },
         });
-    if (today >= second && today > first)
-      for (const p of people.filter((x) => !picked.has(x)))
+    if (today >= second && today > first) {
+      const recent = new Date(ctx.now().getTime() - 2 * 86400_000);
+      const firstSent = new Set(
+        (
+          await ctx.tx((tx) =>
+            tx
+              .select({ p: emailLog.recipientId })
+              .from(emailLog)
+              .where(
+                and(
+                  eq(emailLog.template, 'agenda.pick_three'),
+                  eq(emailLog.subjectId, m.id),
+                  eq(emailLog.day, 'first'),
+                  gt(emailLog.createdAt, recent),
+                ),
+              ),
+          )
+        ).map((r) => r.p),
+      );
+      for (const p of people.filter((x) => !picked.has(x) && !firstSent.has(x)))
         await sendOnce(ctx, {
           template: 'agenda.pick_three',
           recipientId: p,
           subjectId: m.id,
-          day: second,
+          day: 'second',
           props: { ...base, picksDue: fmtDay(m.picksDueOn), second: true },
         });
+    }
   }
   if (today >= m.picksDueOn && late) {
     const shepherds = await peopleWith(ctx, ['agenda.manage']);
@@ -73,7 +92,12 @@ async function outboxDigests(ctx: ModuleContext, now: Date, today: string, tz: s
   const nextSoon = next && daysBetween(today, dayOf(next.startsAt, tz)) >= 0 && daysBetween(today, dayOf(next.startsAt, tz)) <= 5;
   const openIds = (await ctx.tx((tx) => tx.select({ id: item.id }).from(item).where(eq(item.status, 'open')))).map((r) => r.id);
   if (!openIds.length) return;
-  const named = await ctx.tx((tx) => tx.select().from(itemPerson).where(inArray(itemPerson.itemId, openIds)));
+  const named = await ctx.tx((tx) =>
+    tx
+      .select()
+      .from(itemPerson)
+      .where(and(inArray(itemPerson.itemId, openIds), inArray(itemPerson.role, ['owner', 'communicator']))),
+  );
   const candidates = new Set<string>(named.flatMap((n) => (n.personId ? [n.personId] : [])));
   for (const id of openIds) for (const p of await ctx.tx((tx) => itemPeopleIds(ctx, tx, id))) candidates.add(p);
   const since = new Date(now.getTime() - s.digestLimitDays * 86400_000);
@@ -93,7 +117,7 @@ async function outboxDigests(ctx: ModuleContext, now: Date, today: string, tz: s
     const date = (i: { dueOn: string | null; revisitOn: string | null }) => i.dueOn ?? i.revisitOn;
     const trigger = nextSoon || views.some((i) => date(i) && (date(i) as string) <= addDays(today, 3));
     if (!trigger) continue;
-    const mineItems = views.filter((i) => i.people.some((p) => p.kind === 'person' && p.id === personId));
+    const mineItems = views.filter((i) => i.people.some((p) => p.kind === 'person' && p.id === personId && p.role !== 'receiver'));
     const shown = (mineItems.length ? mineItems : views).sort((a, b) => (date(a) ?? '9999').localeCompare(date(b) ?? '9999'));
     const props = {
       count: shown.length,

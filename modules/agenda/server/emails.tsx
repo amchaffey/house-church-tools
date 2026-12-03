@@ -201,4 +201,22 @@ export const outboxEmail = defineEmail({
   ),
 });
 
-export const agendaEmails = [inboxOpenEmail, pickThreeEmail, finalizeEmail, readyEmail, recapEmail, outboxEmail];
+export const cantMakeEmail = defineEmail({
+  key: 'agenda.cant_make',
+  name: "Agenda: can't make it (shepherds)",
+  trigger: "When an invitee selects Can't make it in the agenda email",
+  defaultTiming: 'Right away',
+  subject: "{who} can't make {meeting_title}",
+  opening: "Hi {first_name}, {who} can't make {meeting_title}.",
+  variables: ['first_name', 'who', 'meeting_title'],
+  props: z.object({ ...meetingProps, who: z.string() }),
+  render: ({ opening, props, community, appUrl }) => (
+    <EmailShell communityName={community.name}>
+      <EmailText>{opening}</EmailText>
+      <Muted>{props.when}</Muted>
+      <EmailButton href={`${appUrl}${props.path}`}>Open the meeting</EmailButton>
+    </EmailShell>
+  ),
+});
+
+export const agendaEmails = [inboxOpenEmail, pickThreeEmail, finalizeEmail, readyEmail, recapEmail, outboxEmail, cantMakeEmail];

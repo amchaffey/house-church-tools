@@ -6,11 +6,16 @@ import { item, itemPerson } from './schema.ts';
 
 /** Open items the viewer is named on (directly or via a group). */
 export async function myOpenItems(ctx: ModuleContext, tx: Db, v: Viewer): Promise<ItemRow[]> {
-  const gids = await groupIdsOf(tx, ctx.communityId, v.personId);
+  const gids = await groupIdsOf(ctx, v.personId);
   const named = await tx
     .select({ id: itemPerson.itemId })
     .from(itemPerson)
-    .where(gids.length ? or(eq(itemPerson.personId, v.personId), inArray(itemPerson.groupId, gids)) : eq(itemPerson.personId, v.personId));
+    .where(
+      and(
+        inArray(itemPerson.role, ['owner', 'communicator']),
+        gids.length ? or(eq(itemPerson.personId, v.personId), inArray(itemPerson.groupId, gids)) : eq(itemPerson.personId, v.personId),
+      ),
+    );
   const ids = [...new Set(named.map((n) => n.id))];
   if (!ids.length) return [];
   return tx

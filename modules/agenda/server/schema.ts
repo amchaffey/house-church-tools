@@ -76,6 +76,8 @@ export const topic = table(
     minutes: integer('minutes'),
     mergedIntoId: uuid('merged_into_id'),
     carriedFromId: uuid('carried_from_id'),
+    /** Set once this topic has been copied to a later meeting (so it carries forward only once). */
+    carriedToId: uuid('carried_to_id'),
     createdAt: createdAt(),
   },
   (t) => [index('agenda_topic_meeting_idx').on(t.meetingId)],
@@ -212,4 +214,19 @@ export const emailLog = table(
     createdAt: createdAt(),
   },
   (t) => [unique('agenda_email_log_uq').on(t.template, t.recipientId, t.subjectId, t.day)],
+);
+
+/** "Can't make it" from the agenda email. One row per person and meeting. */
+export const cantMake = table(
+  'cant_make',
+  {
+    id: id(),
+    communityId: communityId(),
+    meetingId: uuid('meeting_id')
+      .notNull()
+      .references(() => meeting.id, { onDelete: 'cascade' }),
+    personId: personId(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('agenda_cant_make_uq').on(t.meetingId, t.personId)],
 );

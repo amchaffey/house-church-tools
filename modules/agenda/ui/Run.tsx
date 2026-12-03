@@ -1,6 +1,17 @@
 import { Link, useParams, useQuery } from '@hct/kernel-sdk/client';
-import { Badge, Button, Card, CardContent, Input, toast } from '@hct/ui';
-import { Check, ExternalLink } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Input,
+  toast,
+} from '@hct/ui';
+import { Check, ExternalLink, MoreHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { STEPS, STEP_LABELS, STEP_MINUTES, type Step } from '../shared/index.ts';
 import { client, orpc } from './api.ts';
@@ -72,6 +83,7 @@ export function RunPage() {
                 : 'Not started'}
             {m.noteTakerName ? ` · Notes by ${m.noteTakerName}` : ''}
           </div>
+          {d.cantMakeIt.length ? <div className="text-[13px]">Can’t make it: {d.cantMakeIt.join(', ')}</div> : null}
         </div>
         {live ? (
           <Button onClick={finish}>Finish meeting</Button>
@@ -195,33 +207,45 @@ function Notes(props: { d: RunData; step: Step; live: boolean; meetingId: string
       toast(e instanceof Error ? e.message : 'Could not add');
     }
   };
+  const makeItem = (n: { id: string; body: string }) =>
+    props.onMake({
+      title: n.body,
+      kind: 'action',
+      meetingId: props.meetingId,
+      noteId: n.id,
+      topicId: props.topicId,
+      leadersOnly: props.d.agenda.find((t) => t.id === props.topicId)?.leadersOnly ?? false,
+    });
+  const removeNote = async (id: string) => {
+    await client.run.removeNote({ id });
+    refresh();
+  };
   return (
     <div>
       <h3 className="mb-1 text-[14px] font-semibold">Notes</h3>
       {notes.map((n) => (
-        <div key={n.id} className="flex items-start gap-3 py-1 text-[14px]">
+        <div key={n.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-1 text-[14px]">
           <time className="tabular w-16 shrink-0 text-muted-foreground">{fmtTime(n.at, props.d.tz)}</time>
-          <span className="flex-1">{n.body}</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              props.onMake({ title: n.body, kind: 'action', meetingId: props.meetingId, noteId: n.id, topicId: props.topicId })
-            }
-          >
-            Make outbox item
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label="Delete note"
-            onClick={async () => {
-              await client.run.removeNote({ id: n.id });
-              refresh();
-            }}
-          >
-            ×
-          </Button>
+          <span className="min-w-0 basis-full sm:flex-1 sm:basis-auto">{n.body}</span>
+          <div className="hidden shrink-0 sm:flex">
+            <Button size="sm" variant="ghost" onClick={() => makeItem(n)}>
+              Make outbox item
+            </Button>
+            <Button size="sm" variant="ghost" aria-label="Delete note" onClick={() => removeNote(n.id)}>
+              ×
+            </Button>
+          </div>
+          <div className="ml-auto sm:hidden">
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label="Note actions" className="rounded-md p-2 hover:bg-muted">
+                <MoreHorizontal className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onSelect={() => makeItem(n)}>Make outbox item</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => removeNote(n.id)}>Delete</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
       ))}
       {props.live ? (

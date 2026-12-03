@@ -3,7 +3,7 @@ import { and, eq, inArray } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
 import { TopicInput } from '../shared/index.ts';
 import { dayOf, inviteesOf, loadMeeting, nameMap, requireManage, viewerOf } from './access.ts';
-import { emailLog, meeting, pick, topic, topicComment, topicSupport } from './schema.ts';
+import { cantMake, meeting, pick, topic, topicComment, topicSupport } from './schema.ts';
 import { loadTopic, mergeTopics, similarTopics, visibleTopics } from './topics.ts';
 
 const OPEN = ['scheduled', 'published', 'in_progress'];
@@ -164,10 +164,7 @@ export const topicApi = {
             .sort((a, b) => (b.pickCount ?? 0) - (a.pickCount ?? 0) || b.supportCount - a.supportCount);
           const people = await inviteesOf(context, tx, m.id);
           const names = await nameMap(context, [...people, m.noteTakerId]);
-          const cant = await tx
-            .select({ who: emailLog.recipientId })
-            .from(emailLog)
-            .where(and(eq(emailLog.template, 'agenda.cant_make_it'), eq(emailLog.subjectId, m.id)));
+          const cant = await tx.select({ who: cantMake.personId }).from(cantMake).where(eq(cantMake.meetingId, m.id));
           const pickers = await tx.select({ p: pick.personId }).from(pick).where(eq(pick.meetingId, m.id));
           return {
             meeting: {
@@ -205,6 +202,18 @@ export const topicApi = {
           const [m] = await tx.select().from(meeting).where(eq(meeting.id, input.meetingId));
           if (!m || m.status !== 'scheduled')
             throw new ORPCError('BAD_REQUEST', { message: 'The agenda can only be changed before it is published' });
+          const ids = input.agenda.map((a) => a.id);
+          if (new Set(ids).size !== ids.length) throw new ORPCError('BAD_REQUEST', { message: 'A topic is listed twice' });
+          if (ids.length) {
+            const ok = await tx
+              .select({ id: topic.id })
+              .from(topic)
+              .where(
+                and(eq(topic.meetingId, m.id), inArray(topic.id, ids), inArray(topic.status, ['inbox', 'agenda']), eq(topic.kind, 'topic')),
+              );
+            if (ok.length !== ids.length)
+              throw new ORPCError('BAD_REQUEST', { message: 'Only open topics from this meeting can be on the agenda' });
+          }
           await tx
             .update(topic)
             .set({ status: 'inbox', agendaOrder: null })

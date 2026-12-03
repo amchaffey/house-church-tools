@@ -1,7 +1,7 @@
 import { Link, useParams, useQuery } from '@hct/kernel-sdk/client';
 import { Badge, Button, Card, CardContent, Input, Select, toast } from '@hct/ui';
 import { ArrowDown, ArrowUp, Lock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { TopicView } from '../server/topics.ts';
 import { STEP_LABELS, STEP_MINUTES } from '../shared/index.ts';
 import { client, orpc } from './api.ts';
@@ -12,57 +12,20 @@ interface Row {
   minutes: number | null;
 }
 
-export function FinalizePage() {
-  const { id } = useParams() as { id: string };
-  const q = useQuery(orpc.topic.finalize.get.queryOptions({ input: { meetingId: id } }));
-  const home = useQuery(orpc.meeting.home.queryOptions());
-  const refresh = useRefresh();
-  const [agenda, setAgenda] = useState<Row[]>([]);
-  const [noteTaker, setNoteTaker] = useState<string | null>(null);
-  const d = q.data;
-  useEffect(() => {
-    if (!d) return;
-    setAgenda(d.agenda.map((t) => ({ id: t.id, minutes: t.minutes })));
-    setNoteTaker(d.meeting.noteTakerId);
-  }, [d]);
-  if (!d) return null;
-  const tz = home.data?.tz ?? 'America/Chicago';
-  const all = new Map<string, TopicView>([...d.agenda, ...d.inbox].map((t) => [t.id, t]));
-  const inbox = [...all.values()]
-    .filter((t) => !agenda.some((a) => a.id === t.id))
-    .sort((a, b) => (b.pickCount ?? 0) - (a.pickCount ?? 0) || b.supportCount - a.supportCount);
-  const total = agenda.reduce((n, a) => n + (a.minutes ?? 0), 0) + Object.entries(STEP_MINUTES).reduce((n, [, v]) => n + v, 0);
-  const move = (i: number, by: number) => {
-    const a = [...agenda];
-    const j = i + by;
-    if (j < 0 || j >= a.length) return;
-    [a[i], a[j]] = [a[j]!, a[i]!];
-    setAgenda(a);
-  };
-  const locked = d.meeting.status !== 'scheduled';
-  const save = () => client.topic.finalize.save({ meetingId: id, agenda, noteTakerId: noteTaker });
-  const publish = async () => {
-    try {
-      await save();
-      const r = await client.meeting.publish({ id });
-      toast(`Published. ${r.emailed} people emailed.`);
-      refresh();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not publish');
-    }
-  };
-  const merge = async (from: string, into: string) => {
-    try {
-      await save();
-      await client.topic.merge({ fromId: from, intoId: into });
-      toast('Merged');
-      refresh();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not merge');
-    }
-  };
-  const mergeOptions = (self: string) => [...all.values()].filter((t) => t.id !== self).map((t) => ({ value: t.id, label: t.title }));
-  const Line = ({ t, inAgenda, i }: { t: TopicView; inAgenda: boolean; i: number }) => (
+interface LineProps {
+  t: TopicView;
+  inAgenda: boolean;
+  i: number;
+  agenda: Row[];
+  setAgenda: (a: Row[]) => void;
+  locked: boolean;
+  move: (i: number, by: number) => void;
+  merge: (from: string, into: string) => void;
+  mergeOptions: (self: string) => { value: string; label: string }[];
+}
+
+function Line({ t, inAgenda, i, agenda, setAgenda, locked, move, merge, mergeOptions }: LineProps) {
+  return (
     <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
@@ -127,6 +90,62 @@ export function FinalizePage() {
       </div>
     </div>
   );
+}
+
+export function FinalizePage() {
+  const { id } = useParams() as { id: string };
+  const q = useQuery(orpc.topic.finalize.get.queryOptions({ input: { meetingId: id } }));
+  const home = useQuery(orpc.meeting.home.queryOptions());
+  const refresh = useRefresh();
+  const [agenda, setAgenda] = useState<Row[]>([]);
+  const [noteTaker, setNoteTaker] = useState<string | null>(null);
+  const d = q.data;
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!d || seeded.current) return;
+    seeded.current = true;
+    setAgenda(d.agenda.map((t) => ({ id: t.id, minutes: t.minutes })));
+    setNoteTaker(d.meeting.noteTakerId);
+  }, [d]);
+  if (!d) return null;
+  const tz = home.data?.tz ?? 'America/Chicago';
+  const all = new Map<string, TopicView>([...d.agenda, ...d.inbox].map((t) => [t.id, t]));
+  const inbox = [...all.values()]
+    .filter((t) => !agenda.some((a) => a.id === t.id))
+    .sort((a, b) => (b.pickCount ?? 0) - (a.pickCount ?? 0) || b.supportCount - a.supportCount);
+  const total = agenda.reduce((n, a) => n + (a.minutes ?? 0), 0) + Object.entries(STEP_MINUTES).reduce((n, [, v]) => n + v, 0);
+  const move = (i: number, by: number) => {
+    const a = [...agenda];
+    const j = i + by;
+    if (j < 0 || j >= a.length) return;
+    [a[i], a[j]] = [a[j]!, a[i]!];
+    setAgenda(a);
+  };
+  const locked = d.meeting.status !== 'scheduled';
+  const save = () => client.topic.finalize.save({ meetingId: id, agenda, noteTakerId: noteTaker });
+  const publish = async () => {
+    try {
+      await save();
+      const r = await client.meeting.publish({ id });
+      toast(`Published. ${r.emailed} people emailed.`);
+      refresh();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not publish');
+    }
+  };
+  const merge = async (from: string, into: string) => {
+    try {
+      await save();
+      await client.topic.merge({ fromId: from, intoId: into });
+      seeded.current = false;
+      toast('Merged');
+      refresh();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not merge');
+    }
+  };
+  const mergeOptions = (self: string) => [...all.values()].filter((t) => t.id !== self).map((t) => ({ value: t.id, label: t.title }));
+  const lineProps = { agenda, setAgenda, locked, move, merge, mergeOptions };
   return (
     <>
       <div className="mb-4">
@@ -164,6 +183,7 @@ export function FinalizePage() {
               disabled={locked}
               onClick={async () => {
                 await save();
+                seeded.current = false;
                 toast('Saved');
                 refresh();
               }}
@@ -186,7 +206,7 @@ export function FinalizePage() {
           <div className="flex flex-col gap-2">
             {agenda.map((a, i) => {
               const t = all.get(a.id);
-              return t ? <Line key={a.id} t={t} inAgenda i={i} /> : null;
+              return t ? <Line key={a.id} t={t} inAgenda i={i} {...lineProps} /> : null;
             })}
           </div>
           {agenda.length === 0 ? <p className="text-[14px] text-muted-foreground">Add topics from the inbox.</p> : null}
@@ -198,7 +218,7 @@ export function FinalizePage() {
           <h2 className="mb-2 text-base font-semibold">Inbox, ranked by picks then Me too</h2>
           <div className="flex flex-col gap-2">
             {inbox.map((t) => (
-              <Line key={t.id} t={t} inAgenda={false} i={0} />
+              <Line key={t.id} t={t} inAgenda={false} i={0} {...lineProps} />
             ))}
           </div>
           {inbox.length === 0 ? <p className="text-[14px] text-muted-foreground">Nothing left in the inbox.</p> : null}

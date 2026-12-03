@@ -18,6 +18,7 @@ export interface Draft {
   topicId?: string | null;
   noteId?: string | null;
   people?: Picked[];
+  leadersOnly?: boolean;
 }
 
 /** Create (no `item`) or edit an item. */
@@ -52,7 +53,7 @@ export function ItemFormSheet(props: {
     setOwners(it ? asPicked('owner') : (props.draft?.people ?? []));
     setReceivers(it ? asPicked('receiver') : []);
     setReceiverText(it?.receiverText ?? '');
-    setLeadersOnly(it?.leadersOnly ?? false);
+    setLeadersOnly(it?.leadersOnly ?? props.draft?.leadersOnly ?? false);
   }, [props.open, it, props.draft]);
 
   const save = async () => {

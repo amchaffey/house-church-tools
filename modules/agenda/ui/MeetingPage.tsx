@@ -18,7 +18,7 @@ import {
   toast,
 } from '@hct/ui';
 import { Lock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { TopicView } from '../server/topics.ts';
 import { client, orpc } from './api.ts';
 import { ItemRowCard, ItemSheet, type ItemView } from './ItemSheet.tsx';
@@ -38,13 +38,16 @@ export function MeetingPage() {
   const d = q.data;
   const m = d?.meeting;
   const tz = d?.tz ?? 'America/Chicago';
+  const seeded = useRef(false);
+  const mine = () =>
+    (topics.data ?? [])
+      .filter((t) => t.myRank)
+      .sort((a, b) => (a.myRank ?? 0) - (b.myRank ?? 0))
+      .map((t) => t.id);
   useEffect(() => {
-    setPicks(
-      (topics.data ?? [])
-        .filter((t) => t.myRank)
-        .sort((a, b) => (a.myRank ?? 0) - (b.myRank ?? 0))
-        .map((t) => t.id),
-    );
+    if (!topics.data || seeded.current) return;
+    seeded.current = true;
+    setPicks(mine());
   }, [topics.data]);
   if (q.isError) return <EmptyState icon={Lock} text="This meeting is not available to you." />;
   if (!d || !m) return null;
@@ -109,6 +112,7 @@ export function MeetingPage() {
           ) : null}
         </div>
       </div>
+      {d.cantMakeIt.length ? <p className="mb-3 text-[14px]">Can’t make it: {d.cantMakeIt.join(', ')}</p> : null}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="mb-4">
           <TabsTrigger value="inbox">Inbox</TabsTrigger>
@@ -136,7 +140,13 @@ export function MeetingPage() {
                     <Button onClick={savePicks}>Save top three ({picks.length}/3)</Button>
                   </div>
                 ) : (
-                  <Button variant={hasPicked ? 'outline' : 'default'} onClick={() => setPickMode(true)}>
+                  <Button
+                    variant={hasPicked ? 'outline' : 'default'}
+                    onClick={() => {
+                      setPicks(mine());
+                      setPickMode(true);
+                    }}
+                  >
                     {hasPicked ? 'Change my picks' : 'Pick'}
                   </Button>
                 )}

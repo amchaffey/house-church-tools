@@ -1,5 +1,5 @@
 import { type Db, type ModuleContext, ORPCError, api } from '@hct/kernel-sdk';
-import { and, asc, desc, eq, gt, inArray, lt, ne } from '@hct/kernel-sdk/db';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
 import { AgendaSettings, ScheduleInput } from '../shared/index.ts';
 import {
@@ -17,7 +17,7 @@ import {
 } from './access.ts';
 import { dueSoonCount } from './queries.ts';
 import { fmtDay, meetingBase, sendOnce } from './mail.ts';
-import { invite, item, meeting, pick, topic } from './schema.ts';
+import { cantMake, invite, item, meeting, pick, topic } from './schema.ts';
 
 export type Phase = 'inbox' | 'picking' | 'finalizing' | 'published' | 'in_progress' | 'closed' | 'cancelled';
 
@@ -37,7 +37,7 @@ export async function carryForward(ctx: ModuleContext, tx: Db, target: Meeting) 
     .from(meeting)
     .where(and(lt(meeting.startsAt, target.startsAt), ne(meeting.id, target.id)));
   if (!earlier.length) return;
-  const open = await tx
+  const fresh = await tx
     .select()
     .from(topic)
     .where(
@@ -47,37 +47,26 @@ export async function carryForward(ctx: ModuleContext, tx: Db, target: Meeting) 
           earlier.map((e) => e.id),
         ),
         eq(topic.status, 'next'),
+        isNull(topic.carriedToId),
       ),
     );
-  if (!open.length) return;
-  const done = await tx
-    .select({ from: topic.carriedFromId })
-    .from(topic)
-    .where(
-      and(
-        eq(topic.meetingId, target.id),
-        inArray(
-          topic.carriedFromId,
-          open.map((o) => o.id),
-        ),
-      ),
-    );
-  const copied = new Set(done.map((d) => d.from));
-  const fresh = open.filter((o) => !copied.has(o.id));
-  if (!fresh.length) return;
-  await tx.insert(topic).values(
-    fresh.map((o) => ({
-      communityId: ctx.communityId,
-      meetingId: target.id,
-      authorId: o.authorId,
-      kind: o.kind,
-      title: o.title,
-      body: o.body,
-      leadersOnly: o.leadersOnly,
-      status: 'inbox' as const,
-      carriedFromId: o.id,
-    })),
-  );
+  for (const o of fresh) {
+    const [copy] = await tx
+      .insert(topic)
+      .values({
+        communityId: ctx.communityId,
+        meetingId: target.id,
+        authorId: o.authorId,
+        kind: o.kind,
+        title: o.title,
+        body: o.body,
+        leadersOnly: o.leadersOnly,
+        status: 'inbox' as const,
+        carriedFromId: o.id,
+      })
+      .returning({ id: topic.id });
+    await tx.update(topic).set({ carriedToId: copy!.id }).where(eq(topic.id, o.id));
+  }
 }
 
 /** The soonest live meeting after `m`, if any. */
@@ -104,7 +93,7 @@ async function card(ctx: ModuleContext, tx: Db, v: Viewer, m: Meeting, today: st
     .from(item)
     .where(and(eq(item.meetingId, m.id), v.lead ? undefined : eq(item.leadersOnly, false)));
   const invs = await tx.select().from(invite).where(eq(invite.meetingId, m.id));
-  const groupNames = new Map((await listGroups(tx, ctx.communityId)).map((g) => [g.id, g.name]));
+  const groupNames = new Map((await listGroups(ctx)).map((g) => [g.id, g.name]));
   const names = await nameMap(ctx, [m.noteTakerId, ...invs.map((i) => i.personId)]);
   return {
     id: m.id,
@@ -183,11 +172,17 @@ export const meetingApi = {
       const today = dayOf(context.now(), tz);
       return context.tx(async (tx) => {
         const m = await loadMeeting(context, tx, v, input.id);
+        const cant = v.lead ? await tx.select({ who: cantMake.personId }).from(cantMake).where(eq(cantMake.meetingId, m.id)) : [];
+        const names = await nameMap(
+          context,
+          cant.map((c) => c.who),
+        );
         return {
           tz,
           today,
           viewer: { personId: v.personId, lead: v.lead, manage: v.manage },
           meeting: await card(context, tx, v, m, today),
+          cantMakeIt: cant.map((c) => names.get(c.who) ?? 'Someone'),
         };
       });
     }),
@@ -352,7 +347,7 @@ export const meetingApi = {
   },
 
   /** Groups for the invite picker. Shepherds only. */
-  groups: api.can('agenda.lead').handler(async ({ context }) => context.tx((tx) => listGroups(tx, context.communityId))),
+  groups: api.can('agenda.lead').handler(async ({ context }) => listGroups(context)),
 
   people: api
     .can('agenda.lead')

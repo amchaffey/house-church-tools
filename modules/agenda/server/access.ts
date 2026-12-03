@@ -1,5 +1,5 @@
 import { type AuthedContext, type Db, type ModuleContext, ORPCError } from '@hct/kernel-sdk';
-import { and, eq, group, groupMember, inArray, or } from '@hct/kernel-sdk/db';
+import { and, eq, inArray, or } from '@hct/kernel-sdk/db';
 import { invite, meeting } from './schema.ts';
 
 export type Meeting = typeof meeting.$inferSelect;
@@ -25,38 +25,12 @@ export function requireManage(v: Viewer) {
   if (!v.manage) throw new ORPCError('FORBIDDEN', { message: 'Only shepherds can do this' });
 }
 
-/* ---------- groups (read only; the kernel has no group API for modules yet) ---------- */
+/* ---------- groups (kernel directory) ---------- */
 
-export async function listGroups(tx: Db, communityId: string) {
-  return tx.select({ id: group.id, name: group.name, kind: group.kind }).from(group).where(eq(group.communityId, communityId));
-}
-
-/** The group ids a person belongs to, including the automatic Everyone group. */
-export async function groupIdsOf(tx: Db, communityId: string, personId: string): Promise<string[]> {
-  const mine = await tx.select({ id: groupMember.groupId }).from(groupMember).where(eq(groupMember.personId, personId));
-  const every = await tx
-    .select({ id: group.id })
-    .from(group)
-    .where(and(eq(group.communityId, communityId), eq(group.kind, 'everyone')));
-  return [...new Set([...mine.map((r) => r.id), ...every.map((r) => r.id)])];
-}
-
-/** Person ids in the given groups. The Everyone group means every active person in the house church. */
-export async function membersOfGroups(ctx: ModuleContext, tx: Db, groupIds: string[]): Promise<string[]> {
-  if (!groupIds.length) return [];
-  const groups = await tx
-    .select({ id: group.id, kind: group.kind })
-    .from(group)
-    .where(and(eq(group.communityId, ctx.communityId), inArray(group.id, groupIds)));
-  const out = new Set<string>();
-  const normal = groups.filter((g) => g.kind !== 'everyone').map((g) => g.id);
-  if (groups.some((g) => g.kind === 'everyone')) for (const p of await ctx.directory.listPeople({ limit: 5000 })) out.add(p.id);
-  if (normal.length) {
-    const rows = await tx.select({ id: groupMember.personId }).from(groupMember).where(inArray(groupMember.groupId, normal));
-    for (const r of rows) out.add(r.id);
-  }
-  return [...out];
-}
+export const listGroups = (ctx: ModuleContext) => ctx.directory.listGroups();
+export const groupIdsOf = (ctx: ModuleContext, personId: string) => ctx.directory.groupsOf(personId);
+/** Active people in the given groups (Everyone = all active people). */
+export const membersOfGroups = (ctx: ModuleContext, groupIds: string[]) => ctx.directory.groupMembers(groupIds);
 
 /* ---------- invitees ---------- */
 
@@ -64,12 +38,12 @@ export async function inviteesOf(ctx: ModuleContext, tx: Db, meetingId: string):
   const rows = await tx.select().from(invite).where(eq(invite.meetingId, meetingId));
   const ids = new Set<string>(rows.flatMap((r) => (r.personId ? [r.personId] : [])));
   const groupIds = rows.flatMap((r) => (r.groupId ? [r.groupId] : []));
-  for (const p of await membersOfGroups(ctx, tx, groupIds)) ids.add(p);
-  return [...ids];
+  for (const p of await membersOfGroups(ctx, groupIds)) ids.add(p);
+  return activeOnly(ctx, [...ids]);
 }
 
 export async function isInvited(ctx: ModuleContext, tx: Db, meetingId: string, personId: string): Promise<boolean> {
-  const gids = await groupIdsOf(tx, ctx.communityId, personId);
+  const gids = await groupIdsOf(ctx, personId);
   const hit = await tx
     .select({ id: invite.id })
     .from(invite)
@@ -123,3 +97,9 @@ export const hourOf = (d: Date, tz: string): number =>
   Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).format(d)) % 24;
 export const daysBetween = (a: string, b: string): number =>
   Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
+
+/** Drop archived (and unknown) people. */
+export async function activeOnly(ctx: ModuleContext, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  return (await ctx.directory.getPeople(ids)).filter((p) => !p.archivedAt).map((p) => p.id);
+}

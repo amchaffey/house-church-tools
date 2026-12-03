@@ -169,6 +169,8 @@ export async function mergeTopics(ctx: ModuleContext, tx: Db, v: Viewer, fromId:
   if (fromId === intoId) throw new ORPCError('BAD_REQUEST', { message: 'Pick two different topics' });
   const [from] = await tx.select().from(topic).where(eq(topic.id, fromId));
   const [into] = await tx.select().from(topic).where(eq(topic.id, intoId));
+  if (from && into && from.leadersOnly !== into.leadersOnly)
+    throw new ORPCError('BAD_REQUEST', { message: 'Leaders-only and open topics cannot be merged' });
   if (!from || !into || from.meetingId !== into.meetingId)
     throw new ORPCError('BAD_REQUEST', { message: 'Topics must be in the same meeting' });
   const base = { communityId: ctx.communityId };

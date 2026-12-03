@@ -1,6 +1,6 @@
 import { type Db, type ModuleContext, ORPCError } from '@hct/kernel-sdk';
 import { desc, eq, inArray } from '@hct/kernel-sdk/db';
-import { type Viewer, groupIdsOf, isInvited, listGroups, membersOfGroups, nameMap } from './access.ts';
+import { type Viewer, activeOnly, groupIdsOf, isInvited, listGroups, membersOfGroups, nameMap } from './access.ts';
 import { item, itemPerson, itemUpdate, meeting } from './schema.ts';
 
 export type ItemRow = typeof item.$inferSelect;
@@ -28,8 +28,12 @@ export interface ItemView {
 }
 
 /** Is the viewer named on the item (directly or through a group)? */
+export const ACTOR_ROLES = ['owner', 'communicator'] as const;
+/** Owners and communicators only: receivers are told, they do not act. */
 function isNamed(rows: (typeof itemPerson.$inferSelect)[], personId: string, groupIds: string[]) {
-  return rows.some((r) => r.personId === personId || (r.groupId && groupIds.includes(r.groupId)));
+  return rows
+    .filter((r) => (ACTOR_ROLES as readonly string[]).includes(r.role))
+    .some((r) => r.personId === personId || (r.groupId && groupIds.includes(r.groupId)));
 }
 
 export async function viewItems(ctx: ModuleContext, tx: Db, v: Viewer, rows: ItemRow[]): Promise<ItemView[]> {
@@ -40,11 +44,11 @@ export async function viewItems(ctx: ModuleContext, tx: Db, v: Viewer, rows: Ite
   const meetingIds = [...new Set(rows.flatMap((r) => (r.meetingId ? [r.meetingId] : [])))];
   const meetings = meetingIds.length ? await tx.select().from(meeting).where(inArray(meeting.id, meetingIds)) : [];
   const mById = new Map(meetings.map((m) => [m.id, m]));
-  const gids = await groupIdsOf(tx, ctx.communityId, v.personId);
+  const gids = await groupIdsOf(ctx, v.personId);
   const groupRows = people.flatMap((p) => (p.groupId ? [p.groupId] : []));
   const groupNames = new Map<string, string>();
   if (groupRows.length) {
-    for (const g of await listGroups(tx, ctx.communityId)) groupNames.set(g.id, g.name);
+    for (const g of await listGroups(ctx)) groupNames.set(g.id, g.name);
   }
   const names = await nameMap(ctx, [...people.map((p) => p.personId), ...updates.map((u) => u.authorId)]);
   const invitedClosed = new Map<string, boolean>();
@@ -104,23 +108,22 @@ export async function canActOnItem(ctx: ModuleContext, tx: Db, v: Viewer, itemId
   if (!row) throw new ORPCError('NOT_FOUND', { message: 'Item not found' });
   if (v.lead) return row;
   const people = await tx.select().from(itemPerson).where(eq(itemPerson.itemId, itemId));
-  const gids = await groupIdsOf(tx, ctx.communityId, personId);
+  const gids = await groupIdsOf(ctx, personId);
   if (!isNamed(people, personId, gids)) throw new ORPCError('NOT_FOUND', { message: 'Item not found' });
   return row;
 }
 
 /** The person ids named on an item, groups resolved. */
-export async function itemPeopleIds(ctx: ModuleContext, tx: Db, itemId: string, roles?: string[]): Promise<string[]> {
+export async function itemPeopleIds(ctx: ModuleContext, tx: Db, itemId: string, roles: readonly string[] = ACTOR_ROLES): Promise<string[]> {
   const rows = await tx.select().from(itemPerson).where(eq(itemPerson.itemId, itemId));
-  const sel = roles ? rows.filter((r) => roles.includes(r.role)) : rows;
+  const sel = rows.filter((r) => roles.includes(r.role));
   const ids = new Set(sel.flatMap((r) => (r.personId ? [r.personId] : [])));
   for (const p of await membersOfGroups(
     ctx,
-    tx,
     sel.flatMap((r) => (r.groupId ? [r.groupId] : [])),
   ))
     ids.add(p);
-  return [...ids];
+  return activeOnly(ctx, [...ids]);
 }
 
 export async function writeItemPeople(

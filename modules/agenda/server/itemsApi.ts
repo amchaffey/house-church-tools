@@ -5,7 +5,7 @@ import { DayString, ITEM_KINDS, ItemInput } from '../shared/index.ts';
 import { type Viewer, nameMap, viewerOf } from './access.ts';
 import { canActOnItem, viewItems, writeItemPeople } from './items.ts';
 import { myOpenItems } from './queries.ts';
-import { item, itemUpdate } from './schema.ts';
+import { item, itemUpdate, topic } from './schema.ts';
 
 const Id = z.object({ id: z.string() });
 
@@ -90,6 +90,18 @@ export const itemApi = {
     .handler(async ({ context, input }) => {
       const v = await viewerOf(context);
       return context.tx(async (tx) => {
+        let meetingId = input.meetingId ?? null;
+        let leadersOnly = input.leadersOnly;
+        if (input.topicId) {
+          const [t] = await tx
+            .select()
+            .from(topic)
+            .where(and(eq(topic.id, input.topicId), eq(topic.communityId, context.communityId)));
+          if (!t || (meetingId && t.meetingId !== meetingId))
+            throw new ORPCError('BAD_REQUEST', { message: 'That topic is not part of this meeting' });
+          meetingId = t.meetingId;
+          leadersOnly ||= t.leadersOnly;
+        }
         const [row] = await tx
           .insert(item)
           .values({
@@ -99,10 +111,10 @@ export const itemApi = {
             notes: input.notes,
             ...datesFor(input.kind, input),
             receiverText: input.receiverText ?? null,
-            meetingId: input.meetingId ?? null,
+            meetingId,
             topicId: input.topicId ?? null,
             noteId: input.noteId ?? null,
-            leadersOnly: input.leadersOnly,
+            leadersOnly,
             createdBy: v.personId,
           })
           .returning();

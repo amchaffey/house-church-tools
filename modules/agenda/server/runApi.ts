@@ -6,7 +6,7 @@ import { dayOf, inviteesOf, nameMap, requireLead, viewerOf } from './access.ts';
 import { viewItems } from './items.ts';
 import { fmtDay, meetingBase, sendOnce } from './mail.ts';
 import { carryForward, nextLiveMeeting } from './meetings.ts';
-import { item, itemPerson, meeting, note, topic } from './schema.ts';
+import { cantMake, item, itemPerson, meeting, note, topic } from './schema.ts';
 import { visibleTopics } from './topics.ts';
 import { loadMeeting } from './access.ts';
 
@@ -71,6 +71,14 @@ export const runApi = {
           newItems: await viewItems(context, tx, v, newRows),
           review,
           mapAccess,
+          cantMakeIt: [
+            ...(
+              await nameMap(
+                context,
+                (await tx.select({ who: cantMake.personId }).from(cantMake).where(eq(cantMake.meetingId, m.id))).map((c) => c.who),
+              )
+            ).values(),
+          ],
           nextMeeting: next ? { id: next.id, startsAt: next.startsAt, place: next.place } : null,
         };
       });
@@ -145,14 +153,15 @@ export const runApi = {
         const m = await loadMeeting(context, tx, v, input.meetingId);
         if (!v.lead && m.status !== 'closed') return [];
         const rows = await tx.select().from(note).where(eq(note.meetingId, m.id)).orderBy(asc(note.at));
-        const hidden = v.lead
-          ? new Set<string>()
+        // Guests only get discussion-topic notes tied to a topic they may see
+        const visible = v.lead
+          ? null
           : new Set(
               (
                 await tx
                   .select({ id: topic.id })
                   .from(topic)
-                  .where(and(eq(topic.meetingId, m.id), eq(topic.leadersOnly, true)))
+                  .where(and(eq(topic.meetingId, m.id), eq(topic.leadersOnly, false)))
               ).map((t) => t.id),
             );
         const names = await nameMap(
@@ -160,7 +169,7 @@ export const runApi = {
           rows.map((r) => r.authorId),
         );
         return rows
-          .filter((r) => !r.topicId || !hidden.has(r.topicId))
+          .filter((r) => !visible || (r.step === 'topic' && !!r.topicId && visible.has(r.topicId)))
           .map((n) => ({ id: n.id, step: n.step, at: n.at, body: n.body, authorName: names.get(n.authorId) ?? 'Someone' }));
       });
     }),
