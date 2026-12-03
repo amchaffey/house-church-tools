@@ -38,7 +38,11 @@ export const ALLERGY_TAGS = ['Gluten', 'Dairy', 'Nuts', 'Peanuts', 'Eggs', 'Soy'
 
 /** Local calendar date (y, m, d) of an instant in a time zone. */
 export function localYmd(d: Date, tz = 'UTC') {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(d).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
   return { y: Number(p.year), m: Number(p.month), d: Number(p.day) };
 }
 

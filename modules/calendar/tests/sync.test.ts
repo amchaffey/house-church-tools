@@ -149,8 +149,17 @@ describe('sync', () => {
 
 describe('sync safety', () => {
   const now = new Date('2026-12-03T12:00:00Z');
-  const one = (mode: 'test' | 'live') => buildDesired({ mode, settings, meetings: [m()], fragments: frags, provider: [], now, appUrl: 'https://app' });
-  const stored = (calendarId: string, key = 'meeting:m1'): StoredEvent => ({ key, meetingId: 'm1', googleEventId: `g-${calendarId}`, calendarId, contentHash: 'old', visibleHash: 'old', startsAt: new Date('2026-12-12T00:30:00Z') });
+  const one = (mode: 'test' | 'live') =>
+    buildDesired({ mode, settings, meetings: [m()], fragments: frags, provider: [], now, appUrl: 'https://app' });
+  const stored = (calendarId: string, key = 'meeting:m1'): StoredEvent => ({
+    key,
+    meetingId: 'm1',
+    googleEventId: `g-${calendarId}`,
+    calendarId,
+    contentHash: 'old',
+    visibleHash: 'old',
+    startsAt: new Date('2026-12-12T00:30:00Z'),
+  });
   const seeded = (...rows: StoredEvent[]) => {
     const store = memStore();
     for (const r of rows) store.rows.set(`${r.key}|${r.calendarId}`, r);
@@ -183,7 +192,12 @@ describe('sync safety', () => {
     const store = seeded(stored('live', 'meeting:gone'), stored('live', 'meeting:moved'), stored('live', 'agenda:x'));
     const moved = { ...one('live')[0], key: 'meeting:moved', meetingId: 'moved' } as never;
     const r = await applySync([], {
-      mode: 'live', tz: 'x', api, store, trialCalendarId: 'trial', now,
+      mode: 'live',
+      tz: 'x',
+      api,
+      store,
+      trialCalendarId: 'trial',
+      now,
       hold: async () => {},
       resolveMissing: async (row) => (row.key === 'meeting:gone' ? 'remove' : row.key === 'meeting:moved' ? moved : null),
     });

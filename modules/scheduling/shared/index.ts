@@ -28,10 +28,13 @@ export type TypeInput = z.infer<typeof TypeInput>;
 
 /** Child = 12 and under on the meeting date. */
 export const CHILD_MAX_AGE = 12;
-export const ageOn = (birthday: string, on: Date): number => {
+/** Whole years of age on the meeting's local date in the community time zone. */
+export const ageOn = (birthday: string, on: Date, tz = 'UTC'): number => {
   const [y, m, d] = birthday.split('-').map(Number) as [number, number, number];
-  let age = on.getUTCFullYear() - y;
-  const md = (on.getUTCMonth() + 1) * 100 + on.getUTCDate();
-  if (md < m * 100 + d) age--;
-  return age;
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric' })
+      .formatToParts(on)
+      .map((x) => [x.type, x.value]),
+  );
+  return Number(p.year) - y - (Number(p.month) * 100 + Number(p.day) < m * 100 + d ? 1 : 0);
 };

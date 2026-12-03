@@ -42,6 +42,25 @@ function build(problem: Problem, meetings: PMeeting[], specs: Compiled[]) {
 }
 
 /** Fill the open slots of the problem's meetings. Meetings that cannot be filled stay open and are reported with the rule that blocks them. */
+export interface HighsResult {
+  Status: string;
+  ObjectiveValue?: number | null;
+  Columns?: Record<string, { Primal?: number | null }>;
+}
+
+/** 'ok' for Optimal, or a time-limit stop that still has a feasible solution; 'infeasible'; anything else is an error. */
+export function checkStatus(res: HighsResult): 'ok' | 'infeasible' {
+  if (res.Status === 'Optimal') return 'ok';
+  if (res.Status === 'Infeasible') return 'infeasible';
+  if (
+    res.Status === 'Time limit reached' &&
+    typeof res.ObjectiveValue === 'number' &&
+    Object.values(res.Columns ?? {}).some((c) => typeof c.Primal === 'number')
+  )
+    return 'ok';
+  throw new Error(`The solver stopped without a plan (${res.Status}). Nothing was changed.`);
+}
+
 export async function solve(problem: Problem, specs: ConstraintSpec[], opts: { timeLimit?: number } = {}): Promise<SolveResult> {
   const h = await highs();
   const compiled = compileSpecs(specs);
@@ -51,7 +70,7 @@ export async function solve(problem: Problem, specs: ConstraintSpec[], opts: { t
     if (!meetings.length) return { chosen: new Map(), blocked, status: blocked.length ? 'infeasible' : 'optimal' };
     const model = build(problem, meetings, compiled);
     const res = h.solve(model.toLp(false).text, { time_limit: opts.timeLimit ?? 20 });
-    if (res.Status !== 'Infeasible') {
+    if (checkStatus(res) === 'ok') {
       const chosen = new Map<string, string[]>();
       for (const m of meetings)
         for (const a of problem.assignees) {
@@ -64,6 +83,7 @@ export async function solve(problem: Problem, specs: ConstraintSpec[], opts: { t
     // Infeasible: relax every hard row with slack and see which ones need it.
     const { text, slacks } = model.toLp(true);
     const relaxed = h.solve(text, { time_limit: opts.timeLimit ?? 20 });
+    checkStatus(relaxed);
     const hit = new Map<string, { rules: Set<string>; messages: Set<string> }>();
     for (const s of slacks) {
       if ((relaxed.Columns?.[s.name]?.Primal ?? 0) < 1e-6 || !s.row.meetingId) continue;

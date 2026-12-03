@@ -4,7 +4,17 @@ import { and, eq } from '@hct/kernel-sdk/db';
 import { CalendarSettings } from '../shared/index.ts';
 import { type CalendarApi, decrypt, googleConfig, restApi } from './google.ts';
 import * as t from './schema.ts';
-import { type Desired, type Fragment, type Mode, type ProviderEvent, type Store, type StoredEvent, applySync, buildDesired, meetingEvent } from './sync.ts';
+import {
+  type Desired,
+  type Fragment,
+  type Mode,
+  type ProviderEvent,
+  type Store,
+  type StoredEvent,
+  applySync,
+  buildDesired,
+  meetingEvent,
+} from './sync.ts';
 
 export const appUrl = () => (process.env.APP_URL ?? 'http://localhost:5173').replace(/\/$/, '');
 const DAY = 86_400_000;
@@ -39,7 +49,9 @@ const dbStore = (ctx: ModuleContext): Store => ({
         }),
     ),
   remove: async (key, calendarId) => {
-    await ctx.tx((tx) => tx.delete(t.event).where(and(eq(t.event.communityId, ctx.communityId), eq(t.event.key, key), eq(t.event.calendarId, calendarId))));
+    await ctx.tx((tx) =>
+      tx.delete(t.event).where(and(eq(t.event.communityId, ctx.communityId), eq(t.event.key, key), eq(t.event.calendarId, calendarId))),
+    );
   },
 });
 
@@ -61,7 +73,18 @@ function missingResolver(ctx: ModuleContext, settings: CalendarSettings, mode: M
       const frs = (await ctx.capabilities.callAll('meeting.fragments', { meetingIds: [id] })) as Fragment[];
       const e = meetingEvent(m, frs.length ? frs : fragments.filter((f) => f.meetingId === id), settings, appUrl());
       const calendarId = mode === 'test' ? settings.trialCalendarId : (settings.targetCalendarId ?? settings.trialCalendarId);
-      return { key: row.key, meetingId: id, calendarId: calendarId ?? '', title: e.title, start: m.startsAt, end: m.endsAt, location: e.location, description: e.description, attendees: [], remove: false };
+      return {
+        key: row.key,
+        meetingId: id,
+        calendarId: calendarId ?? '',
+        title: e.title,
+        start: m.startsAt,
+        end: m.endsAt,
+        location: e.location,
+        description: e.description,
+        attendees: [],
+        remove: false,
+      };
     }
     const prefix = row.key.split(':')[0];
     return provider.some((p) => p.key.split(':')[0] === prefix) ? 'remove' : null;
@@ -121,7 +144,16 @@ async function doSync(ctx: ModuleContext) {
       errors: ['Connect the church Google account first'],
     };
   const tz = (await ctx.community()).timezone;
-  const res = await applySync(desired, { mode, tz, api, store: dbStore(ctx), trialCalendarId: settings.trialCalendarId, now: ctx.now(), resolveMissing: missingResolver(ctx, settings, mode, provider, fragments), hold: async () => {} });
+  const res = await applySync(desired, {
+    mode,
+    tz,
+    api,
+    store: dbStore(ctx),
+    trialCalendarId: settings.trialCalendarId,
+    now: ctx.now(),
+    resolveMissing: missingResolver(ctx, settings, mode, provider, fragments),
+    hold: async () => {},
+  });
   await record(res.errors.length ? 'errors' : 'ok', res as never);
   return { status: (res.errors.length ? 'errors' : 'ok') as 'errors' | 'ok', ...res };
 }

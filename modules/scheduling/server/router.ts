@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { CHILD_MAX_AGE, Range, TypeInput, ageOn, constraintParams } from '../shared/index.ts';
 import { type AssignmentRow, type Loaded, assigneeIdOf, currentRows, ensureTypes, getType, load, personName, planOf } from './data.ts';
 import { evaluate, solve } from './engine/solver.ts';
+import { type PubCell, meetingEditProblem, planPublish, whoToEmail } from './publish.ts';
 import { DAY } from './engine/types.ts';
 import { appUrl, coordinatorsOf, fmtDay, myHouseholdIds, peopleFor, publishedFor } from './lib.ts';
 import * as t from './schema.ts';
@@ -421,19 +422,24 @@ export const router = {
       .input(z.object({ all: z.boolean().default(false) }).default({ all: false }))
       .handler(async ({ context, input }) => {
         if (input.all) await context.assertCan(MANAGE, 'childcare');
-        const designated = new Set((await context.tx((tx) => tx.select().from(t.childCare))).map((c) => c.personId));
+        const tz = (await context.community()).timezone;
+        const designated = new Set(
+          (await context.tx((tx) => tx.select().from(t.childCare).where(eq(t.childCare.communityId, context.communityId)))).map(
+            (c) => c.personId,
+          ),
+        );
         const mine = await myHouseholdIds(context, context.user.personId);
         const out = [];
         for (const h of await context.directory.listHouseholds()) {
           if (!input.all && !mine.includes(h.id)) continue;
           const kids = await context.directory.getPeople(h.members.filter((m) => m.role === 'child').map((m) => m.personId));
           for (const k of kids)
-            if (k.birthday && ageOn(k.birthday, context.now()) <= CHILD_MAX_AGE)
+            if (k.birthday && ageOn(k.birthday, context.now(), tz) <= CHILD_MAX_AGE)
               out.push({
                 personId: k.id,
                 name: personName(context, k),
                 household: h.name,
-                age: ageOn(k.birthday, context.now()),
+                age: ageOn(k.birthday, context.now(), tz),
                 inCare: designated.has(k.id),
               });
         }
@@ -446,10 +452,14 @@ export const router = {
         const hh = await context.directory.householdOfPerson(input.personId);
         const isParent = !!hh && hh.members.some((m) => m.personId === context.user.personId && m.role === 'adult');
         if (!isParent && !(await context.can(MANAGE, 'childcare'))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+        if (!(await context.directory.getPerson(input.personId))) throw new ORPCError('NOT_FOUND', { message: 'Person not found' });
         await context.tx(async (tx) => {
           if (input.on)
             await tx.insert(t.childCare).values({ personId: input.personId, communityId: context.communityId }).onConflictDoNothing();
-          else await tx.delete(t.childCare).where(eq(t.childCare.personId, input.personId));
+          else
+            await tx
+              .delete(t.childCare)
+              .where(and(eq(t.childCare.communityId, context.communityId), eq(t.childCare.personId, input.personId)));
         });
       }),
   },
@@ -644,75 +654,102 @@ export const router = {
       if (hard.length && !input.confirm) return { published: false as const, hardWarnings: hard.length };
       const ids = new Set(l.meetings.map((m) => m.id));
       const drafts = l.rows.filter((r) => r.state === 'draft' && ids.has(r.meetingId));
+      const cell = (r: AssignmentRow): PubCell => ({
+        id: r.id,
+        meetingId: r.meetingId,
+        slot: r.slot,
+        assigneeId: assigneeIdOf(r),
+        note: r.note,
+        locked: r.locked,
+      });
+      const plan = planPublish(l.rows.filter((r) => r.state === 'published' && ids.has(r.meetingId)).map(cell), drafts.map(cell));
       const tz = await tzOf(context);
-      const byAssignee = new Map<string, { meetingId: string; slot: number }[]>();
-      const published: { meetingId: string; slot: number; id: string }[] = [];
       const now = context.now();
+      const inserted: { meetingId: string; slot: number; assigneeId: string; id: string }[] = [];
       await context.tx(async (tx) => {
-        for (const d of drafts) {
-          await tx
-            .delete(t.assignment)
-            .where(and(eq(t.assignment.meetingId, d.meetingId), eq(t.assignment.scheduleTypeId, type.id), eq(t.assignment.slot, d.slot)));
-          const id = assigneeIdOf(d);
-          if (!id) continue;
+        if (plan.draftIds.length) await tx.delete(t.assignment).where(inArray(t.assignment.id, plan.draftIds));
+        if (plan.deletes.length)
+          await tx.delete(t.assignment).where(
+            inArray(
+              t.assignment.id,
+              plan.deletes.map((d) => d.id),
+            ),
+          );
+        for (const u of plan.updates)
+          await tx.update(t.assignment).set({ note: u.note, locked: u.locked }).where(eq(t.assignment.id, u.id));
+        for (const i of plan.inserts) {
           const [row] = await tx
             .insert(t.assignment)
             .values({
               communityId: context.communityId,
-              meetingId: d.meetingId,
+              meetingId: i.meetingId,
               scheduleTypeId: type.id,
-              slot: d.slot,
-              personId: d.personId,
-              householdId: d.householdId,
-              note: d.note,
-              locked: d.locked,
+              slot: i.slot,
+              note: i.note,
+              locked: i.locked,
               state: 'published',
               publishedAt: now,
+              ...(type.assigneeKind === 'person' ? { personId: i.assigneeId } : { householdId: i.assigneeId }),
             })
             .returning();
-          byAssignee.set(id, [...(byAssignee.get(id) ?? []), { meetingId: d.meetingId, slot: d.slot }]);
-          published.push({ meetingId: d.meetingId, slot: d.slot, id: row?.id as string });
+          inserted.push({ meetingId: i.meetingId, slot: i.slot, assigneeId: i.assigneeId, id: row?.id as string });
         }
         await context.events.publish(tx, 'meeting.changed', {
           meetingIds: [...new Set(drafts.map((d) => d.meetingId))],
           reason: `${type.name} published`,
         });
       });
-      if (type.setsLocation)
-        for (const p of published) {
-          const row = drafts.find((d) => d.meetingId === p.meetingId && d.slot === p.slot);
-          const h = row?.householdId ? l.households.find((x) => x.id === row.householdId) : null;
-          if (h?.address) await context.meetings.update(p.meetingId, { location: h.address });
-        }
       const meetingById = new Map(l.meetings.map((m) => [m.id, m] as const));
-      const perPerson = new Map<string, { label: string; detail: string | null; cantUrl: string; at: Date }[]>();
-      for (const [assigneeId, cells] of byAssignee)
-        for (const person of await peopleFor(context, type, assigneeId, l.households))
-          for (const c of cells) {
-            const m = meetingById.get(c.meetingId);
-            const pubRow = published.find((p) => p.meetingId === c.meetingId && p.slot === c.slot);
-            if (!m || !pubRow) continue;
-            perPerson.set(person.id, [
-              ...(perPerson.get(person.id) ?? []),
-              {
-                label: fmtDay(m.startsAt, tz),
-                detail: m.title ?? m.location ?? null,
-                cantUrl: context.links.create({ action: 'cant_make_it', personId: person.id, item: pubRow.id }).url,
-                at: m.startsAt,
-              },
-            ]);
-          }
-      for (const [personId, dates] of perPerson)
+      if (type.setsLocation) {
+        const addressOf = (id: string) => l.households.find((x) => x.id === id)?.address ?? null;
+        for (const i of inserted) {
+          const addr = addressOf(i.assigneeId);
+          if (addr) await context.meetings.update(i.meetingId, { location: addr });
+        }
+        for (const d of plan.deletes) {
+          const m = meetingById.get(d.meetingId);
+          const old = d.assigneeId ? addressOf(d.assigneeId) : null;
+          if (m && old && m.location === old && !inserted.some((i) => i.meetingId === d.meetingId))
+            await context.meetings.update(d.meetingId, { location: null });
+        }
+      }
+      const mail = whoToEmail(plan);
+      type Entry = { label: string; detail: string | null; cantUrl: string; at: Date };
+      const dates = new Map<string, Entry[]>();
+      const removed = new Map<string, { label: string; at: Date }[]>();
+      for (const i of inserted)
+        for (const person of await peopleFor(context, type, i.assigneeId, l.households)) {
+          const m = meetingById.get(i.meetingId);
+          if (!m) continue;
+          dates.set(person.id, [
+            ...(dates.get(person.id) ?? []),
+            {
+              label: fmtDay(m.startsAt, tz),
+              detail: m.title ?? m.location ?? null,
+              cantUrl: context.links.create({ action: 'cant_make_it', personId: person.id, item: i.id }).url,
+              at: m.startsAt,
+            },
+          ]);
+        }
+      for (const r of mail.removed)
+        for (const person of await peopleFor(context, type, r.assigneeId, l.households)) {
+          const m = meetingById.get(r.meetingId);
+          if (m) removed.set(person.id, [...(removed.get(person.id) ?? []), { label: fmtDay(m.startsAt, tz), at: m.startsAt }]);
+        }
+      const people = new Set([...dates.keys(), ...removed.keys()]);
+      const byTime = <T extends { at: Date }>(a: T[] = []) => [...a].sort((x, y) => x.at.getTime() - y.at.getTime());
+      for (const personId of people)
         await context.notify.send(
           'scheduling.assignments',
           { personId },
           {
             schedule: type.name,
-            dates: dates.sort((a, b) => a.at.getTime() - b.at.getTime()).map(({ at: _a, ...d }) => d),
+            dates: byTime(dates.get(personId)).map(({ at: _a, ...d }) => d),
+            removed: byTime(removed.get(personId)).map((r) => r.label),
             url: `${appUrl()}/scheduling/assignments`,
           },
         );
-      return { published: true as const, count: published.length, emailed: perPerson.size };
+      return { published: true as const, count: inserted.length + plan.updates.length, emailed: people.size };
     }),
 
   setTopics: manage()
@@ -789,15 +826,21 @@ export const router = {
         if (!m) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
         const types = await ensureTypes(context);
         const over = await context.tx((tx) => tx.select().from(t.meetingNeed).where(eq(t.meetingNeed.meetingId, input.meetingId)));
+        const admin = await context.can('scheduling.type.admin');
         return {
           meeting: m,
           kinds: await context.meetings.kinds(),
-          needs: types.map((x) => ({
-            scheduleKey: x.key,
-            name: x.name,
-            needed: over.find((o) => o.scheduleTypeId === x.id)?.needed ?? !x.skipKinds.includes(m.kind),
-            overridden: over.some((o) => o.scheduleTypeId === x.id),
-          })),
+          needs: await Promise.all(
+            types.map(async (x) => ({
+              scheduleKey: x.key,
+              name: x.name,
+              needed: over.find((o) => o.scheduleTypeId === x.id)?.needed ?? !x.skipKinds.includes(m.kind),
+              overridden: over.some((o) => o.scheduleTypeId === x.id),
+              skipKinds: x.skipKinds,
+              canEdit: admin || (await context.can(MANAGE, x.key)),
+            })),
+          ),
+          admin,
         };
       }),
     save: api
@@ -820,25 +863,46 @@ export const router = {
         await requireEditor(context);
         const before = await context.meetings.get(input.meetingId);
         if (!before) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
-        await context.meetings.update(input.meetingId, {
-          title: input.title,
-          location: input.location,
-          ...(input.cancelled ? {} : { note: input.note }),
-          kind: input.kind,
-          startsAt: input.startsAt,
-          endsAt: input.endsAt,
-        });
-        if (input.cancelled && before.status !== 'cancelled')
-          await context.meetings.cancel(input.meetingId, { note: input.note ?? undefined, notify: input.emailEveryone });
-        else if (input.cancelled) await context.meetings.update(input.meetingId, { note: input.note });
-        else if (!input.cancelled && before.status === 'cancelled') await context.meetings.uncancel(input.meetingId);
         const types = await ensureTypes(context);
+        const managedKeys = new Set<string>();
+        for (const x of types) if (await context.can(MANAGE, x.key)) managedKeys.add(x.key);
+        const admin = await context.can('scheduling.type.admin');
+        const problem = meetingEditProblem(
+          { admin, managedKeys },
+          {
+            title: before.title,
+            location: before.location,
+            note: before.note,
+            kind: before.kind,
+            startsAt: before.startsAt,
+            endsAt: before.endsAt,
+            cancelled: before.status === 'cancelled',
+          },
+          input,
+        );
+        if (problem) throw new ORPCError('FORBIDDEN', { message: problem });
+        if (admin) {
+          await context.meetings.update(input.meetingId, {
+            title: input.title,
+            location: input.location,
+            ...(input.cancelled ? {} : { note: input.note }),
+            kind: input.kind,
+            startsAt: input.startsAt,
+            endsAt: input.endsAt,
+          });
+          if (input.cancelled && before.status !== 'cancelled')
+            await context.meetings.cancel(input.meetingId, { note: input.note ?? undefined, notify: input.emailEveryone });
+          else if (input.cancelled) await context.meetings.update(input.meetingId, { note: input.note });
+          else if (before.status === 'cancelled') await context.meetings.uncancel(input.meetingId);
+        }
         await context.tx(async (tx) => {
-          await tx.delete(t.meetingNeed).where(eq(t.meetingNeed.meetingId, input.meetingId));
           const m = await context.meetings.get(input.meetingId);
           for (const n of input.needs) {
             const type = types.find((x) => x.key === n.scheduleKey);
             if (!type || !m) continue;
+            await tx
+              .delete(t.meetingNeed)
+              .where(and(eq(t.meetingNeed.meetingId, input.meetingId), eq(t.meetingNeed.scheduleTypeId, type.id)));
             if (n.needed === !type.skipKinds.includes(m.kind)) continue;
             await tx
               .insert(t.meetingNeed)
@@ -952,6 +1016,10 @@ async function releaseSlot(ctx: ModuleContext, assignmentId: string, personId: s
       .onConflictDoNothing();
     await ctx.events.publish(tx, 'meeting.changed', { meetingIds: [a.meetingId], reason: "Can't make it" });
   });
+  if (type?.setsLocation && a.householdId) {
+    const addr = (await ctx.directory.getHousehold(a.householdId))?.address;
+    if (addr && m.location === addr) await ctx.meetings.update(a.meetingId, { location: null });
+  }
   if (type) {
     const tz = await tzOf(ctx);
     const who = await ctx.directory.getPerson(personId);

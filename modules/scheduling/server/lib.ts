@@ -48,3 +48,10 @@ export async function publishedFor(ctx: ModuleContext, meetingIds: string[]) {
 }
 
 export { assigneeIdOf, currentRows, eq };
+
+/** Per-meeting "Needs" overrides, keyed `${meetingId}|${scheduleTypeId}` (what needFor reads). */
+export async function needOverrides(ctx: ModuleContext, meetingIds: string[]) {
+  if (!meetingIds.length) return new Map<string, boolean>();
+  const rows = await ctx.tx((tx) => tx.select().from(t.meetingNeed).where(inArray(t.meetingNeed.meetingId, meetingIds)));
+  return new Map(rows.map((n) => [`${n.meetingId}|${n.scheduleTypeId}`, n.needed] as const));
+}

@@ -38,11 +38,13 @@ export const assignmentsEmail = defineEmail({
   props: z.object({
     schedule: z.string(),
     dates: z.array(z.object({ label: z.string(), detail: z.string().nullable(), cantUrl: z.string() })),
+    removed: z.array(z.string()).default([]),
     url: z.string(),
   }),
   render: ({ props, opening, community }) => (
     <EmailShell communityName={community.name}>
       <EmailText>{opening}</EmailText>
+      {props.removed.length ? <EmailText>You are no longer scheduled on: {props.removed.join(', ')}.</EmailText> : null}
       {props.dates.map((d) => (
         <EmailText key={d.cantUrl}>
           {d.label}

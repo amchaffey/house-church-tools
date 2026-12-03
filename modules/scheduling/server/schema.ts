@@ -1,6 +1,6 @@
 import { moduleDb, person } from '@hct/kernel-sdk/db';
 import { boolean, integer, jsonb, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { check, index, unique, uniqueIndex } from 'drizzle-orm/pg-core';
+import { check, index, primaryKey, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { ConstraintSpec } from '../shared/constraints.ts';
 
@@ -124,12 +124,16 @@ export const availabilityReply = table(
 );
 
 /** The "In childcare" designation on a child. */
-export const childCare = table('child_care', {
-  personId: uuid('person_id')
-    .primaryKey()
-    .references(() => person.id, { onDelete: 'cascade' }),
-  communityId: communityId(),
-});
+export const childCare = table(
+  'child_care',
+  {
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    communityId: communityId(),
+  },
+  (t) => [primaryKey({ columns: [t.communityId, t.personId] })],
+);
 
 /** A meeting's override of its kind's default for one schedule. */
 export const meetingNeed = table(

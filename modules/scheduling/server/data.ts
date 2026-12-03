@@ -69,11 +69,12 @@ export interface Loaded {
   needs: Map<string, boolean>;
 }
 
-const ageOk = (p: Person, on: Date) => !!p.birthday && ageOn(p.birthday, on) <= CHILD_MAX_AGE;
+const ageOk = (p: Person, on: Date, tz: string) => !!p.birthday && ageOn(p.birthday, on, tz) <= CHILD_MAX_AGE;
 
 /** Load everything the engine needs for one schedule type over a range. */
 export async function load(ctx: ModuleContext, type: TypeRow, from: Date, to: Date): Promise<Loaded> {
   const types = await ensureTypes(ctx);
+  const tz = (await ctx.community()).timezone;
   const fair = (type.constraints as { plugin: string; params: { windowWeeks?: number } }[]).find((c) => c.plugin === 'fairLoad');
   const windowWeeks = fair?.params?.windowWeeks ?? 26;
   const histFrom = new Date(from.getTime() - windowWeeks * 7 * DAY);
@@ -88,7 +89,7 @@ export async function load(ctx: ModuleContext, type: TypeRow, from: Date, to: Da
       ids.length ? tx.select().from(t.unavailable).where(inArray(t.unavailable.meetingId, ids)) : [],
       ids.length ? tx.select().from(t.assignment).where(inArray(t.assignment.meetingId, ids)) : [],
       ids.length ? tx.select().from(t.meetingNeed).where(inArray(t.meetingNeed.meetingId, ids)) : [],
-      tx.select().from(t.childCare),
+      tx.select().from(t.childCare).where(eq(t.childCare.communityId, ctx.communityId)),
     ]);
     return { roster, unav, rows, needRows, care };
   });
@@ -182,7 +183,7 @@ export async function load(ctx: ModuleContext, type: TypeRow, from: Date, to: Da
       const hk = h.members
         .filter((x) => x.role === 'child' && designated.has(x.personId))
         .map((x) => people.get(x.personId))
-        .filter((p): p is Person => !!p && ageOk(p, m.startsAt));
+        .filter((p): p is Person => !!p && ageOk(p, m.startsAt, tz));
       if (!hk.length) continue;
       kids.push(...hk.map((p) => personName(ctx, p)));
       parentHouseholds.add(h.id);

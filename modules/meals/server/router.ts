@@ -357,7 +357,14 @@ export const router = {
         const [it] = await context.tx((tx) => tx.select().from(t.item).where(eq(t.item.id, input.itemId)));
         if (!it) return;
         const host = await hostOf(context, it.meetingId);
-        if (!canRemoveItem({ addedBy: it.addedBy, standing: !!it.standingKey }, context.user.personId, isHost(host, context.user.personId), await context.can('meals.manage')))
+        if (
+          !canRemoveItem(
+            { addedBy: it.addedBy, standing: !!it.standingKey },
+            context.user.personId,
+            isHost(host, context.user.personId),
+            await context.can('meals.manage'),
+          )
+        )
           throw new ORPCError('FORBIDDEN', { message: 'Only the host, the meal coordinator or whoever added this can remove it' });
         await context.tx((tx) => tx.delete(t.item).where(eq(t.item.id, input.itemId)));
       }),
@@ -487,7 +494,10 @@ export const router = {
           tx
             .insert(t.dietary)
             .values({ personId: input.personId, communityId: context.communityId, allergies: input.allergies, note: input.note || null })
-            .onConflictDoUpdate({ target: [t.dietary.communityId, t.dietary.personId], set: { allergies: input.allergies, note: input.note || null } }),
+            .onConflictDoUpdate({
+              target: [t.dietary.communityId, t.dietary.personId],
+              set: { allergies: input.allergies, note: input.note || null },
+            }),
         );
       }),
   },

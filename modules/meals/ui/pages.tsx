@@ -53,7 +53,14 @@ export function MealPage() {
     onSuccess: refresh,
     onError: fail,
   });
-  const claim = useMutation({ mutationFn: (itemId: string) => client.item.claim({ itemId }), onSuccess: refresh, onError: (e) => { fail(e); refresh(); } });
+  const claim = useMutation({
+    mutationFn: (itemId: string) => client.item.claim({ itemId }),
+    onSuccess: refresh,
+    onError: (e) => {
+      fail(e);
+      refresh();
+    },
+  });
   const unclaim = useMutation({ mutationFn: (itemId: string) => client.item.unclaim({ itemId }), onSuccess: refresh, onError: fail });
   const remove = useMutation({ mutationFn: (itemId: string) => client.item.remove({ itemId }), onSuccess: refresh, onError: fail });
   const add = useMutation({

@@ -136,7 +136,9 @@ function EditorForm({
     cancelled: m.status === 'cancelled',
     emailEveryone: false,
   });
-  const [needs, setNeeds] = useState(Object.fromEntries(data.needs.map((n) => [n.scheduleKey, n.needed])));
+  // only the boxes the user changed are sent; the others follow the meeting kind (or their saved override)
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const shown = (n: (typeof data.needs)[number]) => touched[n.scheduleKey] ?? (n.overridden ? n.needed : !n.skipKinds.includes(f.kind));
   const save = useMutation({
     mutationFn: () =>
       client.meeting.save({
@@ -149,7 +151,7 @@ function EditorForm({
         endsAt: new Date(f.endsAt),
         cancelled: f.cancelled,
         emailEveryone: f.emailEveryone,
-        needs: Object.entries(needs).map(([scheduleKey, needed]) => ({ scheduleKey, needed })),
+        needs: Object.entries(touched).map(([scheduleKey, needed]) => ({ scheduleKey, needed })),
       }),
     onSuccess: () => {
       toast('Meeting saved');
@@ -169,32 +171,37 @@ function EditorForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <Label>Starts</Label>
-          <Input type="datetime-local" value={f.startsAt} onChange={(e) => set('startsAt', e.target.value)} />
+          <Input disabled={!data.admin} type="datetime-local" value={f.startsAt} onChange={(e) => set('startsAt', e.target.value)} />
         </div>
         <div>
           <Label>Ends</Label>
-          <Input type="datetime-local" value={f.endsAt} onChange={(e) => set('endsAt', e.target.value)} />
+          <Input disabled={!data.admin} type="datetime-local" value={f.endsAt} onChange={(e) => set('endsAt', e.target.value)} />
         </div>
       </div>
       <div>
         <Label>Kind</Label>
-        <Select value={f.kind} onValueChange={(v) => set('kind', v)} options={data.kinds.map((k) => ({ value: k.key, label: k.label }))} />
+        <Select
+          disabled={!data.admin}
+          value={f.kind}
+          onValueChange={(v) => set('kind', v)}
+          options={data.kinds.map((k) => ({ value: k.key, label: k.label }))}
+        />
       </div>
       <div>
         <Label>Title (the topic)</Label>
-        <Input value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="Romans 8:1-17" />
+        <Input disabled={!data.admin} value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="Romans 8:1-17" />
       </div>
       <div>
         <Label>Location override</Label>
-        <Input value={f.location} onChange={(e) => set('location', e.target.value)} />
+        <Input disabled={!data.admin} value={f.location} onChange={(e) => set('location', e.target.value)} />
       </div>
       <div className="flex items-center gap-2">
-        <Checkbox checked={f.cancelled} onCheckedChange={(v) => set('cancelled', v === true)} id="cancelled" />
+        <Checkbox disabled={!data.admin} checked={f.cancelled} onCheckedChange={(v) => set('cancelled', v === true)} id="cancelled" />
         <Label htmlFor="cancelled">Cancelled</Label>
       </div>
       <div>
         <Label>{f.cancelled ? 'Reason (shown on the calendar)' : 'Note'}</Label>
-        <Textarea value={f.note} onChange={(e) => set('note', e.target.value)} />
+        <Textarea disabled={!data.admin} value={f.note} onChange={(e) => set('note', e.target.value)} />
       </div>
       {f.cancelled && m.status !== 'cancelled' ? (
         <div className="flex items-center gap-2">
@@ -208,8 +215,9 @@ function EditorForm({
           {data.needs.map((n) => (
             <div key={n.scheduleKey} className="flex items-center gap-2">
               <Checkbox
-                checked={needs[n.scheduleKey] ?? false}
-                onCheckedChange={(v) => setNeeds((x) => ({ ...x, [n.scheduleKey]: v === true }))}
+                checked={shown(n)}
+                disabled={!n.canEdit}
+                onCheckedChange={(v) => setTouched((x) => ({ ...x, [n.scheduleKey]: v === true }))}
                 id={`need-${n.scheduleKey}`}
               />
               <Label htmlFor={`need-${n.scheduleKey}`}>{n.name}</Label>

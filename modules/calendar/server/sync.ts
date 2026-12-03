@@ -215,7 +215,14 @@ export async function applySync(
       return;
     }
     if (holdOnly) {
-      await deps.hold(`${same || moved ? 'Update' : 'Create'} event ${d.title}`, { key: d.key, calendarId: d.calendarId, start: d.start, location: d.location, description: d.description, attendees: d.attendees });
+      await deps.hold(`${same || moved ? 'Update' : 'Create'} event ${d.title}`, {
+        key: d.key,
+        calendarId: d.calendarId,
+        start: d.start,
+        location: d.location,
+        description: d.description,
+        attendees: d.attendees,
+      });
       res.held++;
       return;
     }
@@ -233,7 +240,15 @@ export async function applySync(
       googleId = await api.insert(d.calendarId, body(d, deps.tz), d.attendees.length ? 'all' : 'none');
       created = true;
     }
-    await deps.store.upsert({ key: d.key, meetingId: d.meetingId, googleEventId: googleId, calendarId: d.calendarId, contentHash: ch, visibleHash: vh, startsAt: d.start });
+    await deps.store.upsert({
+      key: d.key,
+      meetingId: d.meetingId,
+      googleEventId: googleId,
+      calendarId: d.calendarId,
+      contentHash: ch,
+      visibleHash: vh,
+      startsAt: d.start,
+    });
     if (created && !prev && !moved) res.created++;
     else res.updated++;
   };
