@@ -58,6 +58,20 @@
         "vite-plugin-pwa": "2.0.0",
       },
     },
+    "modules/songbook": {
+      "name": "@hct/module-songbook",
+      "version": "0.1.0",
+      "dependencies": {
+        "@hct/contracts": "workspace:*",
+        "@hct/kernel-sdk": "workspace:*",
+        "@hct/ui": "workspace:*",
+        "drizzle-orm": "0.45.4",
+        "fflate": "0.8.2",
+        "lucide-react": "1.86.0",
+        "react": "19.3.1",
+        "zod": "4.6.7",
+      },
+    },
     "packages/contracts": {
       "name": "@hct/contracts",
       "version": "0.1.0",
@@ -430,6 +444,8 @@
     "@hct/kernel": ["@hct/kernel@workspace:packages/kernel"],
 
     "@hct/kernel-sdk": ["@hct/kernel-sdk@workspace:packages/kernel-sdk"],
+
+    "@hct/module-songbook": ["@hct/module-songbook@workspace:modules/songbook"],
 
     "@hct/server": ["@hct/server@workspace:apps/server"],
 
@@ -994,6 +1010,8 @@
     "fast-uri": ["fast-uri@3.1.9", "", {}, "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ=="],
 
     "fdir": ["fdir@6.5.0", "", { "peerDependencies": { "picomatch": "^3 || ^4" }, "optionalPeers": ["picomatch"] }, "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg=="],
+
+    "fflate": ["fflate@0.8.2", "", {}, "sha512-cPJU47OaAoCbg0pBvzsgpTPhmhqI5eJjh/JIu8tPj5q+T7iLvW/JAYUqmE7KOB4R1ZyEhzBaIQpQpardBF5z8A=="],
 
     "filelist": ["filelist@1.0.6", "", { "dependencies": { "minimatch": "^5.0.1" } }, "sha512-5giy2PkLYY1cP39p17Ech+2xlpTRL9HLspOfEgm0L6CwBXBTgsK5ou0JtzYuepxkaQ/tvhCFIJ5uXo0OrM2DxA=="],
 
