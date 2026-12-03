@@ -7,6 +7,7 @@ import {
   type ReleaseMode,
   type VerifiedLink,
   crossCommunityRead,
+  crossCommunityUpdate,
 } from '@hct/kernel-sdk';
 import {
   and,
@@ -217,9 +218,13 @@ export class Kernel {
       async tx(fn, opts) {
         if (opts?.crossCommunity && !(manifest && crossCommunityRead(manifest)))
           throw new Error(`Module "${o.moduleId}" has not declared tenancy.crossCommunityRead`);
+        if ((opts?.crossCommunityUpdate || opts?.churchAdmin) && !(manifest && crossCommunityUpdate(manifest)))
+          throw new Error(`Module "${o.moduleId}" has not declared tenancy.crossCommunityUpdate`);
+        if (opts?.churchAdmin && !(user && evaluateCan(await myGrants(), 'church.admin')))
+          throw new Error('churchAdmin transactions are only for church admins');
         const r = await k.db.transaction(async (tx) => {
           await tx.execute(
-            sql`select set_config('app.community_id', ${communityId}, true), set_config('app.cross_community', ${opts?.crossCommunity ? 'on' : 'off'}, true)`,
+            sql`select set_config('app.community_id', ${communityId}, true), set_config('app.cross_community', ${opts?.crossCommunity ? 'on' : 'off'}, true), set_config('app.cross_update', ${opts?.crossCommunityUpdate ? 'on' : 'off'}, true), set_config('app.church_admin', ${opts?.churchAdmin ? 'on' : 'off'}, true)`,
           );
           return fn(tx as unknown as Db);
         });

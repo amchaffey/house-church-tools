@@ -20,7 +20,13 @@ export const schemaNameFor = (moduleId: string) => moduleId.replace(/-/g, '_');
  * transaction opened with `ctx.tx(fn, { crossCommunity: true })` (modules that declare
  * `tenancy: { crossCommunityRead: true }`, i.e. the Songbook's shared songs).
  */
-export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, opts: { crossCommunityRead?: boolean } = {}) {
+export interface CrossOpts {
+  crossCommunityRead?: boolean;
+  /** Rows of other house churches may be updated while `column` (a boolean column, plain identifier) is true. */
+  crossCommunityUpdate?: { column: string };
+}
+
+export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, opts: CrossOpts = {}) {
   // plain SQL (no column interpolation): drizzle-kit drops interpolated columns from policy expressions
   const match = sql`community_id = nullif(current_setting('app.community_id', true), '')::uuid`;
   const cross = sql`current_setting('app.cross_community', true) = 'on'`;
@@ -32,6 +38,31 @@ export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, o
       withCheck: match,
     }),
     ...(opts.crossCommunityRead ? [pgPolicy(`${name}_cross_read`, { as: 'permissive', for: 'select', using: cross })] : []),
+    // UPDATE (never insert/delete) of another house church's rows, only where `<column>` is true (Songbook: `shared`), and only
+    // in a transaction opened with `crossCommunityUpdate: true` (or `churchAdmin: true`, which the kernel allows only for
+    // church admins and which may also clear the flag). Policy names carry the column so scripts/db-push.ts can repair them.
+    ...(opts.crossCommunityUpdate
+      ? [
+          pgPolicy(`${name}_cross_update_${opts.crossCommunityUpdate.column}`, {
+            as: 'permissive',
+            for: 'update',
+            using: sql`current_setting('app.cross_update', true) = 'on' and ${sql.raw(opts.crossCommunityUpdate.column)}`,
+            withCheck: sql`current_setting('app.cross_update', true) = 'on' and ${sql.raw(opts.crossCommunityUpdate.column)}`,
+          }),
+          pgPolicy(`${name}_church_admin_update_${opts.crossCommunityUpdate.column}`, {
+            as: 'permissive',
+            for: 'update',
+            using: sql`current_setting('app.church_admin', true) = 'on' and ${sql.raw(opts.crossCommunityUpdate.column)}`,
+            withCheck: sql`current_setting('app.church_admin', true) = 'on'`,
+          }),
+          // a church admin may add rows for any house church (Songbook import into a chosen house church)
+          pgPolicy(`${name}_church_admin_insert`, {
+            as: 'permissive',
+            for: 'insert',
+            withCheck: sql`current_setting('app.church_admin', true) = 'on'`,
+          }),
+        ]
+      : []),
   ];
 }
 
@@ -48,7 +79,7 @@ export function communityPolicy(name: string, _communityIdColumn: AnyPgColumn, o
  * community isolation policy. The table MUST have a `communityId` column (use communityId()).
  * For a table with no community (rare) use `schema.table(...)` directly.
  */
-export function moduleDb(moduleId: string, opts: { crossCommunityRead?: boolean } = {}) {
+export function moduleDb(moduleId: string, opts: CrossOpts = {}) {
   const schema = pgSchema(schemaNameFor(moduleId));
   return {
     schema,

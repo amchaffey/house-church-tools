@@ -57,7 +57,7 @@ export function fakeContext(opts: FakeOptions = {}) {
       if (!opts.db) throw new Error('fakeContext: pass { db } (see testDatabase) to use ctx.tx');
       return opts.db.transaction(async (tx) => {
         await tx.execute(
-          sql`select set_config('app.community_id', ${communityId}, true), set_config('app.cross_community', ${txOpts?.crossCommunity ? 'on' : 'off'}, true)`,
+          sql`select set_config('app.community_id', ${communityId}, true), set_config('app.cross_community', ${txOpts?.crossCommunity ? 'on' : 'off'}, true), set_config('app.cross_update', ${txOpts?.crossCommunityUpdate ? 'on' : 'off'}, true), set_config('app.church_admin', ${txOpts?.churchAdmin ? 'on' : 'off'}, true)`,
         );
         return fn(tx as unknown as Db);
       });
