@@ -12,7 +12,7 @@ import ministryMap from '@hct/module-ministry-map/ui';
 import people from '@hct/module-people/ui';
 import pipeline from '@hct/module-pipeline/ui';
 import prayer from '@hct/module-prayer/ui';
-// import scheduling from '@hct/module-scheduling/ui';
+import scheduling from '@hct/module-scheduling/ui';
 import songbook from '@hct/module-songbook/ui';
 import square from '@hct/module-square/ui';
 
@@ -24,7 +24,7 @@ export const moduleUis: RegisteredModuleUi[] = [
   { id: 'people', ui: people },
   { id: 'pipeline', ui: pipeline },
   { id: 'prayer', ui: prayer },
-  // { id: 'scheduling', ui: scheduling },
+  { id: 'scheduling', ui: scheduling },
   { id: 'songbook', ui: songbook },
   { id: 'square', ui: square },
 ];

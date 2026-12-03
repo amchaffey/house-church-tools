@@ -25,6 +25,8 @@ export const eventContracts = {
     skill: Ref.nullable(),
     skillLabel: z.string(),
   }),
+  /** Something shown on a meeting changed (assignments published, theme chosen, meeting edited). Calendar rebuilds on it. */
+  'meeting.changed': z.object({ meetingIds: z.array(z.string()), reason: z.string() }),
 } satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof eventContracts;
