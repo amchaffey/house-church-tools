@@ -118,8 +118,9 @@ let trgmReady: boolean | null = null;
 export async function similarTopics(ctx: ModuleContext, v: Viewer, meetingId: string, title: string, threshold = 0.3) {
   if (title.trim().length < 3) return [];
   if (trgmReady === null) {
+    // pg_trgm is created by a migration (never at runtime); without it the TypeScript trigram match is used.
     try {
-      await ctx.tx((tx) => tx.execute(sql`create extension if not exists pg_trgm`));
+      await ctx.tx((tx) => tx.execute(sql`select similarity('a', 'a')`));
       trgmReady = true;
     } catch {
       trgmReady = false;

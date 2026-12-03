@@ -1,6 +1,10 @@
 # ONE machine runs the app and Postgres 18 on a 1 GB volume. It sleeps when idle.
 # Secrets (fly secrets set ...): APP_URL, APP_SECRET (32+ random bytes), WAKE_SECRET (required), APP_DB_PASSWORD (optional: generated on the volume if unset), DEVELOPER_EMAIL, CHURCH_ADMIN_EMAIL,
-#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (sign-in), SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM
+# Calendar tool (optional): CALENDAR_GOOGLE_CLIENT_ID, CALENDAR_GOOGLE_CLIENT_SECRET (fall back to the sign-in client).
+#   Google Cloud OAuth client: authorized redirect URI = $APP_URL/calendar/oauth (e.g. https://house-church-tools.fly.dev/calendar/oauth).
+#   Scopes requested: https://www.googleapis.com/auth/calendar openid email (see modules/calendar/server/google.ts). Publish the consent screen
+#   ("In production") or the connection lapses after 7 days.
 # IPs: use the shared IPv4 only (`fly ips list`; do not allocate a dedicated IPv4).
 # Hourly wake-up (scheduled machine that just calls the app, which runs every module's sweeps):
 #   fly machine run curlimages/curl --schedule hourly --region ord \

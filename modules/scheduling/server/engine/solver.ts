@@ -69,7 +69,7 @@ export async function solve(problem: Problem, specs: ConstraintSpec[], opts: { t
   for (let round = 0; round <= problem.meetings.length; round++) {
     if (!meetings.length) return { chosen: new Map(), blocked, status: blocked.length ? 'infeasible' : 'optimal' };
     const model = build(problem, meetings, compiled);
-    const res = h.solve(model.toLp(false).text, { time_limit: opts.timeLimit ?? 20 });
+    const res = h.solve(model.toLp(false).text, { time_limit: Math.min(opts.timeLimit ?? 5, 5) });
     if (checkStatus(res) === 'ok') {
       const chosen = new Map<string, string[]>();
       for (const m of meetings)
@@ -82,7 +82,7 @@ export async function solve(problem: Problem, specs: ConstraintSpec[], opts: { t
     }
     // Infeasible: relax every hard row with slack and see which ones need it.
     const { text, slacks } = model.toLp(true);
-    const relaxed = h.solve(text, { time_limit: opts.timeLimit ?? 20 });
+    const relaxed = h.solve(text, { time_limit: Math.min(opts.timeLimit ?? 5, 5) });
     checkStatus(relaxed);
     const hit = new Map<string, { rules: Set<string>; messages: Set<string> }>();
     for (const s of slacks) {

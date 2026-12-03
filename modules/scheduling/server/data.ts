@@ -14,7 +14,9 @@ export const personName = (ctx: ModuleContext, p: Pick<Person, 'firstName' | 'la
 
 /** Seed the four default schedule types the first time a house church uses Scheduling. */
 export async function ensureTypes(ctx: ModuleContext): Promise<TypeRow[]> {
-  const existing = await ctx.tx((tx) => tx.select().from(t.scheduleType).where(eq(t.scheduleType.communityId, ctx.communityId)).orderBy(t.scheduleType.position));
+  const existing = await ctx.tx((tx) =>
+    tx.select().from(t.scheduleType).where(eq(t.scheduleType.communityId, ctx.communityId)).orderBy(t.scheduleType.position),
+  );
   if (existing.length) return existing;
   await ctx.tx((tx) =>
     tx
@@ -22,7 +24,9 @@ export async function ensureTypes(ctx: ModuleContext): Promise<TypeRow[]> {
       .values(DEFAULT_TYPES.map((d, position) => ({ ...d, communityId: ctx.communityId, position })))
       .onConflictDoNothing(),
   );
-  return ctx.tx((tx) => tx.select().from(t.scheduleType).where(eq(t.scheduleType.communityId, ctx.communityId)).orderBy(t.scheduleType.position));
+  return ctx.tx((tx) =>
+    tx.select().from(t.scheduleType).where(eq(t.scheduleType.communityId, ctx.communityId)).orderBy(t.scheduleType.position),
+  );
 }
 
 export async function getType(ctx: ModuleContext, scheduleKey: string): Promise<TypeRow> {
