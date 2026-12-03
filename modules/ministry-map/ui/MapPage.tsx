@@ -23,7 +23,7 @@ function Segmented<T extends string>(props: {
   label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={props.label} className="inline-flex rounded-md border bg-card p-0.5">
+    <div role="radiogroup" aria-label={props.label} className="inline-flex max-w-full overflow-x-auto rounded-md border bg-card p-0.5">
       {props.items.map((i) => (
         <button
           key={i.id}
@@ -33,7 +33,7 @@ function Segmented<T extends string>(props: {
           disabled={i.disabled}
           onClick={() => props.onChange(i.id)}
           className={cn(
-            'h-9 rounded-[6px] px-3 text-[14px] font-medium disabled:opacity-40',
+            'h-9 rounded-[6px] px-2.5 text-[14px] font-medium disabled:opacity-40 sm:px-3',
             props.value === i.id ? 'bg-[var(--hue-teal-tint)] text-[var(--hue-teal)]' : 'text-muted-foreground hover:bg-muted',
           )}
         >
@@ -303,7 +303,7 @@ export function MapPage() {
 
       {/* map + panel */}
       <div className="mt-2 flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-        <div className="relative h-[calc(100vh-290px)] min-h-[360px] min-w-0 flex-1 overflow-hidden rounded-lg border bg-card">
+        <div className="relative h-[calc(100vh-290px)] min-h-[360px] min-w-0 lg:flex-1 overflow-hidden rounded-lg border bg-card">
           <MapCanvas
             model={model}
             data={data}

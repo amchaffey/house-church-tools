@@ -314,7 +314,7 @@ function Inner(props: CanvasProps) {
   );
 
   return (
-    <div ref={wrap} className="h-full w-full">
+    <div ref={wrap} className="absolute inset-0">
       <ReactFlow
         nodes={nodes}
         edges={edges}
