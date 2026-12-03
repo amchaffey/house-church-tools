@@ -253,7 +253,7 @@ const Dash = () => <span className="text-muted-foreground">-</span>;
 function GroupChips({ ids, names }: { ids: string[]; names: Map<string, string> }) {
   const shown = ids.slice(0, 2);
   return (
-    <span className="inline-flex flex-wrap items-center gap-1">
+    <span className="inline-flex flex-nowrap items-center gap-1">
       {shown.map((id) => (
         <span key={id} className="inline-flex h-[22px] items-center rounded-full bg-muted px-2 text-[12px] font-medium whitespace-nowrap">
           {names.get(id) ?? 'Group'}

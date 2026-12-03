@@ -1,0 +1,119 @@
+import { useEffect, useRef, useState } from 'react';
+import { type Glass, drawGlass, drawLight } from './glass.ts';
+
+const DAY = 150_000;
+const isDarkNow = () => document.documentElement.classList.contains('dark');
+
+/**
+ * Fixed full-viewport stained glass drawn in code: glass canvas, a uniform --background veil (so the page reads as
+ * plain white/black), a glow, and a light canvas redrawn only when the light moves. The light follows a mouse; after
+ * 6 s of stillness, and always on touch, it eases back onto the sun's path (rise lower left, set lower right, 150 s).
+ * Moon in dark mode. Off under prefers-reduced-motion (the pattern stays, the light does not move). DASHBOARD ONLY.
+ */
+export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
+  const img = useRef<HTMLCanvasElement>(null);
+  const lit = useRef<HTMLCanvasElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const glass = useRef<Glass | null>(null);
+  const [dark, setDark] = useState(isDarkNow);
+  const darkRef = useRef(dark);
+  darkRef.current = dark;
+
+  // follow the theme class
+  useEffect(() => {
+    const mo = new MutationObserver(() => setDark(isDarkNow()));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => mo.disconnect();
+  }, []);
+
+  // draw the pattern (and redraw on resize)
+  useEffect(() => {
+    if (!props.enabled || !img.current) return;
+    const cv = img.current;
+    const paint = () => {
+      glass.current = drawGlass(cv, props.seed);
+    };
+    paint();
+    let t: ReturnType<typeof setTimeout>;
+    const onResize = () => {
+      clearTimeout(t);
+      t = setTimeout(paint, 150);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [props.enabled, props.seed]);
+
+  // the light
+  useEffect(() => {
+    if (!props.enabled || !lit.current || !root.current) return;
+    const lc = lit.current;
+    const bd = root.current;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const sky = (t: number): [number, number] => {
+      const u = (t % DAY) / DAY;
+      return [window.innerWidth * (-0.08 + 1.16 * u), window.innerHeight * (0.78 - 0.62 * Math.sin(Math.PI * u))];
+    };
+    let [x, y] = sky(performance.now());
+    let px = 0;
+    let py = 0;
+    let last = -1e9;
+    let lx = -1;
+    let ly = -1;
+    let ldark = darkRef.current;
+    let raf = 0;
+    const draw = () => {
+      if (glass.current) drawLight(lc, glass.current, x, y, Math.max(90, Math.min(150, window.innerWidth * 0.09)), darkRef.current);
+    };
+    const tick = (t: number) => {
+      const R = Math.max(90, Math.min(150, window.innerWidth * 0.09));
+      const pointer = t - last < 6000;
+      const [sx, sy] = sky(t);
+      const k = pointer ? 0.15 : 0.03;
+      x += ((pointer ? px : sx) - x) * k;
+      y += ((pointer ? py : sy) - y) * k;
+      if (Math.abs(x - lx) > 0.3 || Math.abs(y - ly) > 0.3 || ldark !== darkRef.current) {
+        lx = x;
+        ly = y;
+        ldark = darkRef.current;
+        bd.style.setProperty('--x', `${x}px`);
+        bd.style.setProperty('--y', `${y}px`);
+        bd.style.setProperty('--r', `${R}px`);
+        draw();
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') {
+        px = e.clientX;
+        py = e.clientY;
+        last = performance.now();
+      }
+    };
+    if (!reduced) {
+      window.addEventListener('pointermove', onMove, { passive: true });
+      raf = requestAnimationFrame(tick);
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', onMove);
+    };
+  }, [props.enabled, props.seed]);
+
+  if (!props.enabled) return null;
+  return (
+    <div
+      ref={root}
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 -z-10"
+      style={{ ['--x' as string]: '-999px', ['--y' as string]: '-999px', ['--r' as string]: '120px', ['--sun' as string]: dark ? 'rgb(150 185 255 / .10)' : 'rgb(255 214 140 / .16)' }}
+    >
+      <canvas ref={img} className="absolute inset-0 block" style={dark ? { filter: 'saturate(.8) brightness(.75)' } : undefined} />
+      <div className="absolute inset-0 bg-background" style={{ opacity: dark ? 0.93 : 0.97 }} />
+      <div className="absolute inset-0" style={{ background: 'radial-gradient(circle calc(var(--r) * 1.6) at var(--x) var(--y), var(--sun) 0, transparent 100%)' }} />
+      <canvas ref={lit} className="absolute inset-0 block" />
+    </div>
+  );
+}
