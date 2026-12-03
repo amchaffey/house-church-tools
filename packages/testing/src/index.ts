@@ -119,6 +119,9 @@ export function fakeContext(opts: FakeOptions = {}) {
       householdOfPerson: async () => null,
       listHouseholds: async () => [],
       listFieldDefs: async () => [],
+      listGroups: async () => [],
+      groupMembers: async () => [],
+      groupsOf: async () => [],
       createPerson: async () => {
         throw new Error('fakeContext: directory writes not stubbed');
       },

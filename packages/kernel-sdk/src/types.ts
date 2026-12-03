@@ -101,6 +101,12 @@ export interface DirectoryService {
   householdOfPerson(personId: string): Promise<Household | null>;
   listHouseholds(): Promise<Household[]>;
   listFieldDefs(): Promise<FieldDef[]>;
+  /** The house church's groups (Everyone, Admins, Leaders, custom). */
+  listGroups(): Promise<{ id: string; name: string; kind: 'everyone' | 'admins' | 'leaders' | 'custom' }[]>;
+  /** Active (not archived) people in the given groups of this house church. The Everyone group means every active person. */
+  groupMembers(groupIds: string[]): Promise<string[]>;
+  /** A person's group ids in this house church, including the automatic Everyone group. */
+  groupsOf(personId: string): Promise<string[]>;
   displayName(person: Pick<Person, 'firstName' | 'lastName'>): string;
   /* Writes: for the People module (check permissions in your own procedure first). */
   createPerson(input: PersonInput): Promise<Person>;
