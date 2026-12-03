@@ -75,7 +75,6 @@ export interface ModuleManifest {
   /** Event handlers keyed by event type. */
   on?: Record<string, EventHandler>;
   /** oRPC router mounted at /api/<id>. */
-  // biome-ignore lint/suspicious/noExplicitAny: oRPC router types are inferred per module
   api?: any;
   jobs?: JobDef[];
   emails?: EmailDef<any>[];

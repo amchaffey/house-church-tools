@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { planMeetings, zonedToUtc } from '../src/meetings.ts';
+
+describe('meeting pattern', () => {
+  it('converts wall time in a zone to UTC (DST aware)', () => {
+    expect(zonedToUtc(2026, 12, 4, 18, 30, 'America/Chicago').toISOString()).toBe('2026-12-05T00:30:00.000Z');
+    expect(zonedToUtc(2026, 7, 3, 18, 30, 'America/Chicago').toISOString()).toBe('2026-07-03T23:30:00.000Z');
+  });
+  it('plans Fridays 6:30 to 9:30 PM', () => {
+    const plan = planMeetings(
+      {
+        timezone: 'America/Chicago',
+        meetingWeekday: 5,
+        startTime: '18:30',
+        endTime: '21:30',
+        everyNWeeks: 1,
+        patternStart: null,
+        patternEnd: null,
+      },
+      new Date('2026-12-03T12:00:00Z'),
+      3,
+    );
+    expect(plan.map((p) => p.startsAt.toISOString())).toEqual([
+      '2026-12-05T00:30:00.000Z',
+      '2026-12-12T00:30:00.000Z',
+      '2026-12-19T00:30:00.000Z',
+    ]);
+  });
+  it('honours every N weeks', () => {
+    const plan = planMeetings(
+      {
+        timezone: 'UTC',
+        meetingWeekday: 5,
+        startTime: '18:00',
+        endTime: '20:00',
+        everyNWeeks: 2,
+        patternStart: '2026-12-04',
+        patternEnd: null,
+      },
+      new Date('2026-12-03T00:00:00Z'),
+      5,
+    );
+    expect(plan.map((p) => p.startsAt.toISOString().slice(0, 10))).toEqual(['2026-12-04', '2026-12-18', '2027-01-01']);
+  });
+});

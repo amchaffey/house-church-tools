@@ -13,7 +13,6 @@ mq.addEventListener('change', applyTheme);
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: true, retry: 1 } } });
 
-// biome-ignore lint/style/noNonNullAssertion: root exists
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

@@ -11,7 +11,6 @@ import type {
 import type { PgDatabase } from 'drizzle-orm/pg-core';
 
 /** A drizzle database or transaction handle (node-postgres or PGlite). */
-// biome-ignore lint/suspicious/noExplicitAny: drizzle generics differ per driver
 export type Db = PgDatabase<any, any, any>;
 
 export type ReleaseMode = 'develop' | 'test' | 'live';
