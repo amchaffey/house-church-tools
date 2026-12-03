@@ -27,7 +27,11 @@ export function Dashboard() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {tiles.map(({ id, mode, ui }) => (
-            <Link key={id} to={`/${id}`} className="flex items-start gap-3 rounded-lg border bg-card p-4 transition hover:-translate-y-0.5 hover:shadow-hover">
+            <Link
+              key={id}
+              to={`/${id}`}
+              className="flex items-start gap-3 rounded-lg border bg-card p-4 transition hover:-translate-y-0.5 hover:shadow-hover"
+            >
               <ToolIcon hue={ui.tile.hue} icon={ui.tile.icon} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 font-semibold">

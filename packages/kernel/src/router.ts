@@ -1,6 +1,29 @@
 import { type GrantRule, capabilityContracts, evaluateCan } from '@hct/contracts';
 import type { Me } from '@hct/kernel-sdk/client';
-import { and, asc, authSession, authUser, church, community, communityModule, desc, eq, fieldDef, grant, group, groupMember, gte, inArray, invite, isNull, listItem, moduleRelease, outbox, person, sql } from '@hct/kernel-sdk/db';
+import {
+  and,
+  asc,
+  authSession,
+  authUser,
+  church,
+  community,
+  communityModule,
+  desc,
+  eq,
+  fieldDef,
+  grant,
+  group,
+  groupMember,
+  gte,
+  inArray,
+  invite,
+  isNull,
+  listItem,
+  moduleRelease,
+  outbox,
+  person,
+  sql,
+} from '@hct/kernel-sdk/db';
 import { ORPCError, os } from '@orpc/server';
 import { z } from 'zod';
 import { loadGrants } from './access.ts';
@@ -48,12 +71,21 @@ async function buildMe(k: Kernel, user: SessionUser): Promise<Me> {
     const [c] = await k.db.select().from(community).where(eq(community.id, user.communityId));
     communityName = c?.name ?? null;
     const visible = await k.visibleModules(user.communityId, user.isDeveloper);
-    modules = [...visible].filter(([id]) => CORE_MODULES.has(id) || evaluateCan(grants, `${id}.access`)).map(([id, mode]) => ({ id, mode }));
+    modules = [...visible]
+      .filter(([id]) => CORE_MODULES.has(id) || evaluateCan(grants, `${id}.access`))
+      .map(([id, mode]) => ({ id, mode }));
   }
   return {
     user: {
-      id: user.id, name: user.name, email: user.email, personId: user.personId, communityId: user.communityId, communityName,
-      isDeveloper: user.isDeveloper, isChurchAdmin: evaluateCan(grants, 'church.admin'), isAdmin: evaluateCan(grants, '*'),
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      personId: user.personId,
+      communityId: user.communityId,
+      communityName,
+      isDeveloper: user.isDeveloper,
+      isChurchAdmin: evaluateCan(grants, 'church.admin'),
+      isAdmin: evaluateCan(grants, '*'),
     },
     grants,
     modules,
@@ -114,21 +146,38 @@ export const kernelRouter = {
   accounts: {
     list: houseAdmin.handler(async ({ context }) => {
       const k = context.kernel;
-      const people = await k.db.select().from(person).where(and(eq(person.communityId, context.communityId), isNull(person.archivedAt))).orderBy(asc(person.lastName));
-      const users = await k.db.select({ personId: authUser.personId, id: authUser.id }).from(authUser).where(inArray(authUser.personId, people.map((p) => p.id).concat('00000000-0000-0000-0000-000000000000')));
-      const sess = users.length ? await k.db.select({ userId: authSession.userId, last: sql<Date>`max(${authSession.createdAt})` }).from(authSession).groupBy(authSession.userId) : [];
+      const people = await k.db
+        .select()
+        .from(person)
+        .where(and(eq(person.communityId, context.communityId), isNull(person.archivedAt)))
+        .orderBy(asc(person.lastName));
+      const users = await k.db
+        .select({ personId: authUser.personId, id: authUser.id })
+        .from(authUser)
+        .where(inArray(authUser.personId, people.map((p) => p.id).concat('00000000-0000-0000-0000-000000000000')));
+      const sess = users.length
+        ? await k.db
+            .select({ userId: authSession.userId, last: sql<Date>`max(${authSession.createdAt})` })
+            .from(authSession)
+            .groupBy(authSession.userId)
+        : [];
       const invites = await k.db.select({ personId: invite.personId }).from(invite);
       return people.map((p) => {
         const u = users.find((x) => x.personId === p.id);
         return {
-          personId: p.id, name: name(p), email: p.email,
+          personId: p.id,
+          name: name(p),
+          email: p.email,
           status: u ? ('active' as const) : invites.some((i) => i.personId === p.id) ? ('invited' as const) : ('not_invited' as const),
           lastSignIn: u ? (sess.find((s) => s.userId === u.id)?.last ?? null) : null,
         };
       });
     }),
     invite: houseAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
-      const [p] = await context.kernel.db.select().from(person).where(and(eq(person.id, input.personId), eq(person.communityId, context.communityId)));
+      const [p] = await context.kernel.db
+        .select()
+        .from(person)
+        .where(and(eq(person.id, input.personId), eq(person.communityId, context.communityId)));
       if (!p) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
       return { url: await sendInvite(context.kernel, input.personId) };
     }),
@@ -148,7 +197,10 @@ export const kernelRouter = {
     list: houseAdmin.handler(async ({ context }) => {
       const k = context.kernel;
       const gs = await k.db.select().from(group).where(eq(group.communityId, context.communityId)).orderBy(asc(group.name));
-      const ms = await k.db.select().from(groupMember).where(inArray(groupMember.groupId, gs.map((g) => g.id).concat('00000000-0000-0000-0000-000000000000')));
+      const ms = await k.db
+        .select()
+        .from(groupMember)
+        .where(inArray(groupMember.groupId, gs.map((g) => g.id).concat('00000000-0000-0000-0000-000000000000')));
       const gr = await k.db.select().from(grant).where(eq(grant.communityId, context.communityId));
       return gs.map((g) => ({
         ...g,
@@ -161,11 +213,16 @@ export const kernelRouter = {
       return g!;
     }),
     remove: houseAdmin.input(id).handler(async ({ context, input }) => {
-      await context.kernel.db.delete(group).where(and(eq(group.id, input.id), eq(group.communityId, context.communityId), eq(group.kind, 'custom')));
+      await context.kernel.db
+        .delete(group)
+        .where(and(eq(group.id, input.id), eq(group.communityId, context.communityId), eq(group.kind, 'custom')));
     }),
     setMembers: houseAdmin.input(z.object({ id: z.string(), personIds: z.array(z.string()) })).handler(async ({ context, input }) => {
       const db = context.kernel.db;
-      const [g] = await db.select().from(group).where(and(eq(group.id, input.id), eq(group.communityId, context.communityId)));
+      const [g] = await db
+        .select()
+        .from(group)
+        .where(and(eq(group.id, input.id), eq(group.communityId, context.communityId)));
       if (!g || g.kind === 'everyone') throw new ORPCError('BAD_REQUEST', { message: 'Everyone is automatic' });
       await db.delete(groupMember).where(eq(groupMember.groupId, g.id));
       if (input.personIds.length) await db.insert(groupMember).values(input.personIds.map((personId) => ({ groupId: g.id, personId })));
@@ -173,14 +230,27 @@ export const kernelRouter = {
   },
 
   grants: {
-    add: houseAdmin.input(z.object({ groupId: z.string().optional(), personId: z.string().optional(), permission: z.string(), scope: z.string().nullish() })).handler(async ({ context, input }) => {
-      if (input.permission === 'church.admin') throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
-      if (!!input.groupId === !!input.personId) throw new ORPCError('BAD_REQUEST', { message: 'Give a group or a person' });
-      const known = input.permission === '*' || context.kernel.registry.permissions().some((p) => p.key === input.permission);
-      if (!known) throw new ORPCError('BAD_REQUEST', { message: 'Unknown permission' });
-      const [g] = await context.kernel.db.insert(grant).values({ communityId: context.communityId, groupId: input.groupId ?? null, personId: input.personId ?? null, permission: input.permission, scope: input.scope ?? null }).returning();
-      return g!;
-    }),
+    add: houseAdmin
+      .input(
+        z.object({ groupId: z.string().optional(), personId: z.string().optional(), permission: z.string(), scope: z.string().nullish() }),
+      )
+      .handler(async ({ context, input }) => {
+        if (input.permission === 'church.admin') throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+        if (!!input.groupId === !!input.personId) throw new ORPCError('BAD_REQUEST', { message: 'Give a group or a person' });
+        const known = input.permission === '*' || context.kernel.registry.permissions().some((p) => p.key === input.permission);
+        if (!known) throw new ORPCError('BAD_REQUEST', { message: 'Unknown permission' });
+        const [g] = await context.kernel.db
+          .insert(grant)
+          .values({
+            communityId: context.communityId,
+            groupId: input.groupId ?? null,
+            personId: input.personId ?? null,
+            permission: input.permission,
+            scope: input.scope ?? null,
+          })
+          .returning();
+        return g!;
+      }),
     remove: houseAdmin.input(id).handler(async ({ context, input }) => {
       await context.kernel.db.delete(grant).where(and(eq(grant.id, input.id), eq(grant.communityId, context.communityId)));
     }),
@@ -188,12 +258,28 @@ export const kernelRouter = {
   },
 
   fields: {
-    list: houseAdmin.handler(({ context }) => context.kernel.db.select().from(fieldDef).where(eq(fieldDef.communityId, context.communityId)).orderBy(asc(fieldDef.position))),
+    list: houseAdmin.handler(({ context }) =>
+      context.kernel.db.select().from(fieldDef).where(eq(fieldDef.communityId, context.communityId)).orderBy(asc(fieldDef.position)),
+    ),
     save: houseAdmin
-      .input(z.object({ id: z.string().optional(), key: z.string().regex(/^[a-z][a-z0-9_]*$/), label: z.string(), type: z.enum(['text', 'number', 'date', 'boolean', 'select', 'multiselect', 'person']), options: z.array(z.string()).default([]), showInDirectory: z.boolean().default(false), visibleTo: z.enum(['everyone', 'leaders', 'admins']).default('everyone') }))
+      .input(
+        z.object({
+          id: z.string().optional(),
+          key: z.string().regex(/^[a-z][a-z0-9_]*$/),
+          label: z.string(),
+          type: z.enum(['text', 'number', 'date', 'boolean', 'select', 'multiselect', 'person']),
+          options: z.array(z.string()).default([]),
+          showInDirectory: z.boolean().default(false),
+          visibleTo: z.enum(['everyone', 'leaders', 'admins']).default('everyone'),
+        }),
+      )
       .handler(async ({ context, input }) => {
         const { id: fid, ...v } = input;
-        if (fid) await context.kernel.db.update(fieldDef).set(v).where(and(eq(fieldDef.id, fid), eq(fieldDef.communityId, context.communityId)));
+        if (fid)
+          await context.kernel.db
+            .update(fieldDef)
+            .set(v)
+            .where(and(eq(fieldDef.id, fid), eq(fieldDef.communityId, context.communityId)));
         else await context.kernel.db.insert(fieldDef).values({ ...v, communityId: context.communityId });
       }),
     remove: houseAdmin.input(id).handler(async ({ context, input }) => {
@@ -202,10 +288,32 @@ export const kernelRouter = {
   },
 
   lists: {
-    list: houseAdmin.handler(({ context }) => context.kernel.db.select().from(listItem).where(eq(listItem.communityId, context.communityId)).orderBy(asc(listItem.list), asc(listItem.position))),
-    save: houseAdmin.input(z.object({ list: z.enum(['status', 'meeting_kind']), key: z.string(), label: z.string(), position: z.number().default(0), archived: z.boolean().default(false) })).handler(async ({ context, input }) => {
-      await context.kernel.db.insert(listItem).values({ ...input, communityId: context.communityId }).onConflictDoUpdate({ target: [listItem.communityId, listItem.list, listItem.key], set: { label: input.label, position: input.position, archived: input.archived } });
-    }),
+    list: houseAdmin.handler(({ context }) =>
+      context.kernel.db
+        .select()
+        .from(listItem)
+        .where(eq(listItem.communityId, context.communityId))
+        .orderBy(asc(listItem.list), asc(listItem.position)),
+    ),
+    save: houseAdmin
+      .input(
+        z.object({
+          list: z.enum(['status', 'meeting_kind']),
+          key: z.string(),
+          label: z.string(),
+          position: z.number().default(0),
+          archived: z.boolean().default(false),
+        }),
+      )
+      .handler(async ({ context, input }) => {
+        await context.kernel.db
+          .insert(listItem)
+          .values({ ...input, communityId: context.communityId })
+          .onConflictDoUpdate({
+            target: [listItem.communityId, listItem.list, listItem.key],
+            set: { label: input.label, position: input.position, archived: input.archived },
+          });
+      }),
   },
 
   community: {
@@ -215,7 +323,20 @@ export const kernelRouter = {
       return c ?? null;
     }),
     update: houseAdmin
-      .input(z.object({ name: z.string().optional(), timezone: z.string().optional(), meetingWeekday: z.number().int().min(0).max(6).optional(), startTime: z.string().optional(), endTime: z.string().optional(), everyNWeeks: z.number().int().min(1).optional(), patternStart: z.string().nullish(), patternEnd: z.string().nullish(), glassSeed: z.number().int().optional(), glassEnabled: z.boolean().optional() }))
+      .input(
+        z.object({
+          name: z.string().optional(),
+          timezone: z.string().optional(),
+          meetingWeekday: z.number().int().min(0).max(6).optional(),
+          startTime: z.string().optional(),
+          endTime: z.string().optional(),
+          everyNWeeks: z.number().int().min(1).optional(),
+          patternStart: z.string().nullish(),
+          patternEnd: z.string().nullish(),
+          glassSeed: z.number().int().optional(),
+          glassEnabled: z.boolean().optional(),
+        }),
+      )
       .handler(async ({ context, input }) => {
         await context.kernel.db.update(community).set(input).where(eq(community.id, context.communityId));
       }),
@@ -226,66 +347,145 @@ export const kernelRouter = {
       const k = context.kernel;
       const cfg = await getEmailConfig(k.db, context.communityId);
       const since = new Date(Date.now() - 30 * 86400000);
-      const counts = await k.db.select({ t: sql<string>`${outbox.meta}->>'template'`, n: sql<number>`count(*)::int` }).from(outbox).where(and(eq(outbox.communityId, context.communityId), eq(outbox.kind, 'email'), eq(outbox.status, 'sent'), gte(outbox.createdAt, since))).groupBy(sql`${outbox.meta}->>'template'`);
+      const counts = await k.db
+        .select({ t: sql<string>`${outbox.meta}->>'template'`, n: sql<number>`count(*)::int` })
+        .from(outbox)
+        .where(
+          and(
+            eq(outbox.communityId, context.communityId),
+            eq(outbox.kind, 'email'),
+            eq(outbox.status, 'sent'),
+            gte(outbox.createdAt, since),
+          ),
+        )
+        .groupBy(sql`${outbox.meta}->>'template'`);
       const enabled = await k.enabledIn(context.communityId);
-      return k.registry.emails().filter((e) => CORE_MODULES.has(e.moduleId) || enabled.get(e.moduleId)).map(({ moduleId, def }) => ({
-        key: def.key, module: moduleId, name: def.name, trigger: def.trigger, defaultTiming: def.defaultTiming ?? null,
-        defaultSubject: def.subject, defaultOpening: def.opening, variables: def.variables ?? [],
-        config: cfg[def.key] ?? {}, enabled: cfg[def.key]?.enabled ?? def.defaultEnabled ?? true,
-        locked: def.key.startsWith('identity.'), sent30d: counts.find((c) => c.t === def.key)?.n ?? 0,
-      }));
+      return k.registry
+        .emails()
+        .filter((e) => CORE_MODULES.has(e.moduleId) || enabled.get(e.moduleId))
+        .map(({ moduleId, def }) => ({
+          key: def.key,
+          module: moduleId,
+          name: def.name,
+          trigger: def.trigger,
+          defaultTiming: def.defaultTiming ?? null,
+          defaultSubject: def.subject,
+          defaultOpening: def.opening,
+          variables: def.variables ?? [],
+          config: cfg[def.key] ?? {},
+          enabled: cfg[def.key]?.enabled ?? def.defaultEnabled ?? true,
+          locked: def.key.startsWith('identity.'),
+          sent30d: counts.find((c) => c.t === def.key)?.n ?? 0,
+        }));
     }),
-    update: houseAdmin.input(z.object({ key: z.string(), enabled: z.boolean().optional(), subject: z.string().optional(), opening: z.string().optional(), timing: z.string().optional() })).handler(async ({ context, input }) => {
-      if (!context.kernel.registry.email(input.key)) throw new ORPCError('NOT_FOUND', { message: 'Unknown email' });
-      const { key, ...entry } = input;
-      const cur = (await getEmailConfig(context.kernel.db, context.communityId))[key] ?? {};
-      await setEmailConfig(context.kernel.db, context.communityId, key, { ...cur, ...entry });
-    }),
-    sendTest: houseAdmin.input(z.object({ key: z.string(), props: z.record(z.string(), z.unknown()).optional() })).handler(async ({ context, input }) => {
-      return createNotify(context.kernel.notifyDeps(), context.communityId).send(input.key, { personId: context.user.personId }, input.props ?? {});
-    }),
+    update: houseAdmin
+      .input(
+        z.object({
+          key: z.string(),
+          enabled: z.boolean().optional(),
+          subject: z.string().optional(),
+          opening: z.string().optional(),
+          timing: z.string().optional(),
+        }),
+      )
+      .handler(async ({ context, input }) => {
+        if (!context.kernel.registry.email(input.key)) throw new ORPCError('NOT_FOUND', { message: 'Unknown email' });
+        const { key, ...entry } = input;
+        const cur = (await getEmailConfig(context.kernel.db, context.communityId))[key] ?? {};
+        await setEmailConfig(context.kernel.db, context.communityId, key, { ...cur, ...entry });
+      }),
+    sendTest: houseAdmin
+      .input(z.object({ key: z.string(), props: z.record(z.string(), z.unknown()).optional() }))
+      .handler(async ({ context, input }) => {
+        return createNotify(context.kernel.notifyDeps(), context.communityId).send(
+          input.key,
+          { personId: context.user.personId },
+          input.props ?? {},
+        );
+      }),
     smtpConfigured: houseAdmin.handler(({ context }) => ({ configured: context.kernel.mailer.configured })),
   },
 
   church: {
     get: churchAdmin.handler(async ({ context }) => (await context.kernel.db.select().from(church).limit(1))[0] ?? null),
-    update: churchAdmin.input(z.object({ name: z.string().optional(), ccliLicenseNo: z.string().nullish(), usageLine: z.string().optional() })).handler(async ({ context, input }) => {
-      const [c] = await context.kernel.db.select().from(church).limit(1);
-      if (c) await context.kernel.db.update(church).set(input).where(eq(church.id, c.id));
-    }),
+    update: churchAdmin
+      .input(z.object({ name: z.string().optional(), ccliLicenseNo: z.string().nullish(), usageLine: z.string().optional() }))
+      .handler(async ({ context, input }) => {
+        const [c] = await context.kernel.db.select().from(church).limit(1);
+        if (c) await context.kernel.db.update(church).set(input).where(eq(church.id, c.id));
+      }),
     communities: churchAdmin.handler(async ({ context }) => {
       const k = context.kernel;
       const cs = await k.db.select().from(community).orderBy(asc(community.name));
       const out = [];
       for (const c of cs) {
-        const [{ n } = { n: 0 }] = await k.db.select({ n: sql<number>`count(*)::int` }).from(person).where(and(eq(person.communityId, c.id), isNull(person.archivedAt)));
+        const [{ n } = { n: 0 }] = await k.db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(person)
+          .where(and(eq(person.communityId, c.id), isNull(person.archivedAt)));
         const mods = await k.db.select().from(communityModule).where(eq(communityModule.communityId, c.id));
-        const admins = await k.db.select({ p: person }).from(group).innerJoin(groupMember, eq(groupMember.groupId, group.id)).innerJoin(person, eq(person.id, groupMember.personId)).where(and(eq(group.communityId, c.id), eq(group.kind, 'admins')));
-        out.push({ id: c.id, name: c.name, archivedAt: c.archivedAt, memberCount: n, modules: mods.filter((m) => m.enabled).map((m) => m.moduleKey), admins: admins.map((a) => ({ id: a.p.id, name: name(a.p), email: a.p.email })) });
+        const admins = await k.db
+          .select({ p: person })
+          .from(group)
+          .innerJoin(groupMember, eq(groupMember.groupId, group.id))
+          .innerJoin(person, eq(person.id, groupMember.personId))
+          .where(and(eq(group.communityId, c.id), eq(group.kind, 'admins')));
+        out.push({
+          id: c.id,
+          name: c.name,
+          archivedAt: c.archivedAt,
+          memberCount: n,
+          modules: mods.filter((m) => m.enabled).map((m) => m.moduleKey),
+          admins: admins.map((a) => ({ id: a.p.id, name: name(a.p), email: a.p.email })),
+        });
       }
       return out;
     }),
-    createCommunity: churchAdmin.input(z.object({ name: z.string().min(1), timezone: z.string().optional(), modules: z.array(z.string()).default([]), admins: z.array(z.object({ firstName: z.string(), lastName: z.string(), email: z.email() })).default([]) })).handler(async ({ context, input }) => {
-      const r = await createCommunity(context.kernel.db, context.kernel.registry, input);
-      for (const pid of r.adminPersonIds) await sendInvite(context.kernel, pid);
-      return r;
-    }),
+    createCommunity: churchAdmin
+      .input(
+        z.object({
+          name: z.string().min(1),
+          timezone: z.string().optional(),
+          modules: z.array(z.string()).default([]),
+          admins: z.array(z.object({ firstName: z.string(), lastName: z.string(), email: z.email() })).default([]),
+        }),
+      )
+      .handler(async ({ context, input }) => {
+        const r = await createCommunity(context.kernel.db, context.kernel.registry, input);
+        for (const pid of r.adminPersonIds) await sendInvite(context.kernel, pid);
+        return r;
+      }),
     setArchived: churchAdmin.input(z.object({ id: z.string(), archived: z.boolean() })).handler(async ({ context, input }) => {
-      await context.kernel.db.update(community).set({ archivedAt: input.archived ? new Date() : null }).where(eq(community.id, input.id));
+      await context.kernel.db
+        .update(community)
+        .set({ archivedAt: input.archived ? new Date() : null })
+        .where(eq(community.id, input.id));
     }),
-    setModule: churchAdmin.input(z.object({ communityId: z.string(), moduleKey: z.string(), enabled: z.boolean() })).handler(async ({ context, input }) => {
-      if (CORE_MODULES.has(input.moduleKey) || !context.kernel.registry.get(input.moduleKey)) throw new ORPCError('BAD_REQUEST', { message: 'Unknown tool' });
-      await context.kernel.db.insert(communityModule).values(input).onConflictDoUpdate({ target: [communityModule.communityId, communityModule.moduleKey], set: { enabled: input.enabled } });
-    }),
+    setModule: churchAdmin
+      .input(z.object({ communityId: z.string(), moduleKey: z.string(), enabled: z.boolean() }))
+      .handler(async ({ context, input }) => {
+        if (CORE_MODULES.has(input.moduleKey) || !context.kernel.registry.get(input.moduleKey))
+          throw new ORPCError('BAD_REQUEST', { message: 'Unknown tool' });
+        await context.kernel.db
+          .insert(communityModule)
+          .values(input)
+          .onConflictDoUpdate({ target: [communityModule.communityId, communityModule.moduleKey], set: { enabled: input.enabled } });
+      }),
     admins: churchAdmin.handler(async ({ context }) => {
-      const rows = await context.kernel.db.select({ p: person }).from(grant).innerJoin(person, eq(person.id, grant.personId)).where(and(eq(grant.permission, 'church.admin'), isNull(grant.communityId)));
+      const rows = await context.kernel.db
+        .select({ p: person })
+        .from(grant)
+        .innerJoin(person, eq(person.id, grant.personId))
+        .where(and(eq(grant.permission, 'church.admin'), isNull(grant.communityId)));
       return rows.map((r) => ({ id: r.p.id, name: name(r.p), email: r.p.email }));
     }),
     addAdmin: churchAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
       await context.kernel.db.insert(grant).values({ communityId: null, personId: input.personId, permission: 'church.admin' });
     }),
     removeAdmin: churchAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
-      await context.kernel.db.delete(grant).where(and(eq(grant.personId, input.personId), eq(grant.permission, 'church.admin'), isNull(grant.communityId)));
+      await context.kernel.db
+        .delete(grant)
+        .where(and(eq(grant.personId, input.personId), eq(grant.permission, 'church.admin'), isNull(grant.communityId)));
     }),
     availableModules: churchAdmin.handler(({ context }) => context.kernel.registry.ids()),
   },
@@ -295,13 +495,28 @@ export const kernelRouter = {
       const modes = await context.kernel.releaseModes();
       return context.kernel.registry.ids().map((id) => ({ id, mode: effectiveMode(id, modes.get(id)), stored: modes.has(id) }));
     }),
-    setRelease: developer.input(z.object({ module: z.string(), mode: z.enum(['develop', 'test', 'live']) })).handler(async ({ context, input }) => {
-      if (!context.kernel.registry.get(input.module)) throw new ORPCError('NOT_FOUND', { message: 'Unknown tool' });
-      await context.kernel.db.insert(moduleRelease).values({ module: input.module, mode: input.mode, changedBy: context.user.personId, changedAt: new Date() }).onConflictDoUpdate({ target: moduleRelease.module, set: { mode: input.mode, changedBy: context.user.personId, changedAt: new Date() } });
-    }),
-    outbox: developer.input(z.object({ onlyHeld: z.boolean().default(false), limit: z.number().default(100) })).handler(({ context, input }) =>
-      context.kernel.db.select().from(outbox).where(input.onlyHeld ? eq(outbox.status, 'held') : undefined).orderBy(desc(outbox.createdAt)).limit(input.limit),
-    ),
+    setRelease: developer
+      .input(z.object({ module: z.string(), mode: z.enum(['develop', 'test', 'live']) }))
+      .handler(async ({ context, input }) => {
+        if (!context.kernel.registry.get(input.module)) throw new ORPCError('NOT_FOUND', { message: 'Unknown tool' });
+        await context.kernel.db
+          .insert(moduleRelease)
+          .values({ module: input.module, mode: input.mode, changedBy: context.user.personId, changedAt: new Date() })
+          .onConflictDoUpdate({
+            target: moduleRelease.module,
+            set: { mode: input.mode, changedBy: context.user.personId, changedAt: new Date() },
+          });
+      }),
+    outbox: developer
+      .input(z.object({ onlyHeld: z.boolean().default(false), limit: z.number().default(100) }))
+      .handler(({ context, input }) =>
+        context.kernel.db
+          .select()
+          .from(outbox)
+          .where(input.onlyHeld ? eq(outbox.status, 'held') : undefined)
+          .orderBy(desc(outbox.createdAt))
+          .limit(input.limit),
+      ),
   },
 };
 

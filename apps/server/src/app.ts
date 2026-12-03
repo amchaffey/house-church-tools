@@ -22,7 +22,10 @@ export function createApp(kernel: Kernel, opts: { webDist?: string } = {}) {
     h.set('X-Frame-Options', 'DENY');
     h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
     h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    h.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    h.set(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    );
     if (prod) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   });
 
@@ -66,7 +69,8 @@ export function createApp(kernel: Kernel, opts: { webDist?: string } = {}) {
       if (user?.communityId) {
         const visible = await kernel.visibleModules(user.communityId, user.isDeveloper);
         const grants = await loadGrants(kernel.db, user.personId, user.communityId);
-        if (visible.has(m.id) && evaluateCan(grants, `${m.id}.access`)) ctx = kernel.context({ moduleId: m.id, communityId: user.communityId, user });
+        if (visible.has(m.id) && evaluateCan(grants, `${m.id}.access`))
+          ctx = kernel.context({ moduleId: m.id, communityId: user.communityId, user });
       } else if (!user) {
         // Signed email link: not a login. Only modules in Test or Live, only that link's one action.
         const token = headers.get('x-hct-link');

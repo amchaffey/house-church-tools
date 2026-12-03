@@ -12,11 +12,7 @@ import { Section } from './section.ts';
  * To add a capability: add an entry here (one commit, append-only), then `provides` it in the
  * providing module's manifest and call it with `ctx.capabilities`.
  */
-export interface CapabilityContract<
-  I extends z.ZodType = z.ZodType,
-  O extends z.ZodType = z.ZodType,
-  M extends boolean = boolean,
-> {
+export interface CapabilityContract<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType, M extends boolean = boolean> {
   multi: M;
   client: boolean;
   input: I;

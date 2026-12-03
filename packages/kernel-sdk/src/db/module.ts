@@ -20,11 +20,7 @@ export const schemaNameFor = (moduleId: string) => moduleId.replace(/-/g, '_');
  * transaction opened with `ctx.tx(fn, { crossCommunity: true })` (modules that declare
  * `tenancy: { crossCommunityRead: true }`, i.e. the Songbook's shared songs).
  */
-export function communityPolicy(
-  name: string,
-  communityIdColumn: AnyPgColumn,
-  opts: { crossCommunityRead?: boolean } = {},
-) {
+export function communityPolicy(name: string, communityIdColumn: AnyPgColumn, opts: { crossCommunityRead?: boolean } = {}) {
   const match = sql`${communityIdColumn} = nullif(current_setting('app.community_id', true), '')::uuid`;
   const cross = sql`current_setting('app.cross_community', true) = 'on'`;
   return [
@@ -34,9 +30,7 @@ export function communityPolicy(
       using: match,
       withCheck: match,
     }),
-    ...(opts.crossCommunityRead
-      ? [pgPolicy(`${name}_cross_read`, { as: 'permissive', for: 'select', using: cross })]
-      : []),
+    ...(opts.crossCommunityRead ? [pgPolicy(`${name}_cross_read`, { as: 'permissive', for: 'select', using: cross })] : []),
   ];
 }
 

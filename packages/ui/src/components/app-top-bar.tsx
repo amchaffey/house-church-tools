@@ -2,12 +2,22 @@ import { ArrowLeft, House, LogOut, User, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { UiLink } from '../provider.tsx';
 import { Avatar } from './avatar.tsx';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './dropdown-menu.tsx';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './dropdown-menu.tsx';
 import { ToolIcon } from './tool-icon.tsx';
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <span className="inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground" style={{ width: size, height: size, borderRadius: 8 }}>
+    <span
+      className="inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground"
+      style={{ width: size, height: size, borderRadius: 8 }}
+    >
       <House style={{ width: size * 0.6, height: size * 0.6 }} strokeWidth={2} />
     </span>
   );
@@ -34,7 +44,11 @@ export function AppTopBar(props: AppTopBarProps) {
           <span className={props.tool ? 'hidden font-semibold sm:inline' : 'font-semibold'}>{props.communityName ?? 'House Church'}</span>
         </UiLink>
         {props.tool ? (
-          <UiLink to="/" className="flex min-w-0 items-center gap-2 rounded-md py-1 pr-2 hover:bg-muted" aria-label={`Back to dashboard from ${props.tool.label}`}>
+          <UiLink
+            to="/"
+            className="flex min-w-0 items-center gap-2 rounded-md py-1 pr-2 hover:bg-muted"
+            aria-label={`Back to dashboard from ${props.tool.label}`}
+          >
             <ArrowLeft className="size-4 text-muted-foreground" />
             <ToolIcon hue={props.tool.hue} icon={props.tool.icon} size={28} />
             <span className="truncate font-semibold">{props.tool.label}</span>

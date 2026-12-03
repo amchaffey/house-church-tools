@@ -17,9 +17,7 @@ const UiContext = createContext<UiContextValue>({ Link: DefaultLink, currentPath
 
 export function UiProvider(props: { Link?: ComponentType<UiLinkProps>; currentPath: string; children: ReactNode }) {
   return (
-    <UiContext.Provider value={{ Link: props.Link ?? DefaultLink, currentPath: props.currentPath }}>
-      {props.children}
-    </UiContext.Provider>
+    <UiContext.Provider value={{ Link: props.Link ?? DefaultLink, currentPath: props.currentPath }}>{props.children}</UiContext.Provider>
   );
 }
 

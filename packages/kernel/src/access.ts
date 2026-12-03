@@ -20,8 +20,13 @@ export async function loadGrants(db: Db, personId: string, communityId: string |
     for (const e of everyone) groupIds.push(e.id);
   }
   const who = groupIds.length ? or(eq(grant.personId, personId), inArray(grant.groupId, groupIds)) : eq(grant.personId, personId);
-  const where = communityId ? and(who, or(eq(grant.communityId, communityId), isNull(grant.communityId))) : and(who, isNull(grant.communityId));
-  const rows = await db.select({ permission: grant.permission, scope: grant.scope, communityId: grant.communityId }).from(grant).where(where);
+  const where = communityId
+    ? and(who, or(eq(grant.communityId, communityId), isNull(grant.communityId)))
+    : and(who, isNull(grant.communityId));
+  const rows = await db
+    .select({ permission: grant.permission, scope: grant.scope, communityId: grant.communityId })
+    .from(grant)
+    .where(where);
   // install-wide rows may only ever carry church.admin
   return rows
     .filter((r) => r.communityId !== null || r.permission === 'church.admin')

@@ -10,7 +10,12 @@ export const effectiveMode = (moduleId: string, row: ReleaseMode | undefined): R
  * Release + house church switch. A module shows (tile, routes, slots, capabilities)
  * only when enabled for the community AND (Live, or the viewer is the developer).
  */
-export function isModuleVisible(i: { moduleId: string; mode: ReleaseMode | undefined; enabled: boolean | undefined; isDeveloper: boolean }): boolean {
+export function isModuleVisible(i: {
+  moduleId: string;
+  mode: ReleaseMode | undefined;
+  enabled: boolean | undefined;
+  isDeveloper: boolean;
+}): boolean {
   const core = CORE_MODULES.has(i.moduleId);
   const enabled = core || i.enabled === true; // no community_module row = off
   if (!enabled) return false;
@@ -19,4 +24,5 @@ export function isModuleVisible(i: { moduleId: string; mode: ReleaseMode | undef
 }
 
 /** What side effects do: develop -> hold in outbox; test -> run, email only the developer; live -> normal. */
-export const sideEffectPolicy = (mode: ReleaseMode) => (mode === 'develop' ? 'hold' : mode === 'test' ? 'developer-only' : 'normal') as 'hold' | 'developer-only' | 'normal';
+export const sideEffectPolicy = (mode: ReleaseMode) =>
+  (mode === 'develop' ? 'hold' : mode === 'test' ? 'developer-only' : 'normal') as 'hold' | 'developer-only' | 'normal';

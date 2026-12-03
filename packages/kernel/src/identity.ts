@@ -12,7 +12,11 @@ export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex'
 
 export type Auth = ReturnType<typeof createAuth>;
 
-export function createAuth(db: Db, env: Env, hooks: { sendReset: (personId: string | null, email: string, name: string, url: string) => Promise<void> }) {
+export function createAuth(
+  db: Db,
+  env: Env,
+  hooks: { sendReset: (personId: string | null, email: string, name: string, url: string) => Promise<void> },
+) {
   const lookup = async (email: string) => {
     const [p] = await db.select().from(person).where(sql`lower(${person.email}) = ${email.toLowerCase()}`);
     return p;
@@ -21,7 +25,10 @@ export function createAuth(db: Db, env: Env, hooks: { sendReset: (personId: stri
     baseURL: env.APP_URL,
     secret: env.APP_SECRET,
     trustedOrigins: [env.APP_URL],
-    database: drizzleAdapter(db as never, { provider: 'pg', schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification } }),
+    database: drizzleAdapter(db as never, {
+      provider: 'pg',
+      schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification },
+    }),
     emailAndPassword: {
       enabled: true,
       // Accounts are created from invites (see acceptInvite) or Google; public sign-up is closed.
@@ -35,7 +42,9 @@ export function createAuth(db: Db, env: Env, hooks: { sendReset: (personId: stri
       },
     },
     socialProviders:
-      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } } : {},
+      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
+        : {},
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     user: { additionalFields: { personId: { type: 'string', required: false, input: false } } },
     advanced: { database: { generateId: () => uuidv7() }, useSecureCookies: env.APP_URL.startsWith('https') },
@@ -50,7 +59,11 @@ export function createAuth(db: Db, env: Env, hooks: { sendReset: (personId: stri
           },
           after: async (user) => {
             const pid = (user as { personId?: string }).personId;
-            if (pid) await db.update(invite).set({ usedAt: new Date() }).where(and(eq(invite.personId, pid), isNull(invite.usedAt)));
+            if (pid)
+              await db
+                .update(invite)
+                .set({ usedAt: new Date() })
+                .where(and(eq(invite.personId, pid), isNull(invite.usedAt)));
           },
         },
       },
@@ -66,9 +79,17 @@ export async function createPasswordAccount(auth: Auth, personId: string, db: Db
   const [existing] = await db.select().from(authUser).where(sql`lower(${authUser.email}) = ${p.email.toLowerCase()}`);
   if (existing) throw new Error('This account is already set up. Sign in instead.');
   const id = uuidv7();
-  const [user] = await db.insert(authUser).values({ id, name: `${p.firstName} ${p.lastName}`, email: p.email.toLowerCase(), emailVerified: true, personId }).returning();
-  await db.insert(authAccount).values({ id: uuidv7(), userId: id, accountId: id, providerId: 'credential', password: await ctx.password.hash(password) });
-  await db.update(invite).set({ usedAt: new Date() }).where(and(eq(invite.personId, personId), isNull(invite.usedAt)));
+  const [user] = await db
+    .insert(authUser)
+    .values({ id, name: `${p.firstName} ${p.lastName}`, email: p.email.toLowerCase(), emailVerified: true, personId })
+    .returning();
+  await db
+    .insert(authAccount)
+    .values({ id: uuidv7(), userId: id, accountId: id, providerId: 'credential', password: await ctx.password.hash(password) });
+  await db
+    .update(invite)
+    .set({ usedAt: new Date() })
+    .where(and(eq(invite.personId, personId), isNull(invite.usedAt)));
   return user!;
 }
 
@@ -80,7 +101,10 @@ export async function createInviteToken(db: Db, personId: string): Promise<strin
 
 /** The invite's person if the link is still unused. Opening it never changes anything. */
 export async function peekInvite(db: Db, token: string) {
-  const [i] = await db.select().from(invite).where(eq(invite.tokenHash, sha256(token)));
+  const [i] = await db
+    .select()
+    .from(invite)
+    .where(eq(invite.tokenHash, sha256(token)));
   if (!i || i.usedAt) return null;
   const [p] = await db.select().from(person).where(eq(person.id, i.personId));
   return p ? { personId: p.id, name: `${p.firstName} ${p.lastName}`, email: p.email } : null;

@@ -41,9 +41,17 @@ export function ToolLayout(props: { toolName: string; hue: string; items?: Sideb
                 key={item.key}
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
-                className={cn('relative flex h-9 items-center gap-2 rounded-md px-3 text-[15px] hover:bg-muted/70', active && 'bg-muted font-medium')}
+                className={cn(
+                  'relative flex h-9 items-center gap-2 rounded-md px-3 text-[15px] hover:bg-muted/70',
+                  active && 'bg-muted font-medium',
+                )}
               >
-                {active ? <span className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full" style={{ background: `var(--hue-${props.hue})` }} /> : null}
+                {active ? (
+                  <span
+                    className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full"
+                    style={{ background: `var(--hue-${props.hue})` }}
+                  />
+                ) : null}
                 {Icon ? <Icon className="size-[18px] text-muted-foreground" strokeWidth={1.75} /> : null}
                 {item.label}
               </UiLink>
@@ -61,7 +69,10 @@ export function ToolLayout(props: { toolName: string; hue: string; items?: Sideb
                   key={item.key}
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
-                  className={cn('-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-[15px] text-muted-foreground', active && 'font-medium text-foreground')}
+                  className={cn(
+                    '-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-[15px] text-muted-foreground',
+                    active && 'font-medium text-foreground',
+                  )}
                   style={active ? { borderBottomColor: `var(--hue-${props.hue})` } : undefined}
                 >
                   {item.label}

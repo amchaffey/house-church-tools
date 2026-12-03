@@ -74,7 +74,8 @@
 }
 
 /* --hue-<key>-tint = 14% of the hue over the card */
-:root, .dark {
+:root,
+.dark {
   --hue-slate-tint: color-mix(in srgb, var(--hue-slate) 14%, var(--card));
   --hue-teal-tint: color-mix(in srgb, var(--hue-teal) 14%, var(--card));
   --hue-indigo-tint: color-mix(in srgb, var(--hue-indigo) 14%, var(--card));
@@ -124,26 +125,46 @@
   --breakpoint-lg: 1024px;
   --breakpoint-xl: 1280px;
   /* tool hues as utilities: bg-hue-slate, text-hue-slate, bg-hue-slate-tint ... */
-  --color-hue-slate: var(--hue-slate);   --color-hue-slate-tint: var(--hue-slate-tint);
-  --color-hue-teal: var(--hue-teal);     --color-hue-teal-tint: var(--hue-teal-tint);
-  --color-hue-indigo: var(--hue-indigo); --color-hue-indigo-tint: var(--hue-indigo-tint);
-  --color-hue-plum: var(--hue-plum);     --color-hue-plum-tint: var(--hue-plum-tint);
-  --color-hue-gold: var(--hue-gold);     --color-hue-gold-tint: var(--hue-gold-tint);
-  --color-hue-brick: var(--hue-brick);   --color-hue-brick-tint: var(--hue-brick-tint);
-  --color-hue-olive: var(--hue-olive);   --color-hue-olive-tint: var(--hue-olive-tint);
-  --color-hue-violet: var(--hue-violet); --color-hue-violet-tint: var(--hue-violet-tint);
-  --color-hue-rose: var(--hue-rose);     --color-hue-rose-tint: var(--hue-rose-tint);
-  --color-hue-tomato: var(--hue-tomato); --color-hue-tomato-tint: var(--hue-tomato-tint);
-  --color-hue-blue: var(--hue-blue);     --color-hue-blue-tint: var(--hue-blue-tint);
-  --color-hue-stone: var(--hue-stone);   --color-hue-stone-tint: var(--hue-stone-tint);
-  --color-hue-pine: var(--hue-pine);     --color-hue-pine-tint: var(--hue-pine-tint);
-  --color-hue-cyan: var(--hue-cyan);     --color-hue-cyan-tint: var(--hue-cyan-tint);
+  --color-hue-slate: var(--hue-slate);
+  --color-hue-slate-tint: var(--hue-slate-tint);
+  --color-hue-teal: var(--hue-teal);
+  --color-hue-teal-tint: var(--hue-teal-tint);
+  --color-hue-indigo: var(--hue-indigo);
+  --color-hue-indigo-tint: var(--hue-indigo-tint);
+  --color-hue-plum: var(--hue-plum);
+  --color-hue-plum-tint: var(--hue-plum-tint);
+  --color-hue-gold: var(--hue-gold);
+  --color-hue-gold-tint: var(--hue-gold-tint);
+  --color-hue-brick: var(--hue-brick);
+  --color-hue-brick-tint: var(--hue-brick-tint);
+  --color-hue-olive: var(--hue-olive);
+  --color-hue-olive-tint: var(--hue-olive-tint);
+  --color-hue-violet: var(--hue-violet);
+  --color-hue-violet-tint: var(--hue-violet-tint);
+  --color-hue-rose: var(--hue-rose);
+  --color-hue-rose-tint: var(--hue-rose-tint);
+  --color-hue-tomato: var(--hue-tomato);
+  --color-hue-tomato-tint: var(--hue-tomato-tint);
+  --color-hue-blue: var(--hue-blue);
+  --color-hue-blue-tint: var(--hue-blue-tint);
+  --color-hue-stone: var(--hue-stone);
+  --color-hue-stone-tint: var(--hue-stone-tint);
+  --color-hue-pine: var(--hue-pine);
+  --color-hue-pine-tint: var(--hue-pine-tint);
+  --color-hue-cyan: var(--hue-cyan);
+  --color-hue-cyan-tint: var(--hue-cyan-tint);
 }
 
 @layer base {
-  * { border-color: var(--border); }
-  html { color-scheme: light; }
-  html.dark { color-scheme: dark; }
+  * {
+    border-color: var(--border);
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
   body {
     background: var(--background);
     color: var(--foreground);
@@ -152,16 +173,63 @@
     line-height: 22px;
     -webkit-font-smoothing: antialiased;
   }
-  h1, h2, h3 { letter-spacing: -0.02em; font-weight: 600; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .tabular { font-variant-numeric: tabular-nums; }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-@keyframes hct-sheet-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
-@keyframes hct-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes hct-rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes hct-pop-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+@keyframes hct-sheet-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes hct-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes hct-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes hct-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
 }

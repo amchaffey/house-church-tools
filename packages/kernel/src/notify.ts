@@ -34,8 +34,13 @@ export class Mailer {
   private transport: ReturnType<typeof nodemailer.createTransport> | null;
   constructor(private env: Env) {
     this.transport = env.SMTP_HOST
-    ? nodemailer.createTransport({ host: this.env.SMTP_HOST, port: this.env.SMTP_PORT, secure: this.env.SMTP_PORT === 465, auth: this.env.SMTP_USER ? { user: this.env.SMTP_USER, pass: this.env.SMTP_PASS } : undefined })
-    : null;
+      ? nodemailer.createTransport({
+          host: this.env.SMTP_HOST,
+          port: this.env.SMTP_PORT,
+          secure: this.env.SMTP_PORT === 465,
+          auth: this.env.SMTP_USER ? { user: this.env.SMTP_USER, pass: this.env.SMTP_PASS } : undefined,
+        })
+      : null;
   }
   get configured() {
     return !!this.transport;
@@ -43,7 +48,13 @@ export class Mailer {
   async send(msg: { to: string; subject: string; html: string; text: string; fromName: string }) {
     if (!this.transport) throw new Error('SMTP not configured');
     const from = this.env.SMTP_FROM ?? this.env.SMTP_USER ?? 'noreply@localhost';
-    await this.transport.sendMail({ from: `"${msg.fromName.replace(/"/g, '')}" <${from.replace(/^.*<|>.*$/g, '')}>`, to: msg.to, subject: msg.subject, html: msg.html, text: msg.text });
+    await this.transport.sendMail({
+      from: `"${msg.fromName.replace(/"/g, '')}" <${from.replace(/^.*<|>.*$/g, '')}>`,
+      to: msg.to,
+      subject: msg.subject,
+      html: msg.html,
+      text: msg.text,
+    });
   }
 }
 
@@ -65,7 +76,14 @@ export function createNotify(deps: NotifyDeps, communityId: string | null): Noti
   };
 }
 
-async function sendEmail(deps: NotifyDeps, communityId: string | null, moduleId: string, def: EmailDef<any>, to: Recipient[], rawProps: unknown): Promise<SendResult[]> {
+async function sendEmail(
+  deps: NotifyDeps,
+  communityId: string | null,
+  moduleId: string,
+  def: EmailDef<any>,
+  to: Recipient[],
+  rawProps: unknown,
+): Promise<SendResult[]> {
   const { db, env, mailer } = deps;
   const props = def.props.parse(rawProps ?? {});
   const [c] = communityId ? await db.select().from(community).where(eq(community.id, communityId)) : [];
@@ -85,7 +103,10 @@ async function sendEmail(deps: NotifyDeps, communityId: string | null, moduleId:
     let name: string;
     let first: string;
     if ('personId' in r) {
-      const [p] = await db.select().from(person).where(and(eq(person.id, r.personId)));
+      const [p] = await db
+        .select()
+        .from(person)
+        .where(and(eq(person.id, r.personId)));
       email = p?.email ?? null;
       name = p ? `${p.firstName} ${p.lastName}` : '';
       first = p?.firstName ?? '';
@@ -99,11 +120,25 @@ async function sendEmail(deps: NotifyDeps, communityId: string | null, moduleId:
       continue;
     }
     const vars: Record<string, string> = { first_name: first, community_name: communityName };
-    for (const [k, v] of Object.entries(props as Record<string, unknown>)) if (typeof v === 'string' || typeof v === 'number') vars[k] = String(v);
-    if (typeof vars.startsAt === 'string') vars.date = new Date(vars.startsAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: c?.timezone });
+    for (const [k, v] of Object.entries(props as Record<string, unknown>))
+      if (typeof v === 'string' || typeof v === 'number') vars[k] = String(v);
+    if (typeof vars.startsAt === 'string')
+      vars.date = new Date(vars.startsAt).toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        timeZone: c?.timezone,
+      });
     const subject = fillPlaceholders(cfg.subject ?? def.subject, vars);
     const opening = fillPlaceholders(cfg.opening ?? def.opening, vars);
-    const element = def.render({ props, subject, opening, recipient: { name, email }, community: { name: communityName }, appUrl: env.APP_URL });
+    const element = def.render({
+      props,
+      subject,
+      opening,
+      recipient: { name, email },
+      community: { name: communityName },
+      appUrl: env.APP_URL,
+    });
     const html = await render(element);
     const text = await render(element, { plainText: true });
     const base = { kind: 'email' as const, moduleKey: moduleId, communityId, meta: { template: def.key, originalTo: email } };
@@ -126,7 +161,9 @@ async function sendEmail(deps: NotifyDeps, communityId: string | null, moduleId:
       await db.insert(outbox).values({ ...base, status: 'sent', toAddress: target, subject: finalSubject });
       results.push({ to: target, status: 'sent' });
     } catch (e) {
-      await db.insert(outbox).values({ ...base, status: 'failed', toAddress: target, subject: finalSubject, meta: { ...base.meta, error: String(e) } });
+      await db
+        .insert(outbox)
+        .values({ ...base, status: 'failed', toAddress: target, subject: finalSubject, meta: { ...base.meta, error: String(e) } });
       results.push({ to: target, status: 'failed' });
     }
   }

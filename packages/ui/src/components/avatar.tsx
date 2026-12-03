@@ -21,7 +21,11 @@ export function Avatar(props: { person: { id: string; name: string }; size?: key
   return (
     <span
       aria-hidden
-      className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-semibold', SIZES[props.size ?? 32], props.className)}
+      className={cn(
+        'inline-flex shrink-0 items-center justify-center rounded-full font-semibold',
+        SIZES[props.size ?? 32],
+        props.className,
+      )}
       style={{ background: `var(--hue-${hue}-tint)`, color: `var(--hue-${hue})` }}
     >
       {initials}

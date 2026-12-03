@@ -1,9 +1,4 @@
-import type {
-  CapabilityInput,
-  CapabilityName,
-  CapabilityOutput,
-  EventEnvelope,
-} from '@hct/contracts';
+import type { CapabilityInput, CapabilityName, CapabilityOutput, EventEnvelope } from '@hct/contracts';
 import type { ReactElement } from 'react';
 import type { z } from 'zod';
 import type { ModuleContext } from './types.ts';
@@ -16,10 +11,7 @@ export interface PermissionDef {
 }
 
 export type Provides = {
-  [K in CapabilityName]?: (
-    input: CapabilityInput<K>,
-    ctx: ModuleContext,
-  ) => Promise<CapabilityOutput<K>> | CapabilityOutput<K>;
+  [K in CapabilityName]?: (input: CapabilityInput<K>, ctx: ModuleContext) => Promise<CapabilityOutput<K>> | CapabilityOutput<K>;
 };
 
 export type EventHandler = (event: EventEnvelope, ctx: ModuleContext) => Promise<void>;

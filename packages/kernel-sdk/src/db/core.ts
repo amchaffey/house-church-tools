@@ -112,7 +112,9 @@ export const householdMember = core.table(
     personId: uuid('person_id')
       .notNull()
       .references(() => person.id, { onDelete: 'cascade' }),
-    role: text('role', { enum: ['adult', 'child'] }).notNull().default('adult'),
+    role: text('role', { enum: ['adult', 'child'] })
+      .notNull()
+      .default('adult'),
   },
   (t) => [primaryKey({ columns: [t.householdId, t.personId] })],
 );
@@ -194,7 +196,9 @@ export const group = core.table(
       .references(() => community.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     /** everyone = automatic membership of every person in the community */
-    kind: text('kind', { enum: ['everyone', 'admins', 'leaders', 'custom'] }).notNull().default('custom'),
+    kind: text('kind', { enum: ['everyone', 'admins', 'leaders', 'custom'] })
+      .notNull()
+      .default('custom'),
     createdAt: createdAt(),
   },
   (t) => [unique('group_name_uq').on(t.communityId, t.name)],
@@ -260,7 +264,9 @@ export const fieldDef = core.table(
     }).notNull(),
     options: jsonb('options').$type<string[]>().notNull().default([]),
     showInDirectory: boolean('show_in_directory').notNull().default(false),
-    visibleTo: text('visible_to', { enum: ['everyone', 'leaders', 'admins'] }).notNull().default('everyone'),
+    visibleTo: text('visible_to', { enum: ['everyone', 'leaders', 'admins'] })
+      .notNull()
+      .default('everyone'),
     position: integer('position').notNull().default(0),
   },
   (t) => [unique('field_def_key_uq').on(t.communityId, t.key)],
@@ -295,7 +301,9 @@ export const note = core.table(
       .references(() => person.id, { onDelete: 'cascade' }),
     authorId: uuid('author_id').references(() => person.id, { onDelete: 'set null' }),
     body: text('body').notNull(),
-    visibility: text('visibility', { enum: ['private', 'leaders', 'community'] }).notNull().default('private'),
+    visibility: text('visibility', { enum: ['private', 'leaders', 'community'] })
+      .notNull()
+      .default('private'),
     source: jsonb('source').$type<{ type: string; id: string } | null>(),
     createdAt: createdAt(),
   },
@@ -318,7 +326,9 @@ export const setting = core.table(
 
 export const moduleRelease = core.table('module_release', {
   module: text('module').primaryKey(),
-  mode: text('mode', { enum: ['develop', 'test', 'live'] }).notNull().default('develop'),
+  mode: text('mode', { enum: ['develop', 'test', 'live'] })
+    .notNull()
+    .default('develop'),
   changedBy: uuid('changed_by').references(() => person.id, { onDelete: 'set null' }),
   changedAt: ts('changed_at').notNull().defaultNow(),
 });
@@ -334,7 +344,9 @@ export const meeting = core.table(
       .references(() => community.id, { onDelete: 'cascade' }),
     startsAt: ts('starts_at').notNull(),
     endsAt: ts('ends_at').notNull(),
-    status: text('status', { enum: ['planned', 'cancelled'] }).notNull().default('planned'),
+    status: text('status', { enum: ['planned', 'cancelled'] })
+      .notNull()
+      .default('planned'),
     kind: text('kind').notNull().default('regular'),
     title: text('title'),
     location: text('location'),

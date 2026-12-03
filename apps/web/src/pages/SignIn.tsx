@@ -23,7 +23,12 @@ export function SignIn() {
 
   return (
     <AuthCard title="Sign in">
-      <Button type="button" variant="outline" className="w-full" onClick={() => authClient.signIn.social({ provider: 'google', callbackURL: '/' })}>
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        onClick={() => authClient.signIn.social({ provider: 'google', callbackURL: '/' })}
+      >
         Continue with Google
       </Button>
       <div className="my-4 flex items-center gap-3 text-[13px] text-muted-foreground">
@@ -41,12 +46,23 @@ export function SignIn() {
               Forgot password?
             </Link>
           </div>
-          <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
         </div>
         <label className="flex items-center gap-2 text-[15px]">
           <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} /> Keep me signed in
         </label>
-        {error ? <p role="alert" className="text-[13px] text-destructive">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-[13px] text-destructive">
+            {error}
+          </p>
+        ) : null}
         <Button type="submit" disabled={busy} className="w-full">
           Sign in
         </Button>

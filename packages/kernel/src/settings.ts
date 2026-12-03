@@ -3,7 +3,10 @@ import { and, eq, setting } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
 
 export async function readSettingRow(db: Db, module: string, communityId: string): Promise<Record<string, unknown>> {
-  const [r] = await db.select().from(setting).where(and(eq(setting.module, module), eq(setting.communityId, communityId)));
+  const [r] = await db
+    .select()
+    .from(setting)
+    .where(and(eq(setting.module, module), eq(setting.communityId, communityId)));
   return r?.value ?? {};
 }
 export async function writeSettingRow(db: Db, module: string, communityId: string, value: Record<string, unknown>) {

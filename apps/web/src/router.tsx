@@ -1,15 +1,7 @@
 import { ShellProvider, setLinkToken, useMe, type RegisteredModuleUi } from '@hct/kernel-sdk/client';
 import { AppTopBar, ToolLayout, Toaster, UiProvider, type SidebarItem, type UiLinkProps } from '@hct/ui';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Link,
-  Outlet,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  useNavigate,
-  useRouterState,
-} from '@tanstack/react-router';
+import { Link, Outlet, createRootRoute, createRoute, createRouter, useNavigate, useRouterState } from '@tanstack/react-router';
 import { type ComponentType, useEffect } from 'react';
 import { coreRoutes } from './core-routes.tsx';
 import { kernel, authClient } from './lib.ts';
@@ -79,7 +71,9 @@ const shellRoute = createRoute({ getParentRoute: () => rootRoute, id: 'shell', c
 const dashboardRoute = createRoute({ getParentRoute: () => shellRoute, path: '/', component: Dashboard });
 const developerRoute = createRoute({ getParentRoute: () => shellRoute, path: '/developer', component: Developer });
 const notAvailableRoute = createRoute({ getParentRoute: () => shellRoute, path: '/not-available', component: NotAvailable });
-const coreRouteObjs = coreRoutes.map((r) => createRoute({ getParentRoute: () => shellRoute, path: r.path, component: r.component as () => React.ReactNode }));
+const coreRouteObjs = coreRoutes.map((r) =>
+  createRoute({ getParentRoute: () => shellRoute, path: r.path, component: r.component as () => React.ReactNode }),
+);
 
 /* ---------- module routes: /<module-id>/... ---------- */
 function moduleFrame(m: RegisteredModuleUi): ComponentType {

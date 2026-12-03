@@ -18,10 +18,31 @@ export function LinkPage() {
     return () => setLinkToken(null);
   }, [token]);
   if (q.isPending) return <AuthCard title="One moment">Loading…</AuthCard>;
-  if (q.isError || !q.data) return <AuthCard title="Link not valid"><p>This link is not valid. <Link to="/" className="text-primary">Open the app</Link>.</p></AuthCard>;
+  if (q.isError || !q.data)
+    return (
+      <AuthCard title="Link not valid">
+        <p>
+          This link is not valid.{' '}
+          <Link to="/" className="text-primary">
+            Open the app
+          </Link>
+          .
+        </p>
+      </AuthCard>
+    );
   const link = q.data;
   const Page = moduleUis.find((m) => m.id === link.module)?.ui.linkPages?.[link.action];
   if (!link.available || !Page)
-    return <AuthCard title="Not available"><p>Not available to you. <Link to="/" className="text-primary">Open the app</Link>.</p></AuthCard>;
+    return (
+      <AuthCard title="Not available">
+        <p>
+          Not available to you.{' '}
+          <Link to="/" className="text-primary">
+            Open the app
+          </Link>
+          .
+        </p>
+      </AuthCard>
+    );
   return <Page token={token} link={link} />;
 }

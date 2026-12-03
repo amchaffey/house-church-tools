@@ -28,7 +28,13 @@ export function verifyLink(secret: string, token: string, expect?: { action?: st
   }
   if (given.length !== good.length || !timingSafeEqual(given, good)) return null;
   try {
-    const p = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { m: string; a: string; p: string; i: string | null; d: Record<string, unknown> | null };
+    const p = JSON.parse(Buffer.from(payload, 'base64url').toString()) as {
+      m: string;
+      a: string;
+      p: string;
+      i: string | null;
+      d: Record<string, unknown> | null;
+    };
     if (typeof p.m !== 'string' || typeof p.a !== 'string' || typeof p.p !== 'string') return null;
     if (expect?.action && p.a !== expect.action) return null;
     return { module: p.m, action: p.a, personId: p.p, item: p.i, data: p.d };

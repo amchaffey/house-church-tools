@@ -180,12 +180,7 @@ export interface LinksService {
    * It never expires and is not a login. The URL opens `/a/<token>` in the app, whose page
    * (your `linkPages[action]` component) confirms and then POSTs to your API.
    */
-  create(input: {
-    action: string;
-    personId: string;
-    item?: string;
-    data?: Record<string, unknown>;
-  }): { token: string; url: string };
+  create(input: { action: string; personId: string; item?: string; data?: Record<string, unknown> }): { token: string; url: string };
   /** Verify a token string. Returns null when forged/garbled. Pass `action` to also require it. */
   verify(token: string, expect?: { action?: string }): VerifiedLink | null;
 }

@@ -1,5 +1,13 @@
 import { capabilityContracts, evaluateCan, evaluateCanAny, type GrantRule } from '@hct/contracts';
-import { type ContextUser, type Db, type ModuleContext, type ModuleManifest, type ReleaseMode, type VerifiedLink, crossCommunityRead } from '@hct/kernel-sdk';
+import {
+  type ContextUser,
+  type Db,
+  type ModuleContext,
+  type ModuleManifest,
+  type ReleaseMode,
+  type VerifiedLink,
+  crossCommunityRead,
+} from '@hct/kernel-sdk';
 import { and, authUser, community, communityModule, eq, eventOutbox, isNull, moduleRelease, outbox, person, sql } from '@hct/kernel-sdk/db';
 import { ORPCError } from '@orpc/server';
 import { PgBoss } from 'pg-boss';
@@ -43,7 +51,8 @@ export class Kernel {
         if (!personId) return;
         const [p] = await this.db.select().from(person).where(eq(person.id, personId));
         await createNotify(this.notifyDeps(), p?.communityId ?? null).send('identity.password_reset', { personId }, { url });
-        void email; void name;
+        void email;
+        void name;
       },
     });
   }
@@ -100,14 +109,20 @@ export class Kernel {
     return new Map((await this.db.select().from(moduleRelease)).map((r) => [r.module, r.mode]));
   }
   async enabledIn(communityId: string): Promise<Map<string, boolean>> {
-    return new Map((await this.db.select().from(communityModule).where(eq(communityModule.communityId, communityId))).map((r) => [r.moduleKey, r.enabled]));
+    return new Map(
+      (await this.db.select().from(communityModule).where(eq(communityModule.communityId, communityId))).map((r) => [
+        r.moduleKey,
+        r.enabled,
+      ]),
+    );
   }
   /** Module ids visible in a community for a viewer (release + house church switch; not permissions). */
   async visibleModules(communityId: string, isDeveloper: boolean): Promise<Map<string, ReleaseMode>> {
     const [modes, enabled] = await Promise.all([this.releaseModes(), this.enabledIn(communityId)]);
     const out = new Map<string, ReleaseMode>();
     for (const id of this.registry.ids()) {
-      if (isModuleVisible({ moduleId: id, mode: modes.get(id), enabled: enabled.get(id), isDeveloper })) out.set(id, effectiveMode(id, modes.get(id)));
+      if (isModuleVisible({ moduleId: id, mode: modes.get(id), enabled: enabled.get(id), isDeveloper }))
+        out.set(id, effectiveMode(id, modes.get(id)));
     }
     return out;
   }
@@ -129,11 +144,18 @@ export class Kernel {
       user,
       link: o.link ?? null,
       now: () => new Date(),
-      log: { info: (...a) => console.log(`[${o.moduleId}]`, ...a), warn: (...a) => console.warn(`[${o.moduleId}]`, ...a), error: (...a) => console.error(`[${o.moduleId}]`, ...a) },
+      log: {
+        info: (...a) => console.log(`[${o.moduleId}]`, ...a),
+        warn: (...a) => console.warn(`[${o.moduleId}]`, ...a),
+        error: (...a) => console.error(`[${o.moduleId}]`, ...a),
+      },
       async tx(fn, opts) {
-        if (opts?.crossCommunity && !(manifest && crossCommunityRead(manifest))) throw new Error(`Module "${o.moduleId}" has not declared tenancy.crossCommunityRead`);
+        if (opts?.crossCommunity && !(manifest && crossCommunityRead(manifest)))
+          throw new Error(`Module "${o.moduleId}" has not declared tenancy.crossCommunityRead`);
         const r = await k.db.transaction(async (tx) => {
-          await tx.execute(sql`select set_config('app.community_id', ${communityId}, true), set_config('app.cross_community', ${opts?.crossCommunity ? 'on' : 'off'}, true)`);
+          await tx.execute(
+            sql`select set_config('app.community_id', ${communityId}, true), set_config('app.cross_community', ${opts?.crossCommunity ? 'on' : 'off'}, true)`,
+          );
           return fn(tx as unknown as Db);
         });
         k.pokeEvents();
@@ -192,7 +214,11 @@ export class Kernel {
     for (const p of this.registry.providers(name)) {
       if (!visible.has(p.moduleId)) continue;
       try {
-        const pctx = this.context({ moduleId: p.moduleId, communityId: caller.communityId, user: caller.user ? ({ ...caller.user } as SessionUser) : null });
+        const pctx = this.context({
+          moduleId: p.moduleId,
+          communityId: caller.communityId,
+          user: caller.user ? ({ ...caller.user } as SessionUser) : null,
+        });
         out.push(contract.output.parse(await p.fn(parsed, pctx)));
       } catch (e) {
         console.error(`[capability ${name}] provider ${p.moduleId} failed`, e);
@@ -223,7 +249,10 @@ export class Kernel {
         const h = m.on?.[ev.type];
         if (!h || !visible.has(m.id)) continue;
         try {
-          await h({ id: ev.id, type: ev.type, communityId: ev.communityId, occurredAt: ev.occurredAt, actor: ev.actor, payload: ev.payload }, this.systemContext(m.id, ev.communityId));
+          await h(
+            { id: ev.id, type: ev.type, communityId: ev.communityId, occurredAt: ev.occurredAt, actor: ev.actor, payload: ev.payload },
+            this.systemContext(m.id, ev.communityId),
+          );
         } catch (e) {
           ok = false;
           console.error(`[event ${ev.type}] ${m.id} failed`, e);
@@ -265,8 +294,28 @@ export class Kernel {
     const mode = effectiveMode(moduleId, rel?.mode);
     if (sideEffectPolicy(mode) === 'hold') {
       const since = new Date(now.getTime() - 24 * 3600 * 1000);
-      const recent = await this.db.select({ id: outbox.id }).from(outbox).where(and(eq(outbox.kind, 'job'), eq(outbox.moduleKey, moduleId), eq(outbox.communityId, communityId), sql`${outbox.subject} = ${key}`, sql`${outbox.createdAt} > ${since}`)).limit(1);
-      if (!recent.length) await this.db.insert(outbox).values({ kind: 'job', moduleKey: moduleId, communityId, status: 'held', subject: key, meta: { note: 'Develop mode: sweep not run' } });
+      const recent = await this.db
+        .select({ id: outbox.id })
+        .from(outbox)
+        .where(
+          and(
+            eq(outbox.kind, 'job'),
+            eq(outbox.moduleKey, moduleId),
+            eq(outbox.communityId, communityId),
+            sql`${outbox.subject} = ${key}`,
+            sql`${outbox.createdAt} > ${since}`,
+          ),
+        )
+        .limit(1);
+      if (!recent.length)
+        await this.db.insert(outbox).values({
+          kind: 'job',
+          moduleKey: moduleId,
+          communityId,
+          status: 'held',
+          subject: key,
+          meta: { note: 'Develop mode: sweep not run' },
+        });
       return;
     }
     await def.job.sweep(this.systemContext(moduleId, communityId), now);

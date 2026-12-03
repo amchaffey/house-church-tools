@@ -15,7 +15,13 @@ export function InviteAccept() {
   if (!q.data?.valid)
     return (
       <AuthCard title="Link already used">
-        <p>This invite link has been used. <Link to="/sign-in" className="text-primary">Sign in</Link> instead.</p>
+        <p>
+          This invite link has been used.{' '}
+          <Link to="/sign-in" className="text-primary">
+            Sign in
+          </Link>{' '}
+          instead.
+        </p>
       </AuthCard>
     );
   const { name, email } = q.data;
@@ -41,8 +47,20 @@ export function InviteAccept() {
         }}
       >
         <Label htmlFor="pw">Password (8 or more characters)</Label>
-        <Input id="pw" type="password" minLength={8} required autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-        {err ? <p role="alert" className="text-[13px] text-destructive">{err}</p> : null}
+        <Input
+          id="pw"
+          type="password"
+          minLength={8}
+          required
+          autoComplete="new-password"
+          value={pw}
+          onChange={(e) => setPw(e.target.value)}
+        />
+        {err ? (
+          <p role="alert" className="text-[13px] text-destructive">
+            {err}
+          </p>
+        ) : null}
         <Button type="submit">Set up my account</Button>
       </form>
     </AuthCard>

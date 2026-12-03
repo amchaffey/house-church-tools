@@ -9,7 +9,7 @@ import { CORE_MODULES } from './release.ts';
 export const KERNEL_PERMISSIONS: Record<string, PermissionDef & { module: string }> = {
   'church.admin': { label: 'Administer the church (all house churches, install-wide)', module: 'core' },
   'admin.manage': { label: 'Manage this house church (accounts, groups, fields, emails)', module: 'core' },
-  'core.notes.leaders': { label: "See notes marked Leaders", module: 'core' },
+  'core.notes.leaders': { label: 'See notes marked Leaders', module: 'core' },
 };
 
 export const KERNEL_EMAIL_PREFIXES = ['identity.', 'meetings.'];
@@ -34,7 +34,8 @@ export class ModuleRegistry {
     for (const t of Object.values(m.db ?? {})) {
       if (is(t, PgTable)) {
         const cfg = getTableConfig(t);
-        if (cfg.schema !== schemaNameFor(m.id)) throw new Error(`Table "${cfg.name}" of "${m.id}" must be in schema "${schemaNameFor(m.id)}" (use moduleDb)`);
+        if (cfg.schema !== schemaNameFor(m.id))
+          throw new Error(`Table "${cfg.name}" of "${m.id}" must be in schema "${schemaNameFor(m.id)}" (use moduleDb)`);
       }
     }
     for (const name of [...Object.keys(m.provides ?? {})]) {

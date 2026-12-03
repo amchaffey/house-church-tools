@@ -1,8 +1,7 @@
 import type { InputHTMLAttributes, LabelHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { cn } from '../lib/cn.ts';
 
-const field =
-  'w-full rounded-md border bg-card px-3 text-base text-foreground placeholder:text-muted-foreground disabled:opacity-50';
+const field = 'w-full rounded-md border bg-card px-3 text-base text-foreground placeholder:text-muted-foreground disabled:opacity-50';
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(field, 'h-10', className)} {...props} />;

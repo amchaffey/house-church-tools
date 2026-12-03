@@ -2,8 +2,17 @@ import type { Db } from '@hct/kernel-sdk';
 import { and, church, community, communityModule, eq, grant, group, groupMember, listItem, moduleSeeded, person } from '@hct/kernel-sdk/db';
 import type { ModuleRegistry } from './registry.ts';
 
-export const DEFAULT_STATUSES = [['member', 'Member'], ['visitor', 'Visitor']] as const;
-export const DEFAULT_MEETING_KINDS = [['regular', 'Regular'], ['prayer', 'Prayer night'], ['game', 'Game night'], ['service', 'Service'], ['no_childcare', 'No childcare']] as const;
+export const DEFAULT_STATUSES = [
+  ['member', 'Member'],
+  ['visitor', 'Visitor'],
+] as const;
+export const DEFAULT_MEETING_KINDS = [
+  ['regular', 'Regular'],
+  ['prayer', 'Prayer night'],
+  ['game', 'Game night'],
+  ['service', 'Service'],
+  ['no_childcare', 'No childcare'],
+] as const;
 
 export async function getOrCreateChurch(db: Db, name = 'My Church') {
   const [c] = await db.select().from(church).limit(1);
@@ -40,7 +49,10 @@ export interface NewCommunity {
 /** Creates a house church with Everyone/Admins/Leaders, the default grants and lists. Returns ids (invites are the caller's job). */
 export async function createCommunity(db: Db, registry: ModuleRegistry, input: NewCommunity) {
   const ch = await getOrCreateChurch(db);
-  const [c] = await db.insert(community).values({ churchId: ch.id, name: input.name, timezone: input.timezone ?? 'America/Chicago' }).returning();
+  const [c] = await db
+    .insert(community)
+    .values({ churchId: ch.id, name: input.name, timezone: input.timezone ?? 'America/Chicago' })
+    .returning();
   const communityId = c!.id;
   const gs = await db
     .insert(group)
@@ -52,17 +64,21 @@ export async function createCommunity(db: Db, registry: ModuleRegistry, input: N
     .returning();
   const admins = gs.find((g) => g.kind === 'admins')!;
   await db.insert(grant).values({ communityId, groupId: admins.id, permission: '*' });
-  await db.insert(listItem).values([
-    ...DEFAULT_STATUSES.map(([key, label], position) => ({ communityId, list: 'status' as const, key, label, position })),
-    ...DEFAULT_MEETING_KINDS.map(([key, label], position) => ({ communityId, list: 'meeting_kind' as const, key, label, position })),
-  ]);
-  if (input.modules?.length) await db.insert(communityModule).values(input.modules.map((moduleKey) => ({ communityId, moduleKey, enabled: true })));
+  await db
+    .insert(listItem)
+    .values([
+      ...DEFAULT_STATUSES.map(([key, label], position) => ({ communityId, list: 'status' as const, key, label, position })),
+      ...DEFAULT_MEETING_KINDS.map(([key, label], position) => ({ communityId, list: 'meeting_kind' as const, key, label, position })),
+    ]);
+  if (input.modules?.length)
+    await db.insert(communityModule).values(input.modules.map((moduleKey) => ({ communityId, moduleKey, enabled: true })));
   await seedModuleDefaults(db, registry, communityId);
   const adminPeople: string[] = [];
   for (const a of input.admins ?? []) {
     const email = a.email.trim().toLowerCase();
     const [existing] = await db.select().from(person).where(eq(person.email, email));
-    const p = existing ?? (await db.insert(person).values({ communityId, firstName: a.firstName, lastName: a.lastName, email }).returning())[0]!;
+    const p =
+      existing ?? (await db.insert(person).values({ communityId, firstName: a.firstName, lastName: a.lastName, email }).returning())[0]!;
     if (existing && !existing.communityId) await db.update(person).set({ communityId }).where(eq(person.id, p.id));
     await db.insert(groupMember).values({ groupId: admins.id, personId: p.id }).onConflictDoNothing();
     adminPeople.push(p.id);
@@ -71,4 +87,9 @@ export async function createCommunity(db: Db, registry: ModuleRegistry, input: N
 }
 
 export const enabledModules = async (db: Db, communityId: string) =>
-  (await db.select().from(communityModule).where(and(eq(communityModule.communityId, communityId), eq(communityModule.enabled, true)))).map((r) => r.moduleKey);
+  (
+    await db
+      .select()
+      .from(communityModule)
+      .where(and(eq(communityModule.communityId, communityId), eq(communityModule.enabled, true)))
+  ).map((r) => r.moduleKey);

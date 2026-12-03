@@ -3,7 +3,9 @@ import { defineConfig } from 'drizzle-kit';
 
 // Schemas: core + one per module in modules/<id> (id with '-' -> '_'). pg-boss keeps its own `pgboss` schema, untouched.
 const moduleIds = existsSync('./modules')
-  ? readdirSync('./modules', { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(`./modules/${d.name}/package.json`)).map((d) => d.name)
+  ? readdirSync('./modules', { withFileTypes: true })
+      .filter((d) => d.isDirectory() && existsSync(`./modules/${d.name}/package.json`))
+      .map((d) => d.name)
   : [];
 
 export default defineConfig({

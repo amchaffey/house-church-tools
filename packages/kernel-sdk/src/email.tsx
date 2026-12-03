@@ -5,21 +5,26 @@ import type { ReactNode } from 'react';
  * Minimal email frame (600px column, white card on #F4F4F5, system fonts, no images, no tracking).
  * The real template look is built later; keep using these components so one change restyles every email.
  */
-export function EmailShell(props: {
-  preview?: string;
-  communityName: string;
-  children: ReactNode;
-  footer?: ReactNode;
-}) {
+export function EmailShell(props: { preview?: string; communityName: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <Html lang="en">
       <Head />
       {props.preview ? <Preview>{props.preview}</Preview> : null}
-      <Body style={{ background: '#F4F4F5', margin: 0, padding: '24px 0', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif', color: '#18181B' }}>
+      <Body
+        style={{
+          background: '#F4F4F5',
+          margin: 0,
+          padding: '24px 0',
+          fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
+          color: '#18181B',
+        }}
+      >
         <Container style={{ maxWidth: 600, margin: '0 auto' }}>
           <Text style={{ fontSize: 13, color: '#5F5F69', margin: '0 0 12px 8px' }}>{props.communityName}</Text>
           <Section style={{ background: '#fff', border: '1px solid #E7E7EA', borderRadius: 12, padding: 24 }}>{props.children}</Section>
-          <Text style={{ fontSize: 12, color: '#5F5F69', margin: '12px 8px' }}>{props.footer ?? `You are receiving this because you are part of ${props.communityName}.`}</Text>
+          <Text style={{ fontSize: 12, color: '#5F5F69', margin: '12px 8px' }}>
+            {props.footer ?? `You are receiving this because you are part of ${props.communityName}.`}
+          </Text>
         </Container>
       </Body>
     </Html>

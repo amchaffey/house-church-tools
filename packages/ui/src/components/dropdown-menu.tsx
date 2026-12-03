@@ -19,7 +19,10 @@ export function DropdownMenuContent({ className, ...props }: React.ComponentProp
 export function DropdownMenuItem({ className, ...props }: React.ComponentProps<typeof M.Item>) {
   return (
     <M.Item
-      className={cn('flex h-9 cursor-pointer items-center gap-2 rounded-md px-3 text-[15px] outline-none data-[highlighted]:bg-muted [&_svg]:size-4', className)}
+      className={cn(
+        'flex h-9 cursor-pointer items-center gap-2 rounded-md px-3 text-[15px] outline-none data-[highlighted]:bg-muted [&_svg]:size-4',
+        className,
+      )}
       {...props}
     />
   );
