@@ -13,6 +13,7 @@ function personDto(
   hh: Map<string, { id: string; name: string; address: string | null; role: string }>,
   groupsByPerson: Map<string, string[]>,
   defs: Awaited<ReturnType<typeof visibleFieldDefs>>,
+  reveal: boolean,
 ) {
   const h = hh.get(p.id);
   return {
@@ -24,8 +25,8 @@ function personDto(
     phone: p.phone,
     address: p.address,
     effectiveAddress: p.address ?? h?.address ?? null,
-    birthday: p.birthday,
-    gender: p.gender,
+    birthday: reveal ? p.birthday : null,
+    gender: reveal ? p.gender : null,
     status: p.status,
     archived: !!p.archivedAt,
     custom: pickCustom(defs, p.custom),
@@ -35,6 +36,39 @@ function personDto(
     groupIds: groupsByPerson.get(p.id) ?? [],
   };
 }
+
+const normEmail = (e: string | null | undefined) => e?.trim().toLowerCase() || null;
+
+/** Admins (and church admins) may only be changed by someone who holds the same level. */
+async function guardPrivilegedTarget(ctx: ModuleContext, targetId: string) {
+  const deny = () => new ORPCError('FORBIDDEN', { message: 'Only an admin can change an admin' });
+  if ((await ctx.personCan(targetId, 'church.admin')) && !(await ctx.can('church.admin'))) throw deny();
+  if ((await ctx.personCan(targetId, 'admin.manage')) && !(await ctx.can('admin.manage'))) throw deny();
+}
+
+async function hasAccount(ctx: ModuleContext, personId: string) {
+  return ctx.tx(
+    async (tx) => (await tx.select({ id: authUser.id }).from(authUser).where(eq(authUser.personId, personId)).limit(1)).length > 0,
+  );
+}
+
+async function requireStatus(ctx: ModuleContext, status: string | undefined) {
+  if (status === undefined) return;
+  if (!(await ctx.directory.listStatuses()).some((s) => s.key === status))
+    throw new ORPCError('BAD_REQUEST', { message: 'Unknown status' });
+}
+
+const nameKey = (a: string, b: string) =>
+  `${a} ${b}`
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+const digits = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '');
+const addrKey = (v: string | null | undefined) =>
+  (v ?? '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
 
 async function lookups(ctx: ModuleContext) {
   const [households, groups, statuses, defs] = await Promise.all([
@@ -58,6 +92,8 @@ async function applyHousehold(
   choice: { householdId?: string | null; newName?: string | null; role: 'adult' | 'child' } | null,
 ) {
   const current = await ctx.directory.householdOfPerson(personId);
+  const target = choice?.householdId ? await ctx.directory.getHousehold(choice.householdId) : null;
+  if (choice?.householdId && !target) throw new ORPCError('NOT_FOUND', { message: 'Household not found' });
   if (choice && choice.householdId && current?.id === choice.householdId) {
     if (current.members.find((m) => m.personId === personId)?.role !== choice.role)
       await ctx.directory.updateHousehold(current.id, {
@@ -68,8 +104,7 @@ async function applyHousehold(
   if (current) await ctx.directory.updateHousehold(current.id, { members: current.members.filter((m) => m.personId !== personId) });
   if (!choice) return;
   if (choice.householdId) {
-    const h = await ctx.directory.getHousehold(choice.householdId);
-    if (!h) throw new ORPCError('NOT_FOUND', { message: 'Household not found' });
+    const h = (await ctx.directory.getHousehold(choice.householdId))!;
     await ctx.directory.updateHousehold(h.id, { members: [...h.members, { personId, role: choice.role }] });
   } else if (choice.newName) {
     await ctx.directory.createHousehold({ name: choice.newName, address, members: [{ personId, role: choice.role }] });
@@ -91,8 +126,12 @@ export const router = {
 
   /** Everyone in the directory (filtering and search happen in the browser; houses of worship are small). */
   list: api.can('people.access').handler(async ({ context }) => {
-    const [people, l] = await Promise.all([context.directory.listPeople({ includeNotAttending: true, limit: 2000 }), lookups(context)]);
-    return people.map((p) => personDto(p, l.hh, l.groupsByPerson, l.defs));
+    const [people, l, editor] = await Promise.all([
+      context.directory.listPeople({ includeNotAttending: true, limit: 2000 }),
+      lookups(context),
+      context.can(EDIT),
+    ]);
+    return people.map((p) => personDto(p, l.hh, l.groupsByPerson, l.defs, editor || p.id === context.user.personId));
   }),
 
   stats: api.can('people.access').handler(async ({ context }) => {
@@ -106,14 +145,15 @@ export const router = {
     .input(id)
     .handler(async ({ context, input }) => {
       const p = await context.directory.getPerson(input.id);
-      if (!p) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      const editor = await context.can(EDIT);
+      if (!p || (p.archivedAt && !editor)) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
       const l = await lookups(context);
       const household = await context.directory.householdOfPerson(p.id);
       const members = household ? await context.directory.getPeople(household.members.map((m) => m.personId)) : [];
       const notes = await context.notes.listFor(p.id);
       const authors = await context.directory.getPeople([...new Set(notes.map((n) => n.authorId).filter((x): x is string => !!x))]);
       return {
-        person: personDto(p, l.hh, l.groupsByPerson, l.defs),
+        person: personDto(p, l.hh, l.groupsByPerson, l.defs, editor || p.id === context.user.personId),
         household: household
           ? {
               id: household.id,
@@ -134,7 +174,7 @@ export const router = {
           authorName: n.authorId === context.user.personId ? 'You' : (authors.find((a) => a.id === n.authorId)?.firstName ?? 'Someone'),
           mine: n.authorId === context.user.personId,
         })),
-        canEdit: await context.can(EDIT),
+        canEdit: editor,
         isMe: p.id === context.user.personId,
       };
     }),
@@ -143,6 +183,7 @@ export const router = {
     .can(EDIT)
     .input(PersonFields)
     .handler(async ({ context, input }) => {
+      await requireStatus(context, input.status);
       const defs = await visibleFieldDefs(context);
       try {
         const p = await context.directory.createPerson({
@@ -170,6 +211,13 @@ export const router = {
     .handler(async ({ context, input }) => {
       const cur = await context.directory.getPerson(input.id);
       if (!cur) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      await requireStatus(context, input.status);
+      if (input.email !== undefined && normEmail(input.email) !== normEmail(cur.email)) {
+        // The email is the sign-in: changing it for an account holder is an admin's job, and an admin's email only another admin's.
+        await guardPrivilegedTarget(context, input.id);
+        if ((await hasAccount(context, input.id)) && !(await context.can('admin.manage')))
+          throw new ORPCError('FORBIDDEN', { message: 'Only an admin can change the email of someone who has an account' });
+      }
       const defs = await visibleFieldDefs(context);
       try {
         await context.directory.updatePerson(input.id, {
@@ -197,6 +245,8 @@ export const router = {
     .handler(async ({ context, input }) => {
       const statuses = await context.directory.listStatuses();
       if (!statuses.some((s) => s.key === input.status)) throw new ORPCError('BAD_REQUEST', { message: 'Unknown status' });
+      if (!(await context.directory.getPerson(input.id))) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      await guardPrivilegedTarget(context, input.id);
       await context.directory.updatePerson(input.id, { status: input.status });
     }),
 
@@ -205,6 +255,8 @@ export const router = {
     .input(z.object({ id: z.string(), archived: z.boolean() }))
     .handler(async ({ context, input }) => {
       if (input.id === context.user.personId) throw new ORPCError('BAD_REQUEST', { message: 'You cannot archive yourself' });
+      if (!(await context.directory.getPerson(input.id))) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      await guardPrivilegedTarget(context, input.id);
       await context.directory.archivePerson(input.id, input.archived);
     }),
 
@@ -258,7 +310,7 @@ export const router = {
             return { personId: m.personId, name: p ? fullName(p) : 'Unknown', role: m.role };
           }),
         })),
-        alone: people.filter((p) => !inHousehold.has(p.id)).map((p) => ({ id: p.id, name: fullName(p) })),
+        alone: people.filter((p) => !inHousehold.has(p.id) && p.status !== NOT_ATTENDING).map((p) => ({ id: p.id, name: fullName(p) })),
       };
     }),
     save: api
@@ -317,7 +369,18 @@ export const router = {
     .handler(async ({ context, input }): Promise<ImportReport> => {
       const report: ImportReport = { created: 0, skipped: [], duplicates: [], warnings: [] };
       const existing = await context.directory.listPeople({ includeArchived: true, includeNotAttending: true, limit: 5000 });
-      const seen = new Set(existing.map((p) => p.email?.toLowerCase()).filter((e): e is string => !!e));
+      const seen = new Set(existing.map((p) => normEmail(p.email)).filter((e): e is string => !!e));
+      const hhAddress = new Map<string, string>();
+      for (const h of await context.directory.listHouseholds())
+        for (const m of h.members) if (h.address) hhAddress.set(m.personId, h.address);
+      type Known = { phone: string; address: string };
+      const names = new Map<string, Known[]>();
+      const addKnown = (first: string, last: string, k: Known) => {
+        const key = nameKey(first, last);
+        names.set(key, [...(names.get(key) ?? []), k]);
+      };
+      for (const p of existing)
+        addKnown(p.firstName, p.lastName, { phone: digits(p.phone), address: addrKey(p.address ?? hhAddress.get(p.id)) });
       let line = 0;
       for (const row of input.rows) {
         line++;
@@ -335,6 +398,24 @@ export const router = {
         }
         if (email && seen.has(email)) {
           report.duplicates.push({ line, name, email, reason: 'Email is already in the directory or earlier in this file' });
+          continue;
+        }
+        if (email && (await context.directory.emailInUse(email))) {
+          report.duplicates.push({ line, name, email, reason: 'Email belongs to someone in another house church, or is reserved' });
+          continue;
+        }
+        const phone = digits(row.phone);
+        const address = addrKey(row.address);
+        const sameName = (names.get(nameKey(firstName, lastName)) ?? []).find(
+          (k) => (!!phone && k.phone === phone) || (!!address && k.address === address) || (!phone && !address) || (!k.phone && !k.address),
+        );
+        if (sameName) {
+          report.duplicates.push({
+            line,
+            name,
+            email,
+            reason: 'Someone with this name, and the same phone or address, is already in the directory',
+          });
           continue;
         }
         const birthday = parseBirthday(row.birthday);
@@ -355,10 +436,15 @@ export const router = {
               report.duplicates.push({ line, name, email, reason: 'Email belongs to someone in another house church' });
               continue;
             }
+            if (e instanceof ORPCError) {
+              report.skipped.push({ line, name, email, reason: e.message });
+              continue;
+            }
             throw e;
           }
         }
         if (email) seen.add(email);
+        addKnown(firstName, lastName, { phone, address });
         report.created++;
       }
       return report;

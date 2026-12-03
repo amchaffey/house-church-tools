@@ -1,4 +1,4 @@
-import { type GrantRule, capabilityContracts, evaluateCan } from '@hct/contracts';
+import { type GrantRule, capabilityContracts, evaluateCan, isBulkInvitable } from '@hct/contracts';
 import type { Me } from '@hct/kernel-sdk/client';
 import {
   and,
@@ -223,7 +223,8 @@ export const kernelRouter = {
       ]);
       let sent = 0;
       for (const p of people) {
-        if (!p.email || have.has(p.id) || roles.some((r) => r.personId === p.id && r.role === 'child')) continue;
+        const householdRole = roles.find((r) => r.personId === p.id)?.role ?? null;
+        if (have.has(p.id) || !isBulkInvitable({ personStatus: p.status, email: p.email, householdRole })) continue;
         await sendInvite(k, p.id);
         sent++;
       }
@@ -480,7 +481,8 @@ export const kernelRouter = {
         if (!def) throw new ORPCError('NOT_FOUND', { message: 'Unknown email' });
         // At most one test send per admin every 10 seconds.
         const last = testSendAt.get(context.user.id) ?? 0;
-        if (Date.now() - last < 10_000) throw new ORPCError('TOO_MANY_REQUESTS', { message: 'Wait a few seconds before sending another test' });
+        if (Date.now() - last < 10_000)
+          throw new ORPCError('TOO_MANY_REQUESTS', { message: 'Wait a few seconds before sending another test' });
         testSendAt.set(context.user.id, Date.now());
         return sendTestEmail(
           context.kernel.notifyDeps(),

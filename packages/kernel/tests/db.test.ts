@@ -181,3 +181,34 @@ describe.skipIf(!ready)('events', () => {
     expect(seen.filter((s) => s === dev)).toHaveLength(2);
   });
 });
+
+describe.skipIf(!ready)('leaders and bulk invite', () => {
+  it('Leaders get core.notes.leaders at creation, and the backfill is idempotent', async () => {
+    const { ensureLeaderGrants } = await import('../src/communities.ts');
+    const { communityId } = await createCommunity(db, new ModuleRegistry([]), { name: 'L1' });
+    const count = async () =>
+      (await db.select().from(grant).where(eq(grant.communityId, communityId))).filter((g) => g.permission === 'core.notes.leaders').length;
+    expect(await count()).toBe(1);
+    await ensureLeaderGrants(db, communityId);
+    expect(await count()).toBe(1);
+    await db.delete(grant).where(sql`${grant.communityId} = ${communityId} and ${grant.permission} = 'core.notes.leaders'`);
+    await ensureLeaderGrants(db, communityId);
+    await ensureLeaderGrants(db, communityId);
+    expect(await count()).toBe(1);
+  });
+  it('emailInUse sees every house church and answers only yes or no', async () => {
+    const e = email('taken');
+    const c1 = await makeCommunity(db, 'E1', [{ firstName: 'A', email: e }]);
+    const c2 = await makeCommunity(db, 'E2', []);
+    expect(await createDirectory(db, c2.communityId).emailInUse(e.toUpperCase())).toBe(true);
+    expect(await createDirectory(db, c1.communityId).emailInUse(email('free'))).toBe(false);
+  });
+  it('bulk invite reaches adult members with an email only', async () => {
+    const { isBulkInvitable } = await import('@hct/contracts');
+    expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: 'adult' })).toBe(true);
+    expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: null })).toBe(true);
+    expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: 'child' })).toBe(false);
+    expect(isBulkInvitable({ personStatus: 'visitor', email: 'a@x', householdRole: 'adult' })).toBe(false);
+    expect(isBulkInvitable({ personStatus: 'member', email: null, householdRole: 'adult' })).toBe(false);
+  });
+});

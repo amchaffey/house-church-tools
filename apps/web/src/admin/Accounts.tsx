@@ -15,6 +15,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MailPlus, MoreHorizontal, Search } from 'lucide-react';
 import { useState } from 'react';
+import { isBulkInvitable } from '@hct/contracts';
 import { kernel } from '../lib.ts';
 import { AdminFrame, errText } from './common.tsx';
 
@@ -44,11 +45,7 @@ export function Accounts() {
     onError: (e) => toast(errText(e)),
   });
   const inviteAll = useMutation({
-    mutationFn: async () => {
-      const todo = (q.data ?? []).filter((p) => p.status === 'not_invited' && p.email);
-      for (const p of todo) await kernel.accounts.invite({ personId: p.personId });
-      return todo.length;
-    },
+    mutationFn: async () => (await kernel.accounts.inviteAll()).sent,
     onSuccess: (n) => {
       toast(`${n} ${n === 1 ? 'invite' : 'invites'} sent`);
       done();
@@ -56,7 +53,7 @@ export function Accounts() {
     onError: (e) => toast(errText(e)),
   });
   const rows = (q.data ?? []).filter((p) => !s || `${p.name} ${p.email ?? ''}`.toLowerCase().includes(s.toLowerCase()));
-  const pending = (q.data ?? []).filter((p) => p.status === 'not_invited' && p.email).length;
+  const pending = (q.data ?? []).filter((p) => p.status === 'not_invited' && isBulkInvitable(p)).length;
   return (
     <AdminFrame>
       <PageHeader title="Accounts" description="Who can sign in. Everyone has their own email, and that email is their account." />
