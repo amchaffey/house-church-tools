@@ -1,0 +1,60 @@
+# Architecture (short)
+
+Full design: `specs/master-design.md`, `specs/songbook-multichurch.md` (multi-church layer), `specs/shell-people-email.md`, `design-system.md` in project files.
+
+## Shape
+
+```
+apps/server     Hono app: boots the kernel + the static module list, /api/auth (Better Auth), /api/kernel (kernel oRPC),
+                /api/<module> (each module's oRPC router), /internal/wake, /health, serves the built SPA
+apps/web        Vite + React 19 SPA: TanStack Router (code-based, module routes under /<id>), Query, sign-in/invite/reset/link pages
+packages/contracts   Zod: Ref, Section, capability + slot + event contracts, can() evaluation, uuidv7. No dependencies on anything else
+packages/kernel-sdk  What modules code against: defineModule/defineModuleUi, api builders, ModuleContext types, core Drizzle schema,
+                     moduleDb() (RLS tables), client hooks (useMe, useCan, Slot, useCapability, createModuleApi), email components
+packages/kernel      Server services: identity, access, directory, meetings, notes, notify, links, settings, registry, release, sweeps, kernel API
+packages/ui          Tokens (Tailwind 4) and components (Radix based, owned here), AppTopBar, ToolLayout, ToolIcon
+packages/testing     fakeContext, call/provide, testDatabase for module tests
+modules/<id>         One tool each: server/ ui/ shared/ tests/
+```
+
+Dependency rules (enforced by `bun run lint`): modules -> sdk/contracts/ui only; kernel packages never import modules; ui is a leaf;
+the web imports kernel types only (`import type`).
+
+## Request flow
+
+1. Better Auth session cookie -> kernel resolves user -> person -> house church (`community_id`).
+2. `/api/<module>/...`: the app checks the module is visible (release mode + `community_module` switch) and the user holds `<id>.access`,
+   builds a `ModuleContext` for that module, and hands it to the module's oRPC router. Procedures declare permissions (`api.can`).
+3. Data access is `ctx.tx(fn)`: a transaction that sets `app.community_id`; module tables have RLS policies on `community_id` as a backstop.
+4. Cross-module work goes through contracts: capabilities (`ctx.capabilities`), UI slots (`<Slot/>`), events (outbox then in-process dispatch).
+
+## Multi-church
+
+One `church` row, many `community` rows (house churches). `person.community_id`, `grant.community_id` (null only for `church.admin`), groups
+per house church (Everyone automatic, Admins `*`, Leaders), `community_module(community_id, module_key, enabled)` (missing row = off).
+`church.admin` is install-wide, not implied by `*`. The developer (`DEVELOPER_EMAIL`) is not a grant.
+
+## Release
+
+`module_release(module, mode)`: no row = Develop. Visible = enabled in the house church AND (Live OR viewer is developer). Develop: emails to the Dev
+outbox, sweeps held. Test: runs, emails only to the developer. Live: normal. People/Admin always live. Applied to tiles, routes, slots, capabilities,
+Notify and sweeps.
+
+## Sleeping app: sweeps
+
+Production is one Fly machine (app + Postgres 18 on a 1 GB volume) with auto stop/start. There are no cron timers. On startup and on an hourly
+`POST /internal/wake` (header `x-wake-secret`, called by a scheduled Fly machine) the kernel runs: seed module defaults, create upcoming meetings from each house
+church's pattern, every module's `jobs[].sweep(ctx, now)` per enabled house church, then dispatches pending events. Everything is idempotent.
+pg-boss is used only for `ctx.jobs.enqueue` (retries).
+
+## Auth
+
+Better Auth on Drizzle (schema `core`: user, session, account, verification). Public sign-up is closed: accounts come from an invite link (works once,
+sets a password) or Google when the email is already in the directory. Reset link: 1 hour, once, generic response for unknown emails. Signed action
+links (`/a/<token>`, HMAC, no expiry) are not logins; the write is a POST from a confirm page.
+
+## Deploy
+
+`Dockerfile` (postgres:18 + bun), `deploy/entrypoint.sh` (initdb on first boot, start Postgres, run migrations if any, start the app, on SIGTERM stop the app then
+`pg_ctl stop -m fast`), `fly.toml` (shared-cpu-1x 512 MB, volume `/data`, min_machines_running=0, kill_timeout=30). Hourly wake-up command is in `fly.toml`.
+Not built or deployed from this environment.

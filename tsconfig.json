@@ -7,7 +7,9 @@
     "packages/*/*.ts",
     "modules/*/**/*.ts",
     "modules/*/**/*.tsx",
-    "drizzle.config.ts"
+    "drizzle.config.ts",
+    "docs/example-module/**/*.ts",
+    "docs/example-module/**/*.tsx"
   ],
   "exclude": ["node_modules", "**/dist"]
 }
