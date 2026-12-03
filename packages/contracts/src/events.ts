@@ -16,7 +16,16 @@ export type EventEnvelope<P = unknown> = Omit<z.infer<typeof EventEnvelope>, 'pa
  * Typed payloads, one per event type. The first release needs none: add an entry with the first listener,
  * e.g.  'square.launched': z.object({ disciple: Ref, skill: z.string() })
  */
-export const eventContracts = {} satisfies Record<string, z.ZodType>;
+export const eventContracts = {
+  /** Square emits when a track is launched (D4 advanced); Pipeline adds a milestone note to the linked focus. */
+  'square.launched': z.object({
+    track: Ref,
+    maker: Ref,
+    disciple: Ref,
+    skill: Ref.nullable(),
+    skillLabel: z.string(),
+  }),
+} satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof eventContracts;
 export type EventPayload<N extends EventName> = z.infer<(typeof eventContracts)[N]>;
