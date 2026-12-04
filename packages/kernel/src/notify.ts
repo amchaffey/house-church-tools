@@ -4,6 +4,7 @@ import { render } from '@react-email/render';
 import nodemailer from 'nodemailer';
 import type { Env } from './config.ts';
 import { readSettingRow, writeSettingRow } from './settings.ts';
+import { churchTimezone } from './church.ts';
 import type { ModuleRegistry } from './registry.ts';
 import { effectiveMode, sideEffectPolicy } from './release.ts';
 
@@ -95,7 +96,7 @@ export async function previewEmail(
   const parsed = def.props.safeParse(sampleProps(def.props) ?? {});
   const communityName = c?.name ?? 'House Church';
   if (!parsed.success) return { subject: def.subject, html: '', text: '', error: 'No preview is available for this email yet.' };
-  const vars = emailVars(parsed.data, forPerson.firstName, communityName, c?.timezone);
+  const vars = emailVars(parsed.data, forPerson.firstName, communityName, await churchTimezone(deps.db));
   const subject = fillPlaceholders(override.subject ?? cfg.subject ?? def.subject, vars);
   const opening = fillPlaceholders(override.opening ?? cfg.opening ?? def.opening, vars);
   const element = def.render({
@@ -206,6 +207,7 @@ async function sendEmail(
   const props = def.props.parse(rawProps ?? {});
   const [c] = communityId ? await db.select().from(community).where(eq(community.id, communityId)) : [];
   const communityName = c?.name ?? 'House Church';
+  const timezone = await churchTimezone(db);
   const cfg = (communityId ? (await getEmailConfig(db, communityId))[def.key] : undefined) ?? {};
   const [rel] = await db.select().from(moduleRelease).where(eq(moduleRelease.module, moduleId));
   let mode: ReleaseMode = effectiveMode(moduleId, rel?.mode);
@@ -241,7 +243,7 @@ async function sendEmail(
       results.push({ to: '', status: 'skipped' });
       continue;
     }
-    const vars = emailVars(props, first, communityName, c?.timezone);
+    const vars = emailVars(props, first, communityName, timezone);
     const subject = (test ? '[Test] ' : '') + fillPlaceholders(test?.subject ?? cfg.subject ?? def.subject, vars);
     const opening = fillPlaceholders(test?.opening ?? cfg.opening ?? def.opening, vars);
     const element = def.render({

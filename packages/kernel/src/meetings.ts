@@ -1,6 +1,7 @@
 import type { MeetingSummary } from '@hct/contracts';
 import type { Db, MeetingsService, NotifyService } from '@hct/kernel-sdk';
 import { and, asc, community, eq, gt, gte, isNotNull, listItem, lte, meeting, ne, person, isNull } from '@hct/kernel-sdk/db';
+import { churchTimezone } from './church.ts';
 
 const map = (r: typeof meeting.$inferSelect): MeetingSummary => ({
   id: r.id,
@@ -164,7 +165,7 @@ export function planMeetings(
 export async function ensureUpcomingMeetings(db: Db, communityId: string, now: Date, weeks = 8): Promise<number> {
   const [c] = await db.select().from(community).where(eq(community.id, communityId));
   if (!c || c.archivedAt) return 0;
-  const planned = planMeetings(c, now, weeks);
+  const planned = planMeetings({ ...c, timezone: await churchTimezone(db) }, now, weeks);
   if (!planned.length) return 0;
   const res = await db
     .insert(meeting)
@@ -174,10 +175,11 @@ export async function ensureUpcomingMeetings(db: Db, communityId: string, now: D
   return res.length;
 }
 
+/** A house church's meeting pattern plus the church time zone it is read in. */
 export type MeetingPattern = Pick<
   typeof community.$inferSelect,
-  'timezone' | 'meetingWeekday' | 'startTime' | 'endTime' | 'everyNWeeks' | 'patternStart' | 'patternEnd'
->;
+  'meetingWeekday' | 'startTime' | 'endTime' | 'everyNWeeks' | 'patternStart' | 'patternEnd'
+> & { timezone: string };
 export const patternChanged = (a: MeetingPattern, b: MeetingPattern) =>
   a.timezone !== b.timezone ||
   a.meetingWeekday !== b.meetingWeekday ||
@@ -195,7 +197,7 @@ export const patternChanged = (a: MeetingPattern, b: MeetingPattern) =>
 export async function replanAfterPatternChange(db: Db, communityId: string, before: MeetingPattern, now: Date, weeks = 8) {
   const [c] = await db.select().from(community).where(eq(community.id, communityId));
   if (!c) return;
-  const keep = new Set(planMeetings(c, now, weeks).map((p) => p.startsAt.getTime()));
+  const keep = new Set(planMeetings({ ...c, timezone: await churchTimezone(db) }, now, weeks).map((p) => p.startsAt.getTime()));
   const future = await db
     .select()
     .from(meeting)

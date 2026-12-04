@@ -6,13 +6,6 @@ import { kernel } from '../lib.ts';
 import { AdminFrame, Card, errText } from './common.tsx';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const zones = (): string[] => {
-  try {
-    return (Intl as unknown as { supportedValuesOrder?: never; supportedValuesOf: (k: string) => string[] }).supportedValuesOf('timeZone');
-  } catch {
-    return ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
-  }
-};
 
 export function Community() {
   const qc = useQueryClient();
@@ -20,7 +13,6 @@ export function Community() {
   const c = q.data;
   const [f, setF] = useState({
     name: '',
-    timezone: 'America/Chicago',
     meetingWeekday: 5,
     everyNWeeks: 1,
     startTime: '18:30',
@@ -32,7 +24,6 @@ export function Community() {
     if (c)
       setF({
         name: c.name,
-        timezone: c.timezone,
         meetingWeekday: c.meetingWeekday,
         everyNWeeks: c.everyNWeeks,
         startTime: c.startTime,
@@ -57,7 +48,6 @@ export function Community() {
         <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
       </AdminFrame>
     );
-  const tzs = [...new Set([f.timezone, ...zones()])];
   return (
     <AdminFrame>
       <PageHeader title="Community" description="Your house church's name, when it meets and how the dashboard looks." />
@@ -69,7 +59,6 @@ export function Community() {
               e.preventDefault();
               update.mutate({
                 name: f.name,
-                timezone: f.timezone,
                 meetingWeekday: f.meetingWeekday,
                 everyNWeeks: f.everyNWeeks,
                 startTime: f.startTime,
@@ -123,18 +112,9 @@ export function Community() {
                 <Input id="c-to" type="date" value={f.patternEnd} onChange={(e) => set('patternEnd', e.target.value)} />
               </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Time zone</Label>
-              <Select
-                aria-label="Time zone"
-                value={f.timezone}
-                onValueChange={(v) => set('timezone', v)}
-                options={tzs.map((z) => ({ value: z, label: z }))}
-              />
-            </div>
             <p className="text-[13px] text-muted-foreground">
-              Meetings are created about 26 weeks ahead from this pattern. Cancel or change one meeting from its own page. Leave the dates
-              empty to repeat with no end.
+              Times are in {c.timezone}, the church's time zone (a church admin sets it in Church settings). Meetings are created about 26
+              weeks ahead from this pattern. Cancel or change one meeting from its own page. Leave the dates empty to repeat with no end.
             </p>
             <div>
               <Button type="submit" disabled={update.isPending}>

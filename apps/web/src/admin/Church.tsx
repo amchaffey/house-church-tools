@@ -1,5 +1,20 @@
 import { useModuleUis } from '@hct/kernel-sdk/client';
-import { Avatar, Badge, Button, Checkbox, EmptyState, Input, Label, PageHeader, Sheet, SheetContent, Textarea, toast } from '@hct/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Checkbox,
+  EmptyState,
+  Input,
+  Label,
+  PageHeader,
+  Select,
+  Sheet,
+  SheetContent,
+  Switch,
+  Textarea,
+  toast,
+} from '@hct/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -19,6 +34,7 @@ export function HouseChurches() {
   const uis = useModuleUis();
   const q = useQuery({ queryKey: ['church', 'communities'], queryFn: () => kernel.church.communities() });
   const [adding, setAdding] = useState(false);
+  const [toolsFor, setToolsFor] = useState<string | null>(null);
   const label = (id: string) => uis.find((m) => m.id === id)?.ui.tile.label ?? id;
   const archive = useMutation({
     mutationFn: (v: { id: string; archived: boolean }) => kernel.church.setArchived(v),
@@ -77,19 +93,72 @@ export function HouseChurches() {
                   ))
                 )}
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {c.modules.length === 0 ? (
                   <span className="text-[13px] text-muted-foreground">No tools switched on</span>
                 ) : (
                   c.modules.map((m) => <Badge key={m}>{label(m)}</Badge>)
                 )}
+                <Button size="sm" variant="ghost" onClick={() => setToolsFor(c.id)}>
+                  Change tools
+                </Button>
               </div>
             </section>
           ))}
         </div>
       )}
       <AddSheet open={adding} onClose={() => setAdding(false)} label={label} />
+      <ToolsSheet community={(q.data ?? []).find((c) => c.id === toolsFor) ?? null} onClose={() => setToolsFor(null)} label={label} />
     </AdminFrame>
+  );
+}
+
+/** Switch tools on or off for an existing house church. Each switch saves at once. */
+function ToolsSheet({
+  community,
+  onClose,
+  label,
+}: {
+  community: { id: string; name: string; modules: string[] } | null;
+  onClose: () => void;
+  label: (id: string) => string;
+}) {
+  const qc = useQueryClient();
+  const mods = useQuery({ queryKey: ['church', 'modules'], queryFn: () => kernel.church.availableModules() });
+  const set = useMutation({
+    mutationFn: (v: { moduleKey: string; enabled: boolean }) => kernel.church.setModule({ communityId: community!.id, ...v }),
+    onSuccess: async (_r, v) => {
+      toast(`${label(v.moduleKey)} ${v.enabled ? 'switched on' : 'switched off'}`);
+      // Keep the switch disabled until the list shows the new state, so it never flips back.
+      await qc.invalidateQueries({ queryKey: ['church', 'communities'] });
+    },
+    onError: (e) => toast(errText(e)),
+  });
+  return (
+    <Sheet open={!!community} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent
+        title={community ? `Tools for ${community.name}` : 'Tools'}
+        description="Changes save right away. Switching a tool off hides it but keeps its data."
+        footer={<Button onClick={onClose}>Done</Button>}
+      >
+        <div className="flex flex-col gap-1">
+          {(mods.data ?? [])
+            .filter((m) => m !== 'people')
+            .map((m) => (
+              <label key={m} className="flex min-h-10 items-center justify-between gap-3">
+                {label(m)}
+                <Switch
+                  aria-label={label(m)}
+                  checked={community?.modules.includes(m) ?? false}
+                  disabled={set.isPending}
+                  onCheckedChange={(enabled) => set.mutate({ moduleKey: m, enabled })}
+                />
+              </label>
+            ))}
+          <span className="mt-1 text-[13px] text-muted-foreground">People and Admin are always on.</span>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -97,7 +166,6 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
   const qc = useQueryClient();
   const mods = useQuery({ queryKey: ['church', 'modules'], queryFn: () => kernel.church.availableModules() });
   const [name, setName] = useState('');
-  const [tz, setTz] = useState('America/Chicago');
   const [admins, setAdmins] = useState([{ firstName: '', lastName: '', email: '' }]);
   const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => {
@@ -108,7 +176,7 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
     }
   }, [open]);
   const create = useMutation({
-    mutationFn: () => kernel.church.createCommunity({ name, timezone: tz, modules: picked, admins: admins.filter((a) => a.email.trim()) }),
+    mutationFn: () => kernel.church.createCommunity({ name, modules: picked, admins: admins.filter((a) => a.email.trim()) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['church', 'communities'] });
       toast(`${name} added. Admins have been invited.`);
@@ -145,15 +213,6 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="hc-name">Name *</Label>
             <Input id="hc-name" required value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="hc-tz">Time zone</Label>
-            <Input id="hc-tz" list="hc-zones" value={tz} onChange={(e) => setTz(e.target.value)} />
-            <datalist id="hc-zones">
-              {zones().map((z) => (
-                <option key={z} value={z} />
-              ))}
-            </datalist>
           </div>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-[13px] font-medium">First admins</legend>
@@ -230,17 +289,20 @@ export function ChurchSettings() {
   const [name, setName] = useState('');
   const [ccli, setCcli] = useState('');
   const [usage, setUsage] = useState('');
+  const [tz, setTz] = useState('America/Chicago');
   useEffect(() => {
     if (q.data) {
       setName(q.data.name);
       setCcli(q.data.ccliLicenseNo ?? '');
       setUsage(q.data.usageLine);
+      setTz(q.data.timezone);
     }
   }, [q.data]);
   const save = useMutation({
-    mutationFn: () => kernel.church.update({ name, ccliLicenseNo: ccli || null, usageLine: usage }),
+    mutationFn: () => kernel.church.update({ name, ccliLicenseNo: ccli || null, usageLine: usage, timezone: tz }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['church', 'get'] });
+      // The time zone changes dates and times on every screen.
+      qc.invalidateQueries();
       toast('Saved');
     },
     onError: (e) => toast(errText(e)),
@@ -261,6 +323,16 @@ export function ChurchSettings() {
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="ch-name">Church name</Label>
               <Input id="ch-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Time zone</Label>
+              <Select
+                aria-label="Time zone"
+                value={tz}
+                onValueChange={setTz}
+                options={[...new Set([tz, ...zones()])].map((z) => ({ value: z, label: z }))}
+              />
+              <span className="text-[13px] text-muted-foreground">Every house church's meeting times, dates and emails use it.</span>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="ch-ccli">CCLI license number</Label>

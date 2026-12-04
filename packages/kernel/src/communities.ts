@@ -78,7 +78,6 @@ export async function seedModuleDefaults(db: Db, registry: ModuleRegistry, commu
 
 export interface NewCommunity {
   name: string;
-  timezone?: string;
   /** module ids to switch on */
   modules?: string[];
   admins?: { firstName: string; lastName: string; email: string }[];
@@ -95,10 +94,7 @@ export async function createCommunity(db: Db, registry: ModuleRegistry, input: N
     if (!existing && reserved.has(email)) throw new ORPCError('BAD_REQUEST', { message: 'That email address is reserved' });
   }
   const ch = await getOrCreateChurch(db);
-  const [c] = await db
-    .insert(community)
-    .values({ churchId: ch.id, name: input.name, timezone: input.timezone ?? 'America/Chicago' })
-    .returning();
+  const [c] = await db.insert(community).values({ churchId: ch.id, name: input.name }).returning();
   const communityId = c!.id;
   const gs = await db
     .insert(group)
