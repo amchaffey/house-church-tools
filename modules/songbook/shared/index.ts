@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 export * from './chordpro.ts';
-export * from './import.ts';
 
 export const SongSettings = z.object({});
 export type SongbookSettings = z.infer<typeof SongSettings>;
@@ -39,3 +38,10 @@ export function defaultSetTitle(d: Date, tz?: string): string {
   );
   return `Songs for ${s}`;
 }
+
+/** Title compared for duplicates: lowercase, punctuation and spacing ignored. */
+export const normTitle = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();

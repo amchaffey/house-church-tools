@@ -1,6 +1,6 @@
 import { ORPCError, api } from '@hct/kernel-sdk';
 import type { AuthedContext, Db, ModuleContext } from '@hct/kernel-sdk';
-import { and, asc, church, community, desc, eq, ilike, inArray, isNull, or, sql, uuidv7 } from '@hct/kernel-sdk/db';
+import { and, asc, church, desc, eq, ilike, inArray, isNull, or, sql, uuidv7 } from '@hct/kernel-sdk/db';
 import type { SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { SongInput, normTitle } from '../shared/index.ts';
@@ -9,7 +9,7 @@ import { setItem, song, songSet } from './schema.ts';
 const CROSS = { crossCommunity: true } as const;
 /** Update another house church's shared song (RLS: only rows whose `shared` is true). */
 const UPDATE_SHARED = { crossCommunity: true, crossCommunityUpdate: true } as const;
-/** Church admins only (the kernel refuses anyone else): archive, unshare or import into any house church. */
+/** Church admins only (the kernel refuses anyone else): archive or unshare in any house church. */
 const AS_CHURCH_ADMIN = { crossCommunity: true, churchAdmin: true } as const;
 
 /* ---------------- helpers ---------------- */
@@ -619,112 +619,4 @@ const sets = {
   }),
 };
 
-/* ---------------- import from the trial ---------------- */
-
-const ImportSongSchema = z.object({
-  title: z.string().min(1).max(200),
-  artist: z.string().nullable(),
-  defaultKey: z.string().max(8).nullable(),
-  tempo: z.number().nullable(),
-  timeSig: z.string().max(8).nullable(),
-  ccliSongNo: z.string().max(20).nullable(),
-  copyright: z.string().max(400).nullable(),
-  body: z.string().max(60000),
-  scope: z.enum(['global', 'church']),
-  group: z.string().nullable(),
-});
-
-const importRoutes = {
-  /** House churches an import can add songs to. */
-  targets: api
-    .can('church.admin')
-    .handler(async ({ context }) =>
-      context.tx((tx) =>
-        tx
-          .select({ id: community.id, name: community.name })
-          .from(community)
-          .where(isNull(community.archivedAt))
-          .orderBy(asc(community.name)),
-      ),
-    ),
-
-  /**
-   * Global trial songs become shared songs (kept by this house church). Songs for one trial house church go to the house
-   * church it is mapped to (`mapping`, validated here); songs of unmapped groups are refused and listed.
-   */
-  run: api
-    .can('church.admin')
-    .input(
-      z.object({
-        songs: z.array(ImportSongSchema).max(3000),
-        mapping: z.record(z.string(), z.string()).default({}),
-        dryRun: z.boolean().default(false),
-      }),
-    )
-    .handler(async ({ context, input }) => {
-      return context.tx(async (tx) => {
-        const valid = new Set((await tx.select({ id: community.id }).from(community).where(isNull(community.archivedAt))).map((c) => c.id));
-        for (const target of Object.values(input.mapping))
-          if (!valid.has(target)) throw new ORPCError('BAD_REQUEST', { message: 'Unknown house church in the mapping' });
-        const existing = await tx
-          .select({ title: song.title, ccli: song.ccliSongNo, owner: song.communityId, shared: song.shared })
-          .from(song)
-          .where(isNull(song.archivedAt));
-        /** Taken titles and CCLI numbers as seen from one house church: its own songs plus every shared song. */
-        const seen = new Map<string, { titles: Set<string>; ccli: Set<string> }>();
-        const view = (cid: string) => {
-          let v = seen.get(cid);
-          if (!v) {
-            const rows = existing.filter((e) => e.shared || e.owner === cid);
-            v = { titles: new Set(rows.map((e) => normTitle(e.title))), ccli: new Set(rows.flatMap((e) => (e.ccli ? [e.ccli] : []))) };
-            seen.set(cid, v);
-          }
-          return v;
-        };
-        const skipped: { title: string; reason: string }[] = [];
-        const toAdd: { s: (typeof input.songs)[number]; owner: string }[] = [];
-        for (const s of input.songs) {
-          const owner = s.scope === 'global' ? context.communityId : input.mapping[s.group ?? ''];
-          if (!owner) {
-            skipped.push({ title: s.title, reason: 'No house church chosen for this group' });
-            continue;
-          }
-          const v = view(owner);
-          const t = normTitle(s.title);
-          if (s.ccliSongNo && v.ccli.has(s.ccliSongNo)) skipped.push({ title: s.title, reason: 'Same CCLI song number' });
-          else if (v.titles.has(t)) skipped.push({ title: s.title, reason: 'Same title' });
-          else {
-            toAdd.push({ s, owner });
-            v.titles.add(t);
-            if (s.ccliSongNo) v.ccli.add(s.ccliSongNo);
-            if (s.scope === 'global')
-              for (const o of seen.values()) {
-                o.titles.add(t);
-                if (s.ccliSongNo) o.ccli.add(s.ccliSongNo);
-              }
-          }
-        }
-        if (!input.dryRun)
-          for (let i = 0; i < toAdd.length; i += 100)
-            await tx.insert(song).values(
-              toAdd.slice(i, i + 100).map(({ s, owner }) => ({
-                communityId: owner,
-                shared: s.scope === 'global',
-                title: s.title,
-                artist: s.artist,
-                defaultKey: s.defaultKey,
-                tempo: s.tempo,
-                timeSig: s.timeSig,
-                ccliSongNo: s.ccliSongNo,
-                copyright: s.copyright,
-                body: s.body,
-                createdBy: context.user.personId,
-                updatedBy: context.user.personId,
-              })),
-            );
-        return { added: toAdd.length, shared: toAdd.filter((x) => x.s.scope === 'global').length, skipped, dryRun: input.dryRun };
-      }, AS_CHURCH_ADMIN);
-    }),
-};
-
-export const router = { songs, sets, import: importRoutes };
+export const router = { songs, sets };
