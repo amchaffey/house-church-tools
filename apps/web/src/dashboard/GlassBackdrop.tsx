@@ -132,11 +132,7 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
         ['--sun' as string]: dark ? 'rgb(150 185 255 / .12)' : 'rgb(255 184 80 / .6)',
       }}
     >
-      <canvas
-        ref={img}
-        className="absolute inset-0 block"
-        style={{ filter: dark ? 'saturate(.85) brightness(.95)' : 'sepia(.18) saturate(1.05)' }}
-      />
+      <canvas ref={img} className="absolute inset-0 block" style={dark ? { filter: 'saturate(.85) brightness(.95)' } : undefined} />
       {dark ? (
         <div className="absolute inset-0 bg-background" style={{ opacity: 0.75 }} />
       ) : (
@@ -145,7 +141,7 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(120% 90% at 18% -10%, rgb(255 226 168 / .55), transparent 60%), linear-gradient(rgb(252 246 236 / .96), rgb(250 244 234 / .965))',
+              'radial-gradient(120% 90% at 18% -10%, rgb(255 226 168 / .3), transparent 60%), linear-gradient(color-mix(in srgb, var(--glass-veil) 96%, transparent), color-mix(in srgb, var(--glass-veil) 96%, transparent))',
           }}
         />
       )}
@@ -157,7 +153,7 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
             : 'radial-gradient(circle calc(var(--r) * 2.4) at var(--x) var(--y), var(--sun) 0, rgb(255 196 110 / .22) 40%, transparent 100%)',
         }}
       />
-      <canvas ref={lit} className="absolute inset-0 block" style={dark ? undefined : { filter: 'saturate(1.25)' }} />
+      <canvas ref={lit} className="absolute inset-0 block" />
     </div>
   );
 }

@@ -9,8 +9,8 @@ import { moduleUis } from '../modules.ts';
 import { GlassBackdrop } from './GlassBackdrop.tsx';
 import { MeetingCard, fmt } from './MeetingCard.tsx';
 
-// Muted text on the glass uses foreground/80 in dark mode: the brighter backdrop drops text-muted-foreground below 4.5:1 over the palest panes.
-const HALO = { textShadow: '0 0 6px var(--background), 0 0 14px var(--background), 0 0 22px var(--background)' } as const;
+// Halo matches the glass veil. Muted text on the glass uses foreground/80 in dark mode: the brighter backdrop drops text-muted-foreground below 4.5:1 over the palest panes.
+const HALO = { textShadow: '0 0 6px var(--glass-veil), 0 0 14px var(--glass-veil), 0 0 22px var(--glass-veil)' } as const;
 let tilesAnimated = false; // tiles fade up with a stagger on the first load only
 
 function useCommunity() {

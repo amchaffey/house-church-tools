@@ -291,7 +291,10 @@ export function drawLight(cv: HTMLCanvasElement, GL: Glass, x: number, y: number
     if (d > R) continue;
     const k = (1 - Math.max(0, d) / R) ** 1.6;
     lit.push([p, k]);
-    const [r, gg, b] = mixHex(p.col, '#CFE0FF', dark ? 0.2 : 0);
+    // moonlight washes the color toward pale blue; sunlight makes it more vivid (saturate 1.25 around its luma)
+    const c = mixHex(p.col, '#CFE0FF', dark ? 0.2 : 0);
+    const L = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    const [r, gg, b] = dark ? c : c.map((v) => Math.round(Math.max(0, Math.min(255, L + (v - L) * 1.25))));
     path(p.P);
     g.fillStyle = `rgb(${r} ${gg} ${b} / ${(dark ? 0.8 : 0.95) * Math.min(1, k * 1.25)})`;
     g.fill();
