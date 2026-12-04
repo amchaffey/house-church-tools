@@ -632,7 +632,11 @@ export const kernelRouter = {
         .delete(grant)
         .where(and(eq(grant.personId, input.personId), eq(grant.permission, 'church.admin'), isNull(grant.communityId)));
     }),
-    availableModules: churchAdmin.handler(({ context }) => context.kernel.registry.ids()),
+    /** Every tool with its release mode, so the church admin can see which ones house churches cannot use yet. */
+    availableModules: churchAdmin.handler(async ({ context }) => {
+      const modes = await context.kernel.releaseModes();
+      return context.kernel.registry.ids().map((id) => ({ id, mode: effectiveMode(id, modes.get(id)) }));
+    }),
   },
 
   developer: {
