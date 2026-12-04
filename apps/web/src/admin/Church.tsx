@@ -127,9 +127,10 @@ function ToolsSheet({
   const mods = useQuery({ queryKey: ['church', 'modules'], queryFn: () => kernel.church.availableModules() });
   const set = useMutation({
     mutationFn: (v: { moduleKey: string; enabled: boolean }) => kernel.church.setModule({ communityId: community!.id, ...v }),
-    onSuccess: (_r, v) => {
-      qc.invalidateQueries({ queryKey: ['church', 'communities'] });
+    onSuccess: async (_r, v) => {
       toast(`${label(v.moduleKey)} ${v.enabled ? 'switched on' : 'switched off'}`);
+      // Keep the switch disabled until the list shows the new state, so it never flips back.
+      await qc.invalidateQueries({ queryKey: ['church', 'communities'] });
     },
     onError: (e) => toast(errText(e)),
   });
@@ -300,8 +301,8 @@ export function ChurchSettings() {
   const save = useMutation({
     mutationFn: () => kernel.church.update({ name, ccliLicenseNo: ccli || null, usageLine: usage, timezone: tz }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['church', 'get'] });
-      qc.invalidateQueries({ queryKey: ['community'] });
+      // The time zone changes dates and times on every screen.
+      qc.invalidateQueries();
       toast('Saved');
     },
     onError: (e) => toast(errText(e)),
