@@ -28,13 +28,12 @@ kill_timeout = 30
   auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 0
-  [http_service.checks]
-    [http_service.checks.health]
-      grace_period = "30s"
-      interval = "30s"
-      method = "GET"
-      path = "/health"
-      timeout = "5s"
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
 
 [mounts]
   source = "data"
