@@ -14,6 +14,7 @@ ENV NODE_ENV=production \
 COPY deploy/entrypoint.sh /usr/local/bin/hct-entrypoint
 # The app runs as its own OS user (and as database role hct_app, set up by the migration step); it cannot use the postgres superuser socket login.
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin hctapp \
+    && sed -i 's/\r$//' /usr/local/bin/hct-entrypoint \
     && chmod +x /usr/local/bin/hct-entrypoint && chmod -R a+rX /app
 EXPOSE 8080
 ENTRYPOINT ["hct-entrypoint"]
