@@ -277,7 +277,6 @@ export function drawLight(cv: HTMLCanvasElement, GL: Glass, x: number, y: number
   if (!g) return;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
-  const tint = dark ? '#CFE0FF' : '#FFF1D0';
   const lit: [Piece, number][] = [];
   const path = (P: Pt[]) => {
     g.beginPath();
@@ -292,15 +291,15 @@ export function drawLight(cv: HTMLCanvasElement, GL: Glass, x: number, y: number
     if (d > R) continue;
     const k = (1 - Math.max(0, d) / R) ** 1.6;
     lit.push([p, k]);
-    const [r, gg, b] = mixHex(p.col, tint, dark ? 0.2 : 0);
+    const [r, gg, b] = mixHex(p.col, '#CFE0FF', dark ? 0.2 : 0);
     path(p.P);
     g.fillStyle = `rgb(${r} ${gg} ${b} / ${(dark ? 0.8 : 0.95) * Math.min(1, k * 1.25)})`;
     g.fill();
     const hx = p.cx + (x - p.cx) * 0.35;
     const hy = p.cy + (y - p.cy) * 0.35;
     const hot = g.createRadialGradient(hx, hy, 0, hx, hy, p.rad * 1.4);
-    hot.addColorStop(0, dark ? `rgb(235 242 255 / ${0.3 * k * k})` : `rgb(255 250 235 / ${0.55 * k * k})`);
-    hot.addColorStop(1, 'rgb(255 255 255 / 0)');
+    hot.addColorStop(0, dark ? `rgb(235 242 255 / ${0.3 * k * k})` : `rgb(255 236 190 / ${0.6 * k * k})`);
+    hot.addColorStop(1, dark ? 'rgb(255 255 255 / 0)' : 'rgb(255 214 140 / 0)');
     path(p.P);
     g.fillStyle = hot;
     g.fill();

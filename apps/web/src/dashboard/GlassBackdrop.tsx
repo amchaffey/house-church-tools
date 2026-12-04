@@ -8,7 +8,7 @@ const isDarkNow = () => document.documentElement.classList.contains('dark');
  * Fixed full-viewport stained glass drawn in code: glass canvas, a uniform --background veil (so the page reads as
  * plain white/black), a glow, and a light canvas redrawn only when the light moves. The light follows a mouse; after
  * 6 s of stillness, and always on touch, it eases back onto the sun's path (rise lower left, set lower right, 150 s).
- * Moon in dark mode. Off under prefers-reduced-motion (the pattern stays, the light does not move). DASHBOARD ONLY.
+ * Warm sun over a warm ivory veil in light mode; cool moon in dark mode. Off under prefers-reduced-motion (the pattern stays, the light does not move). DASHBOARD ONLY.
  */
 export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
   const img = useRef<HTMLCanvasElement>(null);
@@ -129,16 +129,35 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
         ['--x' as string]: '-999px',
         ['--y' as string]: '-999px',
         ['--r' as string]: '120px',
-        ['--sun' as string]: dark ? 'rgb(150 185 255 / .12)' : 'rgb(255 214 140 / .16)',
+        ['--sun' as string]: dark ? 'rgb(150 185 255 / .12)' : 'rgb(255 184 80 / .6)',
       }}
     >
-      <canvas ref={img} className="absolute inset-0 block" style={dark ? { filter: 'saturate(.85) brightness(.95)' } : undefined} />
-      <div className="absolute inset-0 bg-background" style={{ opacity: dark ? 0.75 : 0.97 }} />
+      <canvas
+        ref={img}
+        className="absolute inset-0 block"
+        style={{ filter: dark ? 'saturate(.85) brightness(.95)' : 'sepia(.18) saturate(1.05)' }}
+      />
+      {dark ? (
+        <div className="absolute inset-0 bg-background" style={{ opacity: 0.75 }} />
+      ) : (
+        // Daytime interior: a warm ivory veil with soft sunlight falling from the upper left.
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(120% 90% at 18% -10%, rgb(255 226 168 / .55), transparent 60%), linear-gradient(rgb(252 246 236 / .96), rgb(250 244 234 / .965))',
+          }}
+        />
+      )}
       <div
         className="absolute inset-0"
-        style={{ background: 'radial-gradient(circle calc(var(--r) * 1.6) at var(--x) var(--y), var(--sun) 0, transparent 100%)' }}
+        style={{
+          background: dark
+            ? 'radial-gradient(circle calc(var(--r) * 1.6) at var(--x) var(--y), var(--sun) 0, transparent 100%)'
+            : 'radial-gradient(circle calc(var(--r) * 2.4) at var(--x) var(--y), var(--sun) 0, rgb(255 196 110 / .22) 40%, transparent 100%)',
+        }}
       />
-      <canvas ref={lit} className="absolute inset-0 block" />
+      <canvas ref={lit} className="absolute inset-0 block" style={dark ? undefined : { filter: 'saturate(1.25)' }} />
     </div>
   );
 }
