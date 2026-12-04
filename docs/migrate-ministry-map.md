@@ -31,14 +31,19 @@ You need `flyctl` signed in to the account that owns both apps, and the new app 
    fly machine start -a ministry-map            # if it is stopped
    fly ssh console -a ministry-map
    # inside the machine:
+   rm -f /data/export.db
    node -e "new (require('node:sqlite').DatabaseSync)('/data/ministry.db').exec(\"VACUUM INTO '/data/export.db'\")"
    exit
    fly ssh sftp get -a ministry-map /data/export.db ./ministry-map.sqlite
    ```
 
+   Both apps stop themselves when idle, so if a command says the machine isn't running, run
+   `fly machine start -a <app>` and repeat it.
+
 2. **Copy it to the new machine** and find your house church id:
 
    ```sh
+   fly machine start -a house-church-tools      # if it is stopped
    fly ssh sftp shell -a house-church-tools
    put ./ministry-map.sqlite /data/ministry-map.sqlite
    # Ctrl+D
@@ -59,9 +64,13 @@ You need `flyctl` signed in to the account that owns both apps, and the new app 
    ```
 
    It prints counts and the session it picked. For each review row, either put a Directory person id in
-   `resolved_person_id` (edit with `sed`, or `fly ssh sftp get`, edit, `put` back) or leave it.
+   `resolved_person_id` (edit with `sed`, or `fly ssh sftp get`, edit, `put` back) or leave it. Edits made
+   as root leave the file owned by root, so afterwards run `chown -R postgres /data/mm-import`.
+   Filled-in rows survive further dry runs.
 
-4. **Apply**: the same command with `--apply`. Re-running is safe: it updates by old id.
+4. **Apply**: the same command with `--apply`. Re-running is safe: it updates by old id, keeps the
+   connections and descriptions in step with the old file, and if the old app's current session has changed
+   it replaces the one imported before. Any session open in the new app is closed so the imported one can be open.
 
 5. Open Ministry Map and check it. Then delete `/data/ministry-map.sqlite` and `/data/mm-import` on the new
    machine and `/data/export.db` on the old one. The old app can be destroyed whenever you are happy
