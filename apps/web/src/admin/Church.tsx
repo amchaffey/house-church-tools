@@ -29,12 +29,29 @@ const zones = (): string[] => {
   }
 };
 
+type Mode = 'develop' | 'test' | 'live';
+const MODE_LABEL: Record<Mode, string> = { develop: 'Develop', test: 'Test', live: 'Live' };
+
+/** Every tool with its release mode. Tools not yet Live are switched on but nobody in a house church can see them. */
+const useTools = () => useQuery({ queryKey: ['church', 'modules'], queryFn: () => kernel.church.availableModules() });
+
+function NotLiveNote({ mode }: { mode: Mode | undefined }) {
+  if (!mode || mode === 'live') return null;
+  return (
+    <span className="block text-[13px] text-muted-foreground">
+      In {MODE_LABEL[mode]}: hidden from house churches until the developer sets it to Live
+    </span>
+  );
+}
+
 export function HouseChurches() {
   const qc = useQueryClient();
   const uis = useModuleUis();
   const q = useQuery({ queryKey: ['church', 'communities'], queryFn: () => kernel.church.communities() });
   const [adding, setAdding] = useState(false);
   const [toolsFor, setToolsFor] = useState<string | null>(null);
+  const tools = useTools();
+  const modeOf = (id: string) => tools.data?.find((t) => t.id === id)?.mode;
   const label = (id: string) => uis.find((m) => m.id === id)?.ui.tile.label ?? id;
   const archive = useMutation({
     mutationFn: (v: { id: string; archived: boolean }) => kernel.church.setArchived(v),
@@ -97,7 +114,16 @@ export function HouseChurches() {
                 {c.modules.length === 0 ? (
                   <span className="text-[13px] text-muted-foreground">No tools switched on</span>
                 ) : (
-                  c.modules.map((m) => <Badge key={m}>{label(m)}</Badge>)
+                  c.modules.map((m) => {
+                    const mode = modeOf(m);
+                    return mode && mode !== 'live' ? (
+                      <Badge key={m} variant="outline" title="Hidden from this house church until it is Live">
+                        {label(m)} · {MODE_LABEL[mode]}
+                      </Badge>
+                    ) : (
+                      <Badge key={m}>{label(m)}</Badge>
+                    );
+                  })
                 )}
                 <Button size="sm" variant="ghost" onClick={() => setToolsFor(c.id)}>
                   Change tools
@@ -124,7 +150,7 @@ function ToolsSheet({
   label: (id: string) => string;
 }) {
   const qc = useQueryClient();
-  const mods = useQuery({ queryKey: ['church', 'modules'], queryFn: () => kernel.church.availableModules() });
+  const mods = useTools();
   const set = useMutation({
     mutationFn: (v: { moduleKey: string; enabled: boolean }) => kernel.church.setModule({ communityId: community!.id, ...v }),
     onSuccess: async (_r, v) => {
@@ -143,10 +169,13 @@ function ToolsSheet({
       >
         <div className="flex flex-col gap-1">
           {(mods.data ?? [])
-            .filter((m) => m !== 'people')
-            .map((m) => (
+            .filter((m) => m.id !== 'people')
+            .map(({ id: m, mode }) => (
               <label key={m} className="flex min-h-10 items-center justify-between gap-3">
-                {label(m)}
+                <span>
+                  {label(m)}
+                  <NotLiveNote mode={mode} />
+                </span>
                 <Switch
                   aria-label={label(m)}
                   checked={community?.modules.includes(m) ?? false}
@@ -164,7 +193,7 @@ function ToolsSheet({
 
 function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void; label: (id: string) => string }) {
   const qc = useQueryClient();
-  const mods = useQuery({ queryKey: ['church', 'modules'], queryFn: () => kernel.church.availableModules() });
+  const mods = useTools();
   const [name, setName] = useState('');
   const [admins, setAdmins] = useState([{ firstName: '', lastName: '', email: '' }]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -265,14 +294,17 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-1 text-[13px] font-medium">Tools to switch on</legend>
             {(mods.data ?? [])
-              .filter((m) => m !== 'people')
-              .map((m) => (
+              .filter((m) => m.id !== 'people')
+              .map(({ id: m, mode }) => (
                 <label key={m} className="flex min-h-9 items-center gap-2.5">
                   <Checkbox
                     checked={picked.includes(m)}
                     onCheckedChange={(v) => setPicked(v === true ? [...picked, m] : picked.filter((x) => x !== m))}
                   />
-                  {label(m)}
+                  <span>
+                    {label(m)}
+                    <NotLiveNote mode={mode} />
+                  </span>
                 </label>
               ))}
             <span className="text-[13px] text-muted-foreground">People and Admin are always on.</span>
