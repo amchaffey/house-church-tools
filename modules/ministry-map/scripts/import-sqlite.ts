@@ -1,8 +1,15 @@
 /**
  * One-time import from the old Ministry Map SQLite file (copied off the Fly volume).
+ * The old app runs SQLite in WAL mode: copy a VACUUM INTO snapshot, not the bare ministry.db.
+ * See docs/migrate-ministry-map.md.
  * Run AFTER the Directory import. Idempotent: a re-run updates by old id (kept in the table ministry_map.import_map).
  *
- *   bun modules/ministry-map/scripts/import-sqlite.ts --db ./ministry-map.sqlite --community <uuid> [--out ./import-out] [--apply]
+ *   bun modules/ministry-map/scripts/import-sqlite.ts --db ./ministry-map.sqlite --community <uuid> [--out ./import-out] [--all-sessions] [--action-items] [--apply]
+ *
+ * By default only the current map comes over: people, tiers, D-Groups, order, descriptions and the
+ * connections of the current session (the open one, else the latest). --all-sessions also brings every past
+ * session (connections without a session land in "Legacy YYYY-MM" sessions). --action-items turns open old
+ * action items into person notes.
  *
  * --community is required. Without --apply it is a dry run: everything runs in a transaction that is rolled back.
  * Review file: mm-import-review.csv in --out. Fill in `resolved_person_id` (a Directory person id) on a row and re-run:
@@ -14,7 +21,7 @@ import { Database } from 'bun:sqlite';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { note, person } from '@hct/kernel-sdk/db';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { connection, dgroup, importMap, placement, session, tier } from '../server/schema.ts';
@@ -30,8 +37,8 @@ const COLS = {
   description: ['description', 'notes', 'note'],
   updated: ['updated_at', 'created_at'],
   sessionId: ['session_id'],
-  a: ['person_a', 'a_id', 'person1_id', 'from_id', 'a'],
-  b: ['person_b', 'b_id', 'person2_id', 'to_id', 'b'],
+  a: ['source_id', 'person_a', 'a_id', 'person1_id', 'from_id', 'a'],
+  b: ['target_id', 'person_b', 'b_id', 'person2_id', 'to_id', 'b'],
   kind: ['type', 'kind', 'status'],
   month: ['month_key'],
   created: ['created_at'],
@@ -49,6 +56,10 @@ const arg = (n: string) => {
 const dbPath = arg('db');
 const communityArg = arg('community');
 const apply = args.includes('--apply');
+// default: only the current map (the open session, else the latest one) and its connections
+const allSessions = args.includes('--all-sessions');
+// default: old action items are not migrated; with this flag open ones become person notes
+const withActionItems = args.includes('--action-items');
 const outDir = arg('out') ?? './import-out';
 if (!dbPath || !existsSync(dbPath) || !communityArg) {
   console.error('Usage: bun import-sqlite.ts --db <file.sqlite> --community <uuid> [--out dir] [--apply]');
@@ -84,6 +95,7 @@ const counts = {
   legacySessions: 0,
   connections: 0,
   connectionsSkipped: 0,
+  connectionsRemoved: 0,
   actionItemNotes: 0,
   actionItemsSkipped: 0,
 };
@@ -122,6 +134,9 @@ try {
       if (!full) continue;
       const { first, last } = splitName(full);
       const gender = mapGender(pick(r, COLS.gender));
+      // the old Invite and Intercede tiers are people we pray for or invite; everyone else attends
+      const oldTier = mapTier(pick(r, COLS.tier));
+      const status = oldTier === 'Invite' || oldTier === 'Intercede' || !oldTier ? 'not_attending' : 'member';
       let id = idMap.people[oldId];
       if (!id) {
         const exact = directory.filter((p) => fullKey(p.firstName, p.lastName) === fullKey(first, last));
@@ -141,10 +156,7 @@ try {
           id = exact[0]!.id;
           counts.peopleLinked++;
         } else {
-          const [p] = await tx
-            .insert(person)
-            .values({ communityId, firstName: first, lastName: last, gender, status: 'not_attending' })
-            .returning();
+          const [p] = await tx.insert(person).values({ communityId, firstName: first, lastName: last, gender, status }).returning();
           id = p!.id;
           directory.push(p!);
           counts.peopleCreated++;
@@ -204,35 +216,82 @@ try {
       counts.placements++;
       /* 4. description -> one kernel note dated at updated_at */
       const desc = String(pick(r, COLS.description) ?? '').trim();
-      if (desc && !idMap.notes[String(r.id)]) {
-        await tx.insert(note).values({
-          communityId,
-          personId: pid,
-          authorId: null,
-          body: desc,
-          visibility: 'leaders',
-          createdAt: toDate(pick(r, COLS.updated)) ?? new Date(),
-        });
-        idMap.notes[String(r.id)] = '1';
+      const noteId = idMap.notes[String(r.id)];
+      if (desc && !noteId) {
+        const [n] = await tx
+          .insert(note)
+          .values({
+            communityId,
+            personId: pid,
+            authorId: null,
+            body: desc,
+            visibility: 'leaders',
+            createdAt: toDate(pick(r, COLS.updated)) ?? new Date(),
+          })
+          .returning({ id: note.id });
+        idMap.notes[String(r.id)] = n!.id;
         counts.notes++;
+      } else if (desc && noteId !== '1') {
+        // re-run: keep the note in step with the old description
+        await tx.update(note).set({ body: desc }).where(eq(note.id, noteId!));
       }
     }
 
-    /* 5. sessions and connections */
+    /* 5. sessions and connections (only the current session unless --all-sessions) */
     const sessionOf = new Map<string, string>();
-    for (const s of rows(firstTable('sessions', 'meetings'))) {
+    const oldSessions = rows(firstTable('sessions', 'meetings'));
+    const current =
+      oldSessions.find((s) => String(s.status ?? '').toLowerCase() === 'open') ??
+      [...oldSessions].sort(
+        (x, y) =>
+          (toDate(pick(y, ['started_at', 'created_at']))?.getTime() ?? 0) - (toDate(pick(x, ['started_at', 'created_at']))?.getTime() ?? 0),
+      )[0];
+    if (!allSessions) console.log('Current session:', current ? `${String(current.name ?? '')} (${String(current.id)})` : 'none');
+    const wanted = allSessions ? oldSessions : current ? [current] : [];
+    if (!allSessions) {
+      // current map only: drop sessions an earlier run imported that are no longer the current one
+      const keep = new Set(wanted.map((s) => String(s.id)));
+      const stale = [
+        ...Object.entries(idMap.sessions)
+          .filter(([oldId]) => !keep.has(oldId))
+          .map(([oldId, newId]) => ['sessions', oldId, newId] as const),
+        ...Object.entries(idMap.legacy).map(([oldId, newId]) => ['legacy', oldId, newId] as const),
+      ];
+      if (stale.length) {
+        await tx.delete(session).where(
+          inArray(
+            session.id,
+            stale.map((x) => x[2]),
+          ),
+        );
+        for (const [kind, oldId] of stale) {
+          delete idMap[kind][oldId];
+          await tx
+            .delete(importMap)
+            .where(and(eq(importMap.communityId, communityId), eq(importMap.kind, kind), eq(importMap.oldId, oldId)));
+        }
+        console.log(`Removed ${stale.length} session(s) imported earlier that are not the current one.`);
+      }
+    }
+    for (const s of wanted) {
       const oldId = String(s.id);
       const closedAt = toDate(pick(s, COLS.closed));
       const isOpen = String(s.status ?? '').toLowerCase() === 'open' || (s.status === undefined && !closedAt && !s.closed);
       const startedAt = toDate(pick(s, ['started_at', 'created_at'])) ?? new Date();
       let id = idMap.sessions[oldId];
       const vals = {
-        name: String(s.name ?? 'Session'),
+        name: String(s.name ?? '').trim() || `Session ${monthYear(startedAt)}`,
         startedAt,
         closedAt: isOpen ? null : (closedAt ?? startedAt),
         status: isOpen ? ('open' as const) : ('closed' as const),
       };
-      if (id) await tx.update(session).set({ name: vals.name }).where(eq(session.id, id));
+      // one open session per house church: close any other (an earlier current session, or one started in the new app)
+      if (isOpen)
+        await tx
+          .update(session)
+          .set({ status: 'closed', closedAt: new Date() })
+          .where(and(eq(session.communityId, communityId), eq(session.status, 'open'), id ? ne(session.id, id) : undefined));
+      if (id) await tx.update(session).set(vals).where(eq(session.id, id));
       else {
         const [n] = await tx
           .insert(session)
@@ -244,7 +303,9 @@ try {
       sessionOf.set(oldId, id);
       counts.sessions++;
     }
+    const seen = new Set<string>(); // connection ids present in the old file this run
     for (const c of rows(firstTable('connections', 'links'))) {
+      if (!allSessions && !sessionOf.has(String(pick(c, COLS.sessionId)))) continue; // not the current session
       const a = personOf.get(String(pick(c, COLS.a)));
       const b = personOf.get(String(pick(c, COLS.b)));
       if (!a || !b) {
@@ -281,17 +342,27 @@ try {
       const [x, y] = a < b ? [a, b] : [b, a];
       const res = await tx
         .insert(connection)
-        .values({ communityId, sessionId: sid, aId: x, bId: y, kind })
-        .onConflictDoNothing()
+        .values({ communityId, sessionId: sid, aId: x, bId: y, kind, note: String(c.note ?? '') })
+        .onConflictDoUpdate({
+          target: [connection.sessionId, connection.aId, connection.bId],
+          set: { kind, note: String(c.note ?? '') },
+        })
         .returning({ id: connection.id });
-      if (res.length) {
-        counts.connections++;
-        perSession[sid] = (perSession[sid] ?? 0) + 1;
-      }
+      seen.add(res[0]!.id);
+      counts.connections++;
+      perSession[sid] = (perSession[sid] ?? 0) + 1;
+    }
+    // re-run: connections removed in the old app since the last run go away here too
+    const imported = [...sessionOf.values()];
+    if (imported.length) {
+      const existing = await tx.select({ id: connection.id }).from(connection).where(inArray(connection.sessionId, imported));
+      const gone = existing.map((x) => x.id).filter((x) => !seen.has(x));
+      if (gone.length) await tx.delete(connection).where(inArray(connection.id, gone));
+      counts.connectionsRemoved = gone.length;
     }
 
     /* 6. open action items become notes: "Follow-up from <Month Year>: ..." (done items are dropped) */
-    for (const a of rows(firstTable('action_items', 'actions'))) {
+    for (const a of withActionItems ? rows(firstTable('action_items', 'actions')) : []) {
       const done = pick(a, COLS.done);
       if (done === 1 || done === true || done === '1' || String(a.status ?? '').toLowerCase() === 'done') continue;
       const oldId = String(a.id);
@@ -303,7 +374,7 @@ try {
         review.push({
           old_id: String(pick(a, COLS.personRef) ?? ''),
           name: `action item ${oldId}`,
-          reason: 'action item skipped: person not imported',
+          reason: pick(a, COLS.personRef) ? 'action item skipped: person not imported' : 'action item skipped: not linked to a person',
           resolved_person_id: '',
           candidates: text,
         });
@@ -339,6 +410,11 @@ try {
   }
 }
 
+// a dry run does not save resolutions in the database, so keep the filled-in rows for the next run
+if (!apply) {
+  const still = new Set(review.map((r) => String(r.old_id)));
+  for (const r of resolved) if (!still.has(String(r.old_id))) review.unshift(r);
+}
 writeFileSync(reviewFile, toCsv(review, ['old_id', 'name', 'reason', 'resolved_person_id', 'candidates']));
 console.log(apply ? 'APPLIED.' : 'DRY RUN (nothing written to the database).', JSON.stringify(counts, null, 1));
 console.log('Connections per session:', JSON.stringify(Object.values(perSession)));
