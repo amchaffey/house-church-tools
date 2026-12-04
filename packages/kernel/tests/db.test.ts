@@ -12,6 +12,8 @@ import {
   grant,
   moduleRelease,
   moduleSeeded,
+  community,
+  meeting,
 } from '@hct/kernel-sdk/db';
 import { sql } from 'drizzle-orm';
 import { createElement } from 'react';
@@ -259,5 +261,21 @@ describe.skipIf(!ready)('leaders and bulk invite', () => {
     expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: 'child' })).toBe(false);
     expect(isBulkInvitable({ personStatus: 'visitor', email: 'a@x', householdRole: 'adult' })).toBe(false);
     expect(isBulkInvitable({ personStatus: 'member', email: null, householdRole: 'adult' })).toBe(false);
+  });
+});
+
+describe.skipIf(!ready)('church time zone', () => {
+  it('house church meetings are planned in the whole church time zone', async () => {
+    const { churchTimezone } = await import('../src/church.ts');
+    const { ensureUpcomingMeetings } = await import('../src/meetings.ts');
+    const { communityId } = await createCommunity(db, new ModuleRegistry([]), { name: 'TZ' });
+    const [c] = await db.select().from(community).where(eq(community.id, communityId));
+    const now = new Date();
+    await ensureUpcomingMeetings(db, communityId, now, 2);
+    const got = await db.select().from(meeting).where(eq(meeting.communityId, communityId));
+    const tz = await churchTimezone(db);
+    const local = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    expect(got.length).toBeGreaterThan(0);
+    for (const m of got) expect(local.format(m.startsAt)).toBe(c!.startTime);
   });
 });

@@ -32,6 +32,8 @@ export const church = core.table('church', {
   name: text('name').notNull(),
   ccliLicenseNo: text('ccli_license_no'),
   usageLine: text('usage_line').notNull().default('For use within {church name} only.'),
+  /** IANA zone for every house church: meeting times, dates and emails. */
+  timezone: text('timezone').notNull().default('America/Chicago'),
   createdAt: createdAt(),
 });
 
@@ -41,7 +43,6 @@ export const community = core.table('community', {
     .notNull()
     .references(() => church.id),
   name: text('name').notNull(),
-  timezone: text('timezone').notNull().default('America/Chicago'),
   /** 0 = Sunday ... 5 = Friday */
   meetingWeekday: integer('meeting_weekday').notNull().default(5),
   startTime: text('start_time').notNull().default('18:30'),

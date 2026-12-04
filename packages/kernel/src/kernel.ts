@@ -42,6 +42,7 @@ import { ModuleRegistry } from './registry.ts';
 import { CORE_MODULES, effectiveMode, isModuleVisible, sideEffectPolicy } from './release.ts';
 import { coreEmails } from './core-emails.tsx';
 import { ensureDefaultStatuses, ensureLeaderGrants, seedModuleDefaults } from './communities.ts';
+import { churchTimezone } from './church.ts';
 
 /** A signed-in user as the kernel sees them (community may be null for a church admin not yet in a house church). */
 export interface SessionUser extends Omit<ContextUser, 'communityId'> {
@@ -208,7 +209,7 @@ export class Kernel {
       now: () => new Date(),
       async community() {
         const [c] = await k.db.select().from(community).where(eq(community.id, communityId));
-        return { id: communityId, name: c?.name ?? 'House Church', timezone: c?.timezone ?? 'America/Chicago' };
+        return { id: communityId, name: c?.name ?? 'House Church', timezone: await churchTimezone(k.db) };
       },
       log: {
         info: (...a) => console.log(`[${o.moduleId}]`, ...a),

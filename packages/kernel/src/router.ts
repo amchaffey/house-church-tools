@@ -30,6 +30,7 @@ import { z } from 'zod';
 import { loadGrants } from './access.ts';
 import { createCommunity } from './communities.ts';
 import { replanAfterPatternChange } from './meetings.ts';
+import { churchTimezone } from './church.ts';
 import { createPasswordAccount, peekInvite } from './identity.ts';
 import type { Kernel, SessionUser } from './kernel.ts';
 import { createNotify, getEmailConfig, previewEmail, sampleProps, sendTestEmail, setEmailConfig } from './notify.ts';
@@ -45,6 +46,15 @@ const authed = base.use(async ({ context, next }) => {
   if (!context.user) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in required' });
   return next({ context: { user: context.user } });
 });
+const isTimeZone = (tz: string) => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** Needs a house church and `admin.manage` (the Admins group's `*` satisfies it). */
 const houseAdmin = authed.use(async ({ context, next }) => {
   const { user, kernel } = context;
@@ -406,13 +416,12 @@ export const kernelRouter = {
     get: authed.handler(async ({ context }) => {
       if (!context.user.communityId) return null;
       const [c] = await context.kernel.db.select().from(community).where(eq(community.id, context.user.communityId));
-      return c ?? null;
+      return c ? { ...c, timezone: await churchTimezone(context.kernel.db) } : null;
     }),
     update: houseAdmin
       .input(
         z.object({
           name: z.string().optional(),
-          timezone: z.string().optional(),
           meetingWeekday: z.number().int().min(0).max(6).optional(),
           startTime: z.string().optional(),
           endTime: z.string().optional(),
@@ -427,7 +436,7 @@ export const kernelRouter = {
         const db = context.kernel.db;
         const [before] = await db.select().from(community).where(eq(community.id, context.communityId));
         await db.update(community).set(input).where(eq(community.id, context.communityId));
-        if (before) await replanAfterPatternChange(db, context.communityId, before, new Date());
+        if (before) await replanAfterPatternChange(db, context.communityId, { ...before, timezone: await churchTimezone(db) }, new Date());
       }),
   },
 
@@ -530,10 +539,24 @@ export const kernelRouter = {
   church: {
     get: churchAdmin.handler(async ({ context }) => (await context.kernel.db.select().from(church).limit(1))[0] ?? null),
     update: churchAdmin
-      .input(z.object({ name: z.string().optional(), ccliLicenseNo: z.string().nullish(), usageLine: z.string().optional() }))
+      .input(
+        z.object({
+          name: z.string().optional(),
+          ccliLicenseNo: z.string().nullish(),
+          usageLine: z.string().optional(),
+          timezone: z.string().refine(isTimeZone, 'Unknown time zone').optional(),
+        }),
+      )
       .handler(async ({ context, input }) => {
-        const [c] = await context.kernel.db.select().from(church).limit(1);
-        if (c) await context.kernel.db.update(church).set(input).where(eq(church.id, c.id));
+        const db = context.kernel.db;
+        const [c] = await db.select().from(church).limit(1);
+        if (!c) return;
+        await db.update(church).set(input).where(eq(church.id, c.id));
+        if (input.timezone && input.timezone !== c.timezone) {
+          // Every house church's upcoming meetings move to the same wall-clock time in the new zone.
+          const cs = await db.select().from(community).where(isNull(community.archivedAt));
+          for (const h of cs) await replanAfterPatternChange(db, h.id, { ...h, timezone: c.timezone }, new Date());
+        }
       }),
     communities: churchAdmin.handler(async ({ context }) => {
       const k = context.kernel;
@@ -566,7 +589,6 @@ export const kernelRouter = {
       .input(
         z.object({
           name: z.string().min(1),
-          timezone: z.string().optional(),
           modules: z.array(z.string()).default([]),
           admins: z.array(z.object({ firstName: z.string(), lastName: z.string(), email: z.email() })).default([]),
         }),
