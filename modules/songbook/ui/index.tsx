@@ -1,6 +1,5 @@
-import { defineModuleUi, useCan } from '@hct/kernel-sdk/client';
-import { BookOpen, ListMusic, Upload } from 'lucide-react';
-import { ImportPage } from './ImportPage.tsx';
+import { defineModuleUi } from '@hct/kernel-sdk/client';
+import { BookOpen, ListMusic } from 'lucide-react';
 import { Library } from './Library.tsx';
 import { Pager } from './Pager.tsx';
 import { SetPage, SetsList } from './Sets.tsx';
@@ -19,11 +18,9 @@ function Status() {
 }
 
 function useSidebar() {
-  const { can } = useCan();
   return [
     { key: 'songs', label: 'Songs', to: '/songbook', icon: BookOpen, exact: true },
     { key: 'sets', label: 'Sets', to: '/songbook/sets', icon: ListMusic },
-    ...(can('church.admin') ? [{ key: 'import', label: 'Import', to: '/songbook/import', icon: Upload }] : []),
   ];
 }
 
@@ -35,7 +32,6 @@ export default defineModuleUi({
     { path: '/sets', component: SetsList },
     { path: '/sets/$setId', component: SetPage },
     { path: '/sets/$setId/play', component: Pager },
-    { path: '/import', component: ImportPage, permission: 'church.admin' },
   ],
   sidebar: useSidebar,
 });

@@ -135,34 +135,4 @@ describe.skipIf(!ready)('songbook isolation as a non-superuser', () => {
     const view = await call(router.sets.get, { id }, { context: ca });
     expect(view.items[0]).toMatchObject({ note: 'still here', unavailable: true });
   });
-
-  it('import: church admin only, maps groups to a chosen house church, refuses unmapped groups', async () => {
-    const song = (title: string, scope: 'global' | 'church', group: string | null) => ({
-      title,
-      artist: null,
-      defaultKey: null,
-      tempo: null,
-      timeSig: null,
-      ccliSongNo: null,
-      copyright: null,
-      body: `[G]${title}`,
-      scope,
-      group,
-    });
-    const songs = [song('Imp global', 'global', null), song('Imp for B', 'church', 'x'), song('Imp nowhere', 'church', 'y')];
-    const ca = ctxFor(a, [...leader, 'church.admin']);
-    await expect(
-      call(router.import.run, { songs, mapping: { x: '00000000-0000-0000-0000-000000000000' } }, { context: ca }),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    const r = await call(router.import.run, { songs, mapping: { x: b.communityId } }, { context: ca });
-    expect(r).toMatchObject({ added: 2, shared: 1 });
-    expect(r.skipped).toEqual([{ title: 'Imp nowhere', reason: 'No house church chosen for this group' }]);
-    const inB = (await call(router.songs.list, { q: '', scope: 'ours' }, { context: ctxFor(b, leader) })).map((s) => s.title);
-    expect(inB).toContain('Imp for B');
-    expect((await call(router.songs.list, { q: '', scope: 'ours' }, { context: ctxFor(a, leader) })).map((s) => s.title)).not.toContain(
-      'Imp for B',
-    );
-    // a second run skips what is there
-    expect((await call(router.import.run, { songs, mapping: { x: b.communityId } }, { context: ca })).added).toBe(0);
-  });
 });

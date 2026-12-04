@@ -16,10 +16,7 @@ export function SongText(props: { song: ParsedSong; mode: 'lyrics' | 'chords'; f
 
 function SectionView({ section, mode }: { section: Section; mode: 'lyrics' | 'chords' }) {
   return (
-    <section
-      className={cn('mb-[1.1em] break-inside-avoid', section.kind === 'chorus' && 'border-l-[3px] pl-[0.8em]')}
-      style={section.kind === 'chorus' ? { borderColor: 'var(--hue-violet-tint)' } : undefined}
-    >
+    <section className="mb-[1.1em] break-inside-avoid">
       {section.label ? (
         <h3 className="mb-[0.3em] text-[0.68em] font-semibold tracking-wider text-muted-foreground uppercase">{section.label}</h3>
       ) : null}
