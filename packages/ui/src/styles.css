@@ -6,6 +6,7 @@
 /* Design system v0.6 tokens. Light on :root, dark on .dark (the web app toggles .dark from prefers-color-scheme). */
 :root {
   --background: #fafaf9;
+  --glass-veil: rgb(252 246 236); /* dashboard glass: warm daytime interior */
   --card: #ffffff;
   --foreground: #18181b;
   --muted: #f4f4f5;
@@ -42,6 +43,7 @@
 
 .dark {
   --background: #0f1012;
+  --glass-veil: var(--background);
   --card: #17181b;
   --foreground: #f4f4f5;
   --muted: #222327;
