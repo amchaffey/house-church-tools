@@ -1,7 +1,10 @@
 /** Where a person lands after signing in: only paths on this site ("/joy/abc"), never another address. */
 export function safeNext(next: unknown): string | undefined {
   if (typeof next !== 'string') return undefined;
-  if (!next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || /[\r\n]/.test(next)) return undefined;
+  // Browsers drop tabs and newlines inside an address and read a backslash as a slash, so "/\t/evil.example" would become
+  // "//evil.example" (another site): refuse control characters and backslashes outright, then check what is left.
+  if (/[\u0000-\u001f\u007f\\]/.test(next)) return undefined;
+  if (!next.startsWith('/') || next.startsWith('//')) return undefined;
   return next;
 }
 
