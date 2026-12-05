@@ -4,6 +4,7 @@ import { CalendarCheck, CalendarClock, CalendarDays, LayoutGrid, Settings } from
 import { orpc } from './api.ts';
 import { BoardPage } from './pages/Board.tsx';
 import { AvailabilityLinkPage, CantMakeItPage } from './pages/Links.tsx';
+import { SchedulePage, ScheduleStatus } from './pages/PageSchedule.tsx';
 import { MeetingsPage } from './pages/Meetings.tsx';
 import { AssignmentsPage, AvailabilityPage } from './pages/Mine.tsx';
 import { RosterPage } from './pages/Roster.tsx';
@@ -43,5 +44,6 @@ export default defineModuleUi({
     { path: '/settings', component: SettingsPage, permission: 'scheduling.type.admin' },
   ],
   sidebar: useSidebar,
+  pageItems: { schedule: { Page: SchedulePage, Status: ScheduleStatus } },
   linkPages: { cant_make_it: CantMakeItPage, availability: AvailabilityLinkPage },
 });

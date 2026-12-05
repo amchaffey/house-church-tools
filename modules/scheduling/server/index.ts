@@ -1,10 +1,14 @@
-import { defineModule } from '@hct/kernel-sdk';
+import { defineJob, defineModule } from '@hct/kernel-sdk';
 import { SchedulingSettings } from '../shared/index.ts';
 import { ensureTypes, needFor, personName } from './data.ts';
 import { assignmentsEmail, availabilityRequestEmail, cantMakeItEmail } from './emails.tsx';
 import { needOverrides, publishedFor } from './lib.ts';
+import { syncSchedulePage } from './page.ts';
 import { router } from './router.ts';
 import * as tables from './schema.ts';
+
+/** Keeps the Schedule & Childcare button on the house church page in step (idempotent). */
+const pageSweep = defineJob({ key: 'page.sync', sweep: async (ctx) => syncSchedulePage(ctx) });
 
 export default defineModule({
   id: 'scheduling',
@@ -17,6 +21,7 @@ export default defineModule({
   defaultGrants: { everyone: ['scheduling.access'] },
   settings: SchedulingSettings,
   api: router,
+  jobs: [pageSweep],
   emails: [availabilityRequestEmail, assignmentsEmail, cantMakeItEmail],
   provides: {
     'meeting.fragments': async ({ meetingIds }, ctx) => {
