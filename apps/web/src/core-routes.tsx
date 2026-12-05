@@ -12,6 +12,7 @@ import { Coordinators } from './admin/Coordinators.tsx';
 import { Emails } from './admin/Emails.tsx';
 import { Fields } from './admin/Fields.tsx';
 import { GroupPage, Groups } from './admin/Groups.tsx';
+import { PageAdmin } from './admin/PageAdmin.tsx';
 import { AccountPage } from './pages/Account.tsx';
 import { DashboardPage } from './dashboard/DashboardPage.tsx';
 
@@ -29,6 +30,7 @@ export const coreRoutes: CoreRoute[] = [
   { path: '/admin/coordinators', component: Coordinators },
   { path: '/admin/fields', component: Fields },
   { path: '/admin/community', component: Community },
+  { path: '/admin/page', component: PageAdmin },
   { path: '/admin/emails', component: Emails },
   { path: '/admin/church/house-churches', component: HouseChurches },
   { path: '/admin/church/settings', component: ChurchSettings },

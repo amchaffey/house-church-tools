@@ -1,6 +1,6 @@
 import { useMe } from '@hct/kernel-sdk/client';
 import { Badge, EmptyState, ToolIcon } from '@hct/ui';
-import { Link } from '@tanstack/react-router';
+import { Link, Navigate } from '@tanstack/react-router';
 import { Church } from 'lucide-react';
 import { dashboardOverride } from '../core-routes.tsx';
 import { moduleUis } from '../modules.ts';
@@ -12,6 +12,9 @@ import { moduleUis } from '../modules.ts';
 export function Dashboard() {
   const Override = dashboardOverride.Component;
   const me = useMe();
+  // People with no tool permission beyond what everyone gets open on their house church page, not an empty dashboard.
+  if (me.user.communityId && me.user.pageSlug && !me.user.hasTools)
+    return <Navigate to="/$slug" params={{ slug: me.user.pageSlug }} replace />;
   if (Override) return <Override />;
   const tiles = me.modules.flatMap((m) => {
     const reg = moduleUis.find((x) => x.id === m.id);

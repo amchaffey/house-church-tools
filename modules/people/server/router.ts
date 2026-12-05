@@ -1,8 +1,9 @@
-import { ORPCError, api } from '@hct/kernel-sdk';
+import { ORPCError, PageInput, api } from '@hct/kernel-sdk';
 import type { ModuleContext, Person } from '@hct/kernel-sdk';
 import { and, authAccount, authSession, authUser, desc, eq, invite } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
 import { type ImportReport, ImportRow, NOT_ATTENDING, NoteVisibility, PersonFields, parseBirthday } from '../shared/index.ts';
+import { directoryView, syncDirectoryPage } from './page.ts';
 import { emailTaken, fullName, isUniqueViolation, mergeCustom, pickCustom, visibleFieldDefs } from './lib.ts';
 
 const id = z.object({ id: z.string() });
@@ -198,6 +199,7 @@ export const router = {
           custom: mergeCustom(defs, {}, input.custom),
         });
         if (input.household) await applyHousehold(context, p.id, p.address, input.household);
+        await syncDirectoryPage(context);
         return { id: p.id };
       } catch (e) {
         if (isUniqueViolation(e)) throw emailTaken();
@@ -236,6 +238,7 @@ export const router = {
         throw e;
       }
       if (input.household !== undefined) await applyHousehold(context, input.id, input.address ?? null, input.household);
+      await syncDirectoryPage(context);
       return { id: input.id };
     }),
 
@@ -248,6 +251,7 @@ export const router = {
       if (!(await context.directory.getPerson(input.id))) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
       await guardPrivilegedTarget(context, input.id);
       await context.directory.updatePerson(input.id, { status: input.status });
+      await syncDirectoryPage(context);
     }),
 
   archive: api
@@ -258,6 +262,7 @@ export const router = {
       if (!(await context.directory.getPerson(input.id))) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
       await guardPrivilegedTarget(context, input.id);
       await context.directory.archivePerson(input.id, input.archived);
+      await syncDirectoryPage(context);
     }),
 
   /** Sign-in status of one person: shown to house church admins and to the person themselves. */
@@ -331,8 +336,11 @@ export const router = {
             await context.directory.updateHousehold(h.id, {
               members: h.members.filter((m) => !input.members.some((x) => x.personId === m.personId)),
             });
-        if (input.id) return context.directory.updateHousehold(input.id, { name: input.name, address, members: input.members });
-        return context.directory.createHousehold({ name: input.name, address, members: input.members });
+        const saved = input.id
+          ? await context.directory.updateHousehold(input.id, { name: input.name, address, members: input.members })
+          : await context.directory.createHousehold({ name: input.name, address, members: input.members });
+        await syncDirectoryPage(context);
+        return saved;
       }),
   },
 
@@ -447,6 +455,15 @@ export const router = {
         addKnown(firstName, lastName, { phone, address });
         report.created++;
       }
+      if (!input.dryRun) await syncDirectoryPage(context);
       return report;
     }),
+
+  /** The Directory bubble on the house church page. */
+  page: {
+    get: api
+      .page('directory')
+      .input(PageInput)
+      .handler(({ context }) => directoryView(context, context.viewer.member)),
+  },
 };

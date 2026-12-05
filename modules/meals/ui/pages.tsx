@@ -1,4 +1,4 @@
-import { Link, useCan, useMutation, useParams, useQuery, useQueryClient } from '@hct/kernel-sdk/client';
+import { useCan, useMutation, useNavigate, useParams, useQuery, useQueryClient } from '@hct/kernel-sdk/client';
 import { Badge, Button, Card, CardContent, EmptyState, Input, Label, PageHeader, Select, Switch, Textarea, toast } from '@hct/ui';
 import { Check, Utensils, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -6,40 +6,15 @@ import { ALLERGY_TAGS, type MealsSettings } from '../shared/index.ts';
 import { client, errMsg, fmtDay, orpc } from './api.ts';
 import { CountSteppers, type CountState } from './Stepper.tsx';
 
-export function MonthPage() {
-  const q = useQuery(orpc.month.queryOptions({ input: {} }));
-  return (
-    <>
-      <PageHeader title="Meals" description="Host, theme, headcount and what is still needed." />
-      {q.data?.length === 0 ? <EmptyState icon={Utensils} text="No meals planned." /> : null}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {q.data?.map((m) => (
-          <Link key={m.id} to={`/meals/meeting/${m.id}`} className="block">
-            <Card className="h-full hover:shadow-hover">
-              <CardContent className="pt-4 sm:pt-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-lg font-semibold">{m.day}</span>
-                  {m.myAnswer === 'yes' ? (
-                    <Badge variant="success">You're coming</Badge>
-                  ) : m.myAnswer === 'no' ? (
-                    <Badge>Can't make it</Badge>
-                  ) : (
-                    <Badge variant="warning">RSVP</Badge>
-                  )}
-                </div>
-                <div className="mt-1 text-[15px]">{m.theme ?? <span className="text-muted-foreground">Theme not chosen yet</span>}</div>
-                <div className="mt-2 text-[14px] text-muted-foreground">
-                  {m.host ? `Host: ${m.host} · ` : ''}
-                  <span className="tabular">{m.headcount}</span> for food · {m.itemsClaimed} of {m.itemsTotal} items claimed
-                  {m.myClaims ? ` · you bring ${m.myClaims}` : ''}
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-        ))}
-      </div>
-    </>
-  );
+/** /meals: the meal page of the next meeting that has a meal. */
+export function MealsHome() {
+  const q = useQuery(orpc.next.queryOptions());
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (q.data) navigate({ to: `/meals/meeting/${q.data.id}`, replace: true });
+  }, [q.data, navigate]);
+  if (q.data === null) return <EmptyState icon={Utensils} text="No meals planned." />;
+  return <div className="h-40 animate-pulse rounded-lg bg-muted" />;
 }
 
 export function MealPage() {
@@ -68,6 +43,7 @@ export function MealPage() {
     onSuccess: refresh,
     onError: fail,
   });
+  const removeGuest = useMutation({ mutationFn: (id: string) => client.guest.remove({ id }), onSuccess: refresh, onError: fail });
   const [label, setLabel] = useState('');
   const d = q.data;
   if (q.isError) return <p className="text-destructive">{errMsg(q.error)}</p>;
@@ -113,6 +89,19 @@ export function MealPage() {
         title={d.day}
         description={d.host ? `Host: ${d.host.name}${d.host.address ? `, ${d.host.address}` : ''}` : 'No host yet'}
       />
+      <p className="-mt-2 mb-4 text-[14px] text-muted-foreground">
+        {d.dinnerPath ? (
+          <>
+            Members and guests RSVP and sign up on the{' '}
+            <a className="text-primary hover:underline" href={d.dinnerPath}>
+              Dinner page
+            </a>
+            .
+          </>
+        ) : (
+          'The Dinner page opens on the house church page when the RSVP email goes out.'
+        )}
+      </p>
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <div className="flex flex-col gap-4">
           <Card>
@@ -179,6 +168,23 @@ export function MealPage() {
                 {d.headcount.adults} adults, {d.headcount.kids3Up} kids 3 and up, {d.headcount.guests} guests. {d.headcount.kidsUnder3} kids
                 under 3 not counted.
               </p>
+              {d.headcount.guestRsvps.length ? (
+                <div className="mt-3 border-t pt-2">
+                  <h3 className="mb-1 text-[13px] font-semibold text-muted-foreground">Guests who answered on the page</h3>
+                  {d.headcount.guestRsvps.map((g) => (
+                    <div key={g.id} className="flex items-center justify-between gap-2 py-1 text-[14px]">
+                      <span>
+                        {g.name}: {g.adults} adults, {g.kids3Up} kids 3 and up, {g.kidsUnder3} under 3
+                      </span>
+                      {d.canManage ? (
+                        <Button size="sm" variant="ghost" aria-label={`Remove ${g.name}`} onClick={() => removeGuest.mutate(g.id)}>
+                          Remove
+                        </Button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               {d.headcount.noReply.length ? <p className="mt-2 text-[14px]">Not answered yet: {d.headcount.noReply.join(', ')}</p> : null}
             </CardContent>
           </Card>

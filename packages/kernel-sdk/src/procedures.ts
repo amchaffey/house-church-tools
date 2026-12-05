@@ -1,7 +1,15 @@
 import { ORPCError, os } from '@orpc/server';
-import type { AuthedContext, LinkContext, ModuleContext } from './types.ts';
+import type { AuthedContext, LinkContext, ModuleContext, PageContext } from './types.ts';
+import { z } from 'zod';
 
-const base = os.$context<ModuleContext>();
+const rawBase = os.$context<ModuleContext>();
+const base = rawBase.use(async ({ context, next }) => {
+  if (context.pageOnly) throw new ORPCError('NOT_FOUND', { message: 'Not available to you' });
+  return next({});
+});
+
+/** Every page procedure's input carries these two. */
+export const PageInput = z.object({ slug: z.string().min(1).max(100), itemId: z.string().min(1).max(100) });
 
 const authed = base.use(async ({ context, next }) => {
   if (!context.user) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in required' });
@@ -17,7 +25,7 @@ const authed = base.use(async ({ context, next }) => {
  *   };
  */
 export const api = {
-  /** No checks at all. Rarely right: prefer authed/can/link. */
+  /** No checks at all. Rarely right: prefer authed/can/link/page. */
   base,
   /** Signed-in user (with a community) required. */
   authed,
@@ -54,6 +62,25 @@ export const api = {
         throw new ORPCError('FORBIDDEN', { message: 'This link cannot do that' });
       }
       return next({ context: { link: l } as Pick<LinkContext, 'link'> });
+    }),
+  /**
+   * A procedure a house church page bubble calls (`pageItems[kind].Page`). Input always includes `{ slug, itemId }` (add your own
+   * fields with `.input(PageInput.extend({...}))`; the builder already requires those two). The kernel loads the house church by
+   * slug and the item (it must belong to your module and be of `kind`), works out who is looking (signed-in session, else a signed
+   * link in header `x-link-token` naming your module and this item, else anonymous) and refuses unless the item is visible to them:
+   * NOT_FOUND for a missing, expired or switched-off item, UNAUTHORIZED for a visitor on a Members item. Your handler gets
+   * `context.viewer = { personId, via: 'session' | 'token' | 'anon', member }`, `context.item` and a ModuleContext for that house church.
+   *
+   * `write: true` also needs `viewer.personId` (a member by session or token), unless `guest: true`: then anonymous visitors may write
+   * too (only when the item is switched to Anyone), limited to 20 writes per IP address per 10 minutes. Never trust ids from the input
+   * beyond the item: do exactly what the item allows.
+   */
+  page: (kind: string, opts: { write?: boolean; guest?: boolean } = {}) =>
+    rawBase.use(async ({ context, next }, input) => {
+      const parsed = PageInput.safeParse(input);
+      if (!parsed.success) throw new ORPCError('BAD_REQUEST', { message: 'A page procedure needs slug and itemId' });
+      const r = await context.pageAccess.resolve(parsed.data, { kind, write: opts.write === true, guest: opts.guest === true });
+      return next({ context: { ...r.ctx, viewer: r.viewer, item: r.item } as PageContext });
     }),
 };
 

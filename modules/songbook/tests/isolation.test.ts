@@ -61,10 +61,7 @@ describe.skipIf(!ready)('songbook isolation as a non-superuser', () => {
     const ca = ctxFor(a, leader);
     const { id } = await call(router.sets.create, { title: 'A set' }, { context: ca });
     await call(router.sets.setItems, { id, items: [{ songId: ids.shared }] }, { context: ca });
-    await call(router.sets.update, { id, pinned: true }, { context: ca });
-    expect((await call(router.sets.top, undefined, { context: ca }))?.title).toBe('A set');
     const cb = ctxFor(b, leader);
-    expect(await call(router.sets.top, undefined, { context: cb })).toBeNull();
     expect(await call(router.sets.list, undefined, { context: cb })).toEqual([]);
     await expect(call(router.sets.get, { id }, { context: cb })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });

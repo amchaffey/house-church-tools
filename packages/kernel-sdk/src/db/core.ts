@@ -12,6 +12,7 @@ import {
   index,
   integer,
   jsonb,
+  pgPolicy,
   pgSchema,
   primaryKey,
   text,
@@ -52,6 +53,11 @@ export const community = core.table('community', {
   patternEnd: date('pattern_end', { mode: 'string' }),
   glassSeed: integer('glass_seed').notNull().default(1),
   glassEnabled: boolean('glass_enabled').notNull().default(true),
+  /** The house church page lives at /<pageSlug>. Set when the house church is created; a church admin can change it later. */
+  pageSlug: text('page_slug').notNull().unique(),
+  pageVerse: text('page_verse').notNull().default(''),
+  /** Item group key (module id, `core.meeting`, `link:<id>`) -> who sees it. A missing key means members only. */
+  pageVisibility: jsonb('page_visibility').$type<Record<string, 'anyone' | 'members'>>().notNull().default({}),
   archivedAt: ts('archived_at'),
   createdAt: createdAt(),
 });
@@ -362,6 +368,45 @@ export const meeting = core.table(
     index('meeting_start_idx').on(t.startsAt),
   ],
 );
+
+/* ---- House church page ---- */
+
+/** A button on the house church page, published by a tool (`ctx.page.publish`) or an admin link (`module = 'core'`, `kind = 'link'`). */
+export const pageItem = core
+  .table(
+    'page_item',
+    {
+      id: pk(),
+      communityId: uuid('community_id')
+        .notNull()
+        .references(() => community.id, { onDelete: 'cascade' }),
+      module: text('module').notNull(),
+      key: text('key').notNull(),
+      kind: text('kind').notNull(),
+      ref: jsonb('ref').$type<{ type: string; id: string } | null>(),
+      title: text('title').notNull(),
+      subtitle: text('subtitle'),
+      /** Admin links only. */
+      url: text('url'),
+      section: text('section', { enum: ['week', 'always'] }).notNull(),
+      meetingId: uuid('meeting_id').references(() => meeting.id, { onDelete: 'cascade' }),
+      until: ts('until'),
+      sort: integer('sort').notNull().default(0),
+      publishedAt: ts('published_at').notNull().defaultNow(),
+    },
+    (t) => [
+      unique('page_item_key_uq').on(t.communityId, t.module, t.key),
+      index('page_item_community_idx').on(t.communityId),
+      // plain SQL, like communityPolicy() in module.ts (which imports this file): scripts/db-push.ts repairs `*_community` policies
+      pgPolicy('page_item_community', {
+        as: 'permissive',
+        for: 'all',
+        using: sql`community_id = nullif(current_setting('app.community_id', true), '')::uuid`,
+        withCheck: sql`community_id = nullif(current_setting('app.community_id', true), '')::uuid`,
+      }),
+    ],
+  )
+  .enableRLS();
 
 /* ---- Notify / events ---- */
 

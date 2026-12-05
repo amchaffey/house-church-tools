@@ -1,3 +1,4 @@
+import { pagePath, pageSlugProblem, slugify } from '@hct/contracts';
 import { useModuleUis } from '@hct/kernel-sdk/client';
 import {
   Avatar,
@@ -50,6 +51,7 @@ export function HouseChurches() {
   const q = useQuery({ queryKey: ['church', 'communities'], queryFn: () => kernel.church.communities() });
   const [adding, setAdding] = useState(false);
   const [toolsFor, setToolsFor] = useState<string | null>(null);
+  const [addressFor, setAddressFor] = useState<string | null>(null);
   const tools = useTools();
   const modeOf = (id: string) => tools.data?.find((t) => t.id === id)?.mode;
   const label = (id: string) => uis.find((m) => m.id === id)?.ui.tile.label ?? id;
@@ -89,10 +91,14 @@ export function HouseChurches() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h2 className="text-[17px]">{c.name}</h2>
+                  <span className="text-[13px] text-muted-foreground">{pagePath(c.slug)}</span>
                   {c.archivedAt ? <Badge variant="outline">Archived</Badge> : null}
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-[13px] text-muted-foreground tabular">{c.memberCount} people</span>
+                  <Button size="sm" variant="outline" onClick={() => setAddressFor(c.id)}>
+                    Change address
+                  </Button>
                   <Button size="sm" variant="outline" onClick={() => archive.mutate({ id: c.id, archived: !c.archivedAt })}>
                     {c.archivedAt ? 'Restore' : 'Archive'}
                   </Button>
@@ -134,8 +140,62 @@ export function HouseChurches() {
         </div>
       )}
       <AddSheet open={adding} onClose={() => setAdding(false)} label={label} />
+      <AddressSheet community={(q.data ?? []).find((c) => c.id === addressFor) ?? null} onClose={() => setAddressFor(null)} />
       <ToolsSheet community={(q.data ?? []).find((c) => c.id === toolsFor) ?? null} onClose={() => setToolsFor(null)} label={label} />
     </AdminFrame>
+  );
+}
+
+/** Change the address of a house church's page. Old links and printed QR codes stop working. */
+function AddressSheet({ community, onClose }: { community: { id: string; name: string; slug: string } | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const moduleIds = useModuleUis();
+  const [slug, setSlug] = useState('');
+  useEffect(() => setSlug(community?.slug ?? ''), [community]);
+  const problem =
+    slug && slug !== community?.slug
+      ? pageSlugProblem(
+          slug,
+          moduleIds.map((m) => m.id),
+        )
+      : null;
+  const save = useMutation({
+    mutationFn: () => kernel.church.setPageSlug({ id: community!.id, slug }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['church', 'communities'] });
+      toast('Page address changed');
+      onClose();
+    },
+    onError: (e) => toast(errText(e)),
+  });
+  return (
+    <Sheet open={!!community} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent
+        title={community ? `Page address for ${community.name}` : 'Page address'}
+        description="Old links and printed QR codes will stop working."
+        footer={
+          <Button form="hc-address-form" type="submit" disabled={save.isPending || !slug || !!problem || slug === community?.slug}>
+            Change address
+          </Button>
+        }
+      >
+        <form
+          id="hc-address-form"
+          className="flex flex-col gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
+          <Label htmlFor="hc-address">Page address *</Label>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[14px] text-muted-foreground">{window.location.host}/</span>
+            <Input id="hc-address" required value={slug} aria-invalid={!!problem} onChange={(e) => setSlug(e.target.value.toLowerCase())} />
+          </div>
+          {problem ? <span className="text-[13px] text-destructive">{problem}</span> : null}
+        </form>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -194,18 +254,31 @@ function ToolsSheet({
 function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void; label: (id: string) => string }) {
   const qc = useQueryClient();
   const mods = useTools();
+  const moduleIds = useModuleUis();
   const [name, setName] = useState('');
+  // The page address follows the name until someone edits it here. It cannot be changed after the house church is added.
+  const [slug, setSlug] = useState('');
+  const [slugEdited, setSlugEdited] = useState(false);
+  const slugProblem = slug
+    ? pageSlugProblem(
+        slug,
+        moduleIds.map((m) => m.id),
+      )
+    : null;
   const [admins, setAdmins] = useState([{ firstName: '', lastName: '', email: '' }]);
   const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => {
     if (open) {
       setName('');
+      setSlug('');
+      setSlugEdited(false);
       setAdmins([{ firstName: '', lastName: '', email: '' }]);
       setPicked([]);
     }
   }, [open]);
   const create = useMutation({
-    mutationFn: () => kernel.church.createCommunity({ name, modules: picked, admins: admins.filter((a) => a.email.trim()) }),
+    mutationFn: () =>
+      kernel.church.createCommunity({ name, slug: slug || undefined, modules: picked, admins: admins.filter((a) => a.email.trim()) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['church', 'communities'] });
       toast(`${name} added. Admins have been invited.`);
@@ -225,7 +298,7 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" form="hc-form" disabled={create.isPending}>
+            <Button type="submit" form="hc-form" disabled={create.isPending || !!slugProblem}>
               Add house church
             </Button>
           </>
@@ -241,7 +314,35 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
         >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="hc-name">Name *</Label>
-            <Input id="hc-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            <Input
+              id="hc-name"
+              required
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!slugEdited) setSlug(slugify(e.target.value));
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="hc-slug">Page address *</Label>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[14px] text-muted-foreground">{window.location.host}/</span>
+              <Input
+                id="hc-slug"
+                required
+                value={slug}
+                aria-invalid={!!slugProblem}
+                onChange={(e) => {
+                  setSlugEdited(true);
+                  setSlug(e.target.value.toLowerCase());
+                }}
+              />
+            </div>
+            <span className={slugProblem ? 'text-[13px] text-destructive' : 'text-[13px] text-muted-foreground'}>
+              {slugProblem ??
+                'The link people use to open your house church page. Changing it later breaks old links and printed QR codes, so choose it with care.'}
+            </span>
           </div>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-[13px] font-medium">First admins</legend>

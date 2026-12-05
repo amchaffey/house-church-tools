@@ -1,5 +1,9 @@
-import { defineModule } from '@hct/kernel-sdk';
+import { defineJob, defineModule } from '@hct/kernel-sdk';
+import { syncDirectoryPage } from './page.ts';
 import { router } from './router.ts';
+
+/** Keeps the Directory button on the house church page in step (idempotent). */
+const pageSweep = defineJob({ key: 'page.sync', sweep: async (ctx) => syncDirectoryPage(ctx) });
 
 /** People: the member directory, households, profile page, notes and the one-time CSV import. Always live. */
 export default defineModule({
@@ -10,4 +14,5 @@ export default defineModule({
   },
   defaultGrants: { everyone: ['people.access'], leaders: ['people.person.edit'] },
   api: router,
+  jobs: [pageSweep],
 });

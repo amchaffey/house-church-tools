@@ -1,9 +1,20 @@
 import { type GrantRule, evaluateCan, evaluateCanAny, uuidv7 } from '@hct/contracts';
-import type { ContextUser, Db, ModuleContext, ModuleManifest, Person, Recipient, ReleaseMode } from '@hct/kernel-sdk';
+import type {
+  ContextUser,
+  Db,
+  ModuleContext,
+  ModuleManifest,
+  PageItem,
+  PageResolution,
+  PageViewer,
+  Person,
+  Recipient,
+  ReleaseMode,
+} from '@hct/kernel-sdk';
 import { church, community, eq, person } from '@hct/kernel-sdk/db';
 import { ensureAppRole, grantAppRole } from '@hct/kernel-sdk/dbsetup';
 import { sql } from 'drizzle-orm';
-import { call } from '@orpc/server';
+import { ORPCError, call } from '@orpc/server';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 
@@ -24,6 +35,12 @@ export interface FakeOptions {
   /** Capability results by name, returned by capabilities.call / callAll. */
   capabilities?: Record<string, unknown>;
   people?: Partial<Person>[];
+  /**
+   * For `api.page` procedures: who is looking and at which item. `call(router.proc, { slug, itemId }, { context: fakeContext({ page: { viewer, item } }) })`
+   * runs the handler with that viewer and item. Without it a page procedure answers NOT_FOUND. A viewer who is not a member
+   * (`member: false`) is refused UNAUTHORIZED, like the kernel does for a Members item.
+   */
+  page?: { viewer: PageViewer; item: Partial<PageItem> & { kind: string }; membersOnly?: boolean };
 }
 
 /**
@@ -41,6 +58,7 @@ export function fakeContext(opts: FakeOptions = {}) {
   const sentEmails: { template: string; to: Recipient[]; props: unknown }[] = [];
   const published: { type: string; payload: unknown }[] = [];
   let self = undefined as unknown as ModuleContext;
+  const pageItems = new Map<string, PageItem>();
   const held: { kind: string; payload: unknown }[] = [];
   const ctx = {
     moduleId: opts.moduleId ?? 'test',
@@ -50,7 +68,7 @@ export function fakeContext(opts: FakeOptions = {}) {
     sentEmails,
     published,
     now: () => opts.now ?? new Date('2026-12-04T12:00:00Z'),
-    community: async () => ({ id: communityId, name: 'Test House Church', timezone: 'America/Chicago' }),
+    community: async () => ({ id: communityId, name: 'Test House Church', timezone: 'America/Chicago', pageSlug: 'test-house-church' }),
     log: { info() {}, warn() {}, error() {} },
     // Like the kernel: a transaction that sets app.community_id (and app.cross_community) so row level security applies.
     async tx(fn, txOpts) {
@@ -162,6 +180,51 @@ export function fakeContext(opts: FakeOptions = {}) {
         return { module: opts.moduleId ?? 'test', action: p.a, personId: p.p, item: p.i, data: null };
       },
     },
+    page: {
+      async publish(item) {
+        const prior = pageItems.get(item.key);
+        pageItems.set(item.key, {
+          id: prior?.id ?? uuidv7(),
+          module: opts.moduleId ?? 'test',
+          key: item.key,
+          kind: item.kind,
+          ref: item.ref ?? null,
+          title: item.title,
+          subtitle: item.subtitle ?? null,
+          section: item.section,
+          meetingId: item.meetingId ?? null,
+          until: item.until ?? null,
+          publishedAt: prior?.publishedAt ?? new Date(),
+        });
+      },
+      async unpublish(key) {
+        pageItems.delete(key);
+      },
+      list: async () => [...pageItems.values()],
+    },
+    pageAccess: {
+      async resolve(_input, expect): Promise<PageResolution> {
+        const p = opts.page;
+        if (!p || p.item.kind !== expect.kind) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+        if (!p.viewer.member && p.membersOnly !== false) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to see this' });
+        if (expect.write && p.viewer.personId === null && !expect.guest)
+          throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to do this' });
+        const item: PageItem = {
+          id: uuidv7(),
+          module: opts.moduleId ?? 'test',
+          key: 'item',
+          ref: null,
+          title: 'Item',
+          subtitle: null,
+          section: 'week',
+          meetingId: null,
+          until: null,
+          publishedAt: new Date(),
+          ...p.item,
+        };
+        return { ctx: self, item, viewer: p.viewer };
+      },
+    },
     jobs: { enqueue: async () => {} },
     events: {
       publish: async (_tx, type, payload) => {
@@ -218,7 +281,10 @@ export function testDatabase(
     async seedCommunity(people: { firstName: string; lastName: string; email?: string }[] = [{ firstName: 'Test', lastName: 'User' }]) {
       if (opts.nonSuperuser) await setupRole();
       const [ch] = await admin.insert(church).values({ name: 'Test Church' }).returning();
-      const [c] = await admin.insert(community).values({ churchId: ch!.id, name: 'Test House Church' }).returning();
+      const [c] = await admin
+        .insert(community)
+        .values({ churchId: ch!.id, name: 'Test House Church', pageSlug: `test-${uuidv7().slice(-12)}` })
+        .returning();
       const ps = await admin
         .insert(person)
         .values(people.map((p) => ({ ...p, email: p.email ?? `${uuidv7()}@test.example`, communityId: c!.id })))

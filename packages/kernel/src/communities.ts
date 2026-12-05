@@ -13,7 +13,9 @@ import {
   person,
   sql,
 } from '@hct/kernel-sdk/db';
+import { pageSlugProblem, reservedSlugs } from '@hct/contracts';
 import { ORPCError } from '@orpc/server';
+import { freeSlug } from './page.ts';
 import type { ModuleRegistry } from './registry.ts';
 
 export const DEFAULT_STATUSES = [
@@ -78,9 +80,26 @@ export async function seedModuleDefaults(db: Db, registry: ModuleRegistry, commu
 
 export interface NewCommunity {
   name: string;
+  /** Address of the house church page (/<slug>). Left out: made from the name. Validated and unique. */
+  slug?: string;
   /** module ids to switch on */
   modules?: string[];
   admins?: { firstName: string; lastName: string; email: string }[];
+}
+
+/** Throws BAD_REQUEST unless `slug` may be a page address: well formed, not an app path or module id, not used by another house church. */
+export async function assertPageSlugAvailable(db: Db, registry: ModuleRegistry, slug: string, exceptCommunityId?: string) {
+  const problem = pageSlugProblem(slug, registry.ids());
+  if (problem) throw new ORPCError('BAD_REQUEST', { message: problem });
+  const [taken] = await db.select({ id: community.id }).from(community).where(eq(community.pageSlug, slug));
+  if (taken && taken.id !== exceptCommunityId) throw new ORPCError('BAD_REQUEST', { message: 'That page address is already used' });
+}
+
+/** Startup check: house churches whose page address is now an app path or module id. Logged, never fatal: the page stays unreachable until renamed. */
+export async function findShadowedPageSlugs(db: Db, registry: ModuleRegistry) {
+  const reserved = reservedSlugs(registry.ids());
+  const rows = await db.select({ id: community.id, name: community.name, slug: community.pageSlug }).from(community);
+  return rows.filter((r) => reserved.has(r.slug));
 }
 
 /** Creates a house church with Everyone/Admins/Leaders, the default grants and lists. Returns ids (invites are the caller's job). */
@@ -93,8 +112,10 @@ export async function createCommunity(db: Db, registry: ModuleRegistry, input: N
     if (existing?.communityId) throw new ORPCError('BAD_REQUEST', { message: `${email} already belongs to a house church` });
     if (!existing && reserved.has(email)) throw new ORPCError('BAD_REQUEST', { message: 'That email address is reserved' });
   }
+  if (input.slug !== undefined) await assertPageSlugAvailable(db, registry, input.slug);
   const ch = await getOrCreateChurch(db);
-  const [c] = await db.insert(community).values({ churchId: ch.id, name: input.name }).returning();
+  const pageSlug = input.slug ?? (await freeSlug(db, input.name, registry.ids()));
+  const [c] = await db.insert(community).values({ churchId: ch.id, name: input.name, pageSlug }).returning();
   const communityId = c!.id;
   const gs = await db
     .insert(group)

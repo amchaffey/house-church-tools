@@ -73,7 +73,7 @@ export function SetsList() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate font-medium">{s.title}</span>
-                    {s.onTop ? <Badge hue="violet">At the top</Badge> : null}
+                    {s.published ? <Badge hue="violet">On the page</Badge> : null}
                   </div>
                   <div className="truncate text-[13px] text-muted-foreground">
                     {[
@@ -161,7 +161,7 @@ function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boole
             <div>
               <Label htmlFor="set-date">Date (optional)</Label>
               <Input id="set-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-              <p className="mt-1 text-[13px] text-muted-foreground">A set with a date drops off the top of the Songbook the day after.</p>
+              <p className="mt-1 text-[13px] text-muted-foreground">A published set leaves the house church page the day after its date.</p>
             </div>
           ) : null}
           <div className="flex justify-end gap-2">
@@ -240,7 +240,7 @@ export function SetPage() {
   }, [q.data, loadedFor]);
 
   const patch = useMutation({
-    mutationFn: (p: { title?: string; forDate?: string | null; meetingId?: string | null; pinned?: boolean }) =>
+    mutationFn: (p: { title?: string; forDate?: string | null; meetingId?: string | null; published?: boolean }) =>
       client.sets.update({ id: setId ?? '', ...p }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: orpc.sets.key() });
@@ -257,7 +257,6 @@ export function SetPage() {
         await client.sets.setItems({ id: setId ?? '', items: next.map((i) => ({ songId: i.songId, key: i.key, note: i.note || null })) });
         setSave('saved');
         qc.invalidateQueries({ queryKey: orpc.sets.list.key() });
-        qc.invalidateQueries({ queryKey: orpc.sets.top.key() });
         qc.invalidateQueries({ queryKey: orpc.songs.list.key() });
       } catch (e) {
         setSave('error');
@@ -380,16 +379,19 @@ export function SetPage() {
         <div className="mb-5 grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2">
           <label className="flex items-start gap-3 sm:col-span-2">
             <Switch
-              checked={set.pinned}
-              onCheckedChange={(v) => patch.mutate({ pinned: v })}
-              disabled={!can('songbook.sets')}
-              aria-label="Show at the top"
+              checked={set.published}
+              onCheckedChange={(v) => patch.mutate({ published: v })}
+              aria-label="Publish to the house church page"
             />
             <span>
-              <span className="block font-medium">Show at the top</span>
+              <span className="block font-medium">Publish to the house church page</span>
               <span className="text-[13px] text-muted-foreground">
-                Everyone sees this set first when they open the Songbook. Only one set can be at the top.{' '}
-                {set.forDate ? 'It drops off the day after its date.' : ''}
+                Adds a Songs button to this week on the page.{' '}
+                {set.meetingId
+                  ? 'It goes away when the meeting ends.'
+                  : set.forDate
+                    ? 'It goes away the day after the set date.'
+                    : 'Add a date or a meeting and it goes away on its own.'}
               </span>
             </span>
           </label>

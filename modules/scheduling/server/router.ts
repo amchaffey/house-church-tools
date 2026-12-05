@@ -1,4 +1,4 @@
-import { api, ORPCError } from '@hct/kernel-sdk';
+import { api, ORPCError, PageInput } from '@hct/kernel-sdk';
 import type { ModuleContext } from '@hct/kernel-sdk';
 import { and, eq, inArray } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
@@ -7,6 +7,7 @@ import { type AssignmentRow, type Loaded, assigneeIdOf, currentRows, ensureTypes
 import { evaluate, solve } from './engine/solver.ts';
 import { type PubCell, meetingEditProblem, planPublish, whoToEmail } from './publish.ts';
 import { DAY } from './engine/types.ts';
+import { scheduleView, syncSchedulePage, youLine } from './page.ts';
 import { appUrl, coordinatorsOf, fmtDay, myHouseholdIds, peopleFor, publishedFor } from './lib.ts';
 import * as t from './schema.ts';
 
@@ -232,6 +233,35 @@ export const router = {
       .can('scheduling.access')
       .input(z.object({ assignmentId: z.string() }))
       .handler(async ({ context, input }) => releaseSlot(context, input.assignmentId, context.user.personId)),
+  },
+
+  /* ---- house church page bubble: Schedule & Childcare ---- */
+  page: {
+    /** The next meetings and who does what. The viewer's own slots are marked. */
+    get: api
+      .page('schedule')
+      .input(PageInput)
+      .handler(async ({ context }) => {
+        const { member, personId } = context.viewer;
+        return { member, canRelease: member && !!personId, meetings: await scheduleView(context, member ? personId : null) };
+      }),
+    /** The button's second line: "You: Teaching on Dec 18" (null when the viewer has no turn). */
+    status: api
+      .page('schedule')
+      .input(PageInput)
+      .handler(async ({ context }) => {
+        const { member, personId } = context.viewer;
+        return { line: member && personId ? youLine(await scheduleView(context, personId)) : null };
+      }),
+    /** Members only: the existing "Can't make it" flow (frees the slot and tells the coordinators). */
+    cantMakeIt: api
+      .page('schedule', { write: true })
+      .input(PageInput.extend({ assignmentId: z.string() }))
+      .handler(async ({ context, input }) => {
+        const { member, personId } = context.viewer;
+        if (!member || !personId) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to do this' });
+        return releaseSlot(context, input.assignmentId, personId);
+      }),
   },
 
   /* ---- signed links ---- */
@@ -749,6 +779,7 @@ export const router = {
             url: `${appUrl()}/scheduling/assignments`,
           },
         );
+      await syncSchedulePage(context);
       return { published: true as const, count: inserted.length + plan.updates.length, emailed: people.size };
     }),
 
@@ -1020,6 +1051,7 @@ async function releaseSlot(ctx: ModuleContext, assignmentId: string, personId: s
     const addr = (await ctx.directory.getHousehold(a.householdId))?.address;
     if (addr && m.location === addr) await ctx.meetings.update(a.meetingId, { location: null });
   }
+  await syncSchedulePage(ctx);
   if (type) {
     const tz = await tzOf(ctx);
     const who = await ctx.directory.getPerson(personId);

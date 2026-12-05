@@ -5,12 +5,14 @@ import { reminderEmail } from './emails.tsx';
 import { router } from './router.ts';
 import { request } from './schema.ts';
 import * as tables from './schema.ts';
+import { syncRequestsPage } from './page.ts';
 import { sendDueReminders } from './sweep.ts';
 
 const remindersTick = defineJob({
   key: 'reminders.tick',
   sweep: async (ctx, now) => {
     await sendDueReminders(ctx, now);
+    await syncRequestsPage(ctx);
   },
 });
 

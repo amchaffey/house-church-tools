@@ -6,6 +6,17 @@
     <meta name="theme-color" content="#24508F" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <title>House Church Tools</title>
+    <!-- Applies the saved or device light/dark choice before first paint so nothing flashes. Same rule as applyTheme() in @hct/ui.
+         Its sha256 is allowed by the CSP in apps/server/src/app.ts (tests/integration/theme-script.test.ts keeps them in step). -->
+    <script>
+      (() => {
+        try {
+          const t = localStorage.getItem('hct-theme');
+          const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+        } catch {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

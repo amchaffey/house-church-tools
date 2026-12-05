@@ -5,6 +5,9 @@ import type {
   GrantRule,
   MeetingSummary,
   MultiCapabilityName,
+  PageItem,
+  PagePublish,
+  PageViewer,
   Ref,
   SingleCapabilityName,
 } from '@hct/contracts';
@@ -251,6 +254,34 @@ export interface CapabilitiesService {
   callAll<N extends MultiCapabilityName>(name: N, input: CapabilityInput<N>): Promise<CapabilityOutput<N>>;
 }
 
+/* ---------------- house church page ---------------- */
+
+/**
+ * Buttons your tool puts on the house church page (`/<slug>`). The kernel decides who sees them: every item is members only until a
+ * house church admin switches your tool to Anyone, and an item is live only while your tool is visible in the house church (switched on,
+ * and Live unless the viewer is the developer), `until` has not passed and its `meetingId` meeting has not ended. Expired items are swept.
+ */
+export interface PageService {
+  /** Add or update (by `key`) one of your items. Idempotent: safe to call from sweeps and on every relevant change. */
+  publish(item: PagePublish): Promise<void>;
+  /** Remove one of your items by key. No error when it is not there. */
+  unpublish(key: string): Promise<void>;
+  /** Your items in this house church, expired or not live yet included. */
+  list(): Promise<PageItem[]>;
+}
+
+/** Result of resolving a page procedure's `{ slug, itemId }` (used by `api.page`). */
+export interface PageResolution {
+  ctx: ModuleContext;
+  item: PageItem;
+  viewer: PageViewer;
+}
+
+/** Used by `api.page`: loads the house church and item by slug, works out who is looking, and checks they may. Throws NOT_FOUND / UNAUTHORIZED / TOO_MANY_REQUESTS. */
+export interface PageAccess {
+  resolve(input: { slug: string; itemId: string }, expect: { kind: string; write: boolean; guest: boolean }): Promise<PageResolution>;
+}
+
 /* ---------------- the context ---------------- */
 
 export interface TxOptions {
@@ -298,15 +329,23 @@ export interface ModuleContext {
   directory: DirectoryService;
   notes: NotesService;
   links: LinksService;
+  /** Publish buttons to the house church page. */
+  page: PageService;
+  /** Internal: what `api.page` uses to resolve the viewer. Modules never call it. */
+  pageAccess: PageAccess;
+  /** Set only on the stand-in context a request gets when it is not a signed-in member of an available tool (page procedures still work). Internal. */
+  pageOnly?: boolean;
   jobs: JobsService;
   events: EventsService;
-  /** The house church: name and IANA time zone (e.g. 'America/Chicago'). */
-  community(): Promise<{ id: string; name: string; timezone: string }>;
+  /** The house church: name, IANA time zone (e.g. 'America/Chicago') and the address of its page (`/<pageSlug>`). */
+  community(): Promise<{ id: string; name: string; timezone: string; pageSlug: string }>;
   now(): Date;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void; error(...a: unknown[]): void };
 }
 
 export type AuthedContext = ModuleContext & { user: ContextUser };
 export type LinkContext = ModuleContext & { link: VerifiedLink };
+/** Context of a page procedure (`api.page`): the house church's context plus who is looking and which item. */
+export type PageContext = ModuleContext & { viewer: PageViewer; item: PageItem };
 
 export type { EventEnvelope, GrantRule };

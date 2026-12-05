@@ -2,6 +2,7 @@ import { defineModuleUi, useQuery } from '@hct/kernel-sdk/client';
 import { Contact, House, Users } from 'lucide-react';
 import { orpc } from './api.ts';
 import { Directory } from './Directory.tsx';
+import { DirectoryPage } from './PageDirectory.tsx';
 import { Households } from './Households.tsx';
 import { MyProfile, ProfileRoute } from './Profile.tsx';
 
@@ -24,6 +25,7 @@ export default defineModuleUi({
     { path: '/person/$personId', component: ProfileRoute },
     { path: '/me', component: MyProfile },
   ],
+  pageItems: { directory: { Page: DirectoryPage } },
   sidebar: [
     { key: 'directory', label: 'Directory', to: '/people', icon: Contact, exact: true },
     { key: 'households', label: 'Households', to: '/people/households', icon: House },

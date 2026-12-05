@@ -109,9 +109,6 @@ describe('slots', () => {
   it('person.actions comes from Prayer, Pipeline and Square', () => {
     expect(contributors('person.actions')).toEqual(expect.arrayContaining(['prayer', 'pipeline', 'square']));
   });
-  it('meeting.actions comes from Meals', () => {
-    expect(contributors('meeting.actions')).toContain('meals');
-  });
   it('only declared slots are contributed to', () => {
     for (const m of moduleUis)
       for (const k of Object.keys(m.ui.slots ?? {})) expect(Object.keys(slotContracts), `${m.id}:${k}`).toContain(k);

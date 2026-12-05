@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './dropdown-menu.tsx';
+import { ThemeToggle } from './theme-toggle.tsx';
 import { ToolIcon } from './tool-icon.tsx';
 
 export function Logo({ size = 28 }: { size?: number }) {
@@ -57,42 +58,45 @@ export function AppTopBar(props: AppTopBarProps) {
           </UiLink>
         ) : null}
       </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger aria-label="Account menu" className="rounded-full">
-          <Avatar person={{ id: props.user.id, name: props.user.name }} size={32} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <DropdownMenuLabel>
-            <div>Signed in as</div>
-            <div className="font-medium text-foreground">{props.user.name}</div>
-            <div className="break-all">{props.user.email}</div>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <UiLink to={props.profileHref ?? '/people/me'}>
-              <User /> My profile
-            </UiLink>
-          </DropdownMenuItem>
-          {props.extraItems?.map(({ key, label, to, icon: Icon }) => (
-            <DropdownMenuItem key={key} asChild>
-              <UiLink to={to}>
-                <Icon /> {label}
-              </UiLink>
-            </DropdownMenuItem>
-          ))}
-          {props.user.isDeveloper ? (
+      <div className="flex items-center gap-3">
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label="Account menu" className="rounded-full">
+            <Avatar person={{ id: props.user.id, name: props.user.name }} size={32} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuLabel>
+              <div>Signed in as</div>
+              <div className="font-medium text-foreground">{props.user.name}</div>
+              <div className="break-all">{props.user.email}</div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <UiLink to={props.developerHref ?? '/developer'}>
-                <Wrench /> Developer
+              <UiLink to={props.profileHref ?? '/people/me'}>
+                <User /> My profile
               </UiLink>
             </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={props.onSignOut}>
-            <LogOut /> Sign out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {props.extraItems?.map(({ key, label, to, icon: Icon }) => (
+              <DropdownMenuItem key={key} asChild>
+                <UiLink to={to}>
+                  <Icon /> {label}
+                </UiLink>
+              </DropdownMenuItem>
+            ))}
+            {props.user.isDeveloper ? (
+              <DropdownMenuItem asChild>
+                <UiLink to={props.developerHref ?? '/developer'}>
+                  <Wrench /> Developer
+                </UiLink>
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={props.onSignOut}>
+              <LogOut /> Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <ThemeToggle />
+      </div>
     </header>
   );
 }

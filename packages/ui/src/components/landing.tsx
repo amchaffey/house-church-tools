@@ -1,6 +1,7 @@
 import { Check, Minus, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn.ts';
+import { ThemeToggle } from './theme-toggle.tsx';
 
 /**
  * Frame for one-click email landing pages (`/a/<token>`): a centered 440px white card on the plain
@@ -10,6 +11,7 @@ import { cn } from '../lib/cn.ts';
 export function LandingFrame(props: { communityName?: string | null; children: ReactNode; className?: string }) {
   return (
     <div className="flex min-h-screen items-start justify-center px-4 py-8 sm:items-center">
+      <ThemeToggle fixed />
       <div className="w-full max-w-[440px] overflow-hidden rounded-lg border bg-card">
         <div className="border-b px-4 py-3 text-[15px] font-semibold shadow-[inset_0_2px_0_var(--primary)]">
           {props.communityName || 'House Church'}

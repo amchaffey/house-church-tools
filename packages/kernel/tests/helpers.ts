@@ -30,7 +30,10 @@ export const testModule = (id: string, extra: Partial<ModuleManifest> = {}) =>
 
 export async function makeCommunity(db: Db, name = 'T', people: { firstName: string; email: string; archived?: boolean }[] = []) {
   const [ch] = await db.insert(church).values({ name: 'Test Church' }).returning();
-  const [c] = await db.insert(community).values({ churchId: ch!.id, name }).returning();
+  const [c] = await db
+    .insert(community)
+    .values({ churchId: ch!.id, name, pageSlug: `t-${uuidv7().slice(-12)}` })
+    .returning();
   const ps = people.length
     ? await db
         .insert(person)

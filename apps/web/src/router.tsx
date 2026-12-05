@@ -1,7 +1,8 @@
+import { reservedSlugs } from '@hct/contracts';
 import { ShellProvider, setLinkToken, useMe, type RegisteredModuleUi } from '@hct/kernel-sdk/client';
 import { AppTopBar, ToolLayout, Toaster, UiProvider, type SidebarItem, type UiLinkProps } from '@hct/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Link, Outlet, createRootRoute, createRoute, createRouter, useNavigate, useRouterState } from '@tanstack/react-router';
+import { Link, Outlet, createRootRoute, createRoute, createRouter, useNavigate, useParams, useRouterState } from '@tanstack/react-router';
 import { CalendarCheck, KeyRound, Shield, Code } from 'lucide-react';
 import { type ComponentType, useEffect } from 'react';
 import { coreRoutes } from './core-routes.tsx';
@@ -11,9 +12,18 @@ import { Dashboard } from './pages/Dashboard.tsx';
 import { Developer } from './pages/Developer.tsx';
 import { ForgotPassword, ResetPassword } from './pages/Password.tsx';
 import { InviteAccept } from './pages/InviteAccept.tsx';
+import { HouseChurchPage, NoPage } from './page/HouseChurchPage.tsx';
+import { PageBubble } from './page/PageBubble.tsx';
 import { LinkPage } from './pages/LinkPage.tsx';
 import { NotAvailable } from './pages/NotAvailable.tsx';
 import { SignIn } from './pages/SignIn.tsx';
+import { safeNext } from './page/util.ts';
+
+/** First path segments the app owns: built-in pages plus every module id. A static route always wins; this catches e.g. /songbook/nothing-here. */
+const reserved = reservedSlugs(moduleUis.map((m) => m.id));
+const slugOf = () => (useParams({ strict: false }) as { slug: string }).slug;
+const PageRoute = () => (reserved.has(slugOf()) ? <NoPage /> : <HouseChurchPage />);
+const BubbleRoute = () => (reserved.has(slugOf()) ? <NoPage /> : <PageBubble />);
 
 const RouterLink = ({ to, ...rest }: UiLinkProps) => <Link to={to} {...rest} />;
 
@@ -30,7 +40,25 @@ const rootRoute = createRootRoute({ component: Root, notFoundComponent: NotAvail
 
 /* ---------- public pages (plain background, no shell) ---------- */
 const publicRoutes = [
-  createRoute({ getParentRoute: () => rootRoute, path: '/sign-in', component: SignIn }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/sign-in',
+    component: SignIn,
+    // where to go after signing in (this site only)
+    validateSearch: (s: Record<string, unknown>): { next?: string } => ({ next: safeNext(s.next) }),
+  }),
+  // the house church page: public. Only the page itself has the glass; its bubbles use the plain background.
+  createRoute({ getParentRoute: () => rootRoute, path: '/$slug', component: PageRoute }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/$slug/$itemId',
+    component: BubbleRoute,
+    validateSearch: (s: Record<string, unknown>): { t?: string; answer?: string } => ({
+      t: typeof s.t === 'string' ? s.t : undefined,
+      // an email button's answer (a tool reads it from the address; only the signed link `t` is removed)
+      answer: typeof s.answer === 'string' ? s.answer : undefined,
+    }),
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: '/forgot-password', component: ForgotPassword }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reset-password', component: ResetPassword }),
   createRoute({ getParentRoute: () => rootRoute, path: '/invite/$token', component: InviteAccept }),

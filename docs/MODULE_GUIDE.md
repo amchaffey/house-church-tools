@@ -210,7 +210,7 @@ export const router = {
 ```
 
 Builders: `api.can(permission, { scope? })` (signed in + permission), `api.authed` (signed in), `api.link(action)` (a signed
-email link; no session, `context.link` is set), `api.base` (no checks). Throw `ORPCError` (`import { ORPCError } from '@hct/kernel-sdk'`)
+email link; no session, `context.link` is set), `api.page(kind, opts)` (a house church page bubble, section 9b), `api.base` (no checks). Throw `ORPCError` (`import { ORPCError } from '@hct/kernel-sdk'`)
 for expected errors (`NOT_FOUND`, `BAD_REQUEST`, ...). Inputs are Zod 4 schemas; put shared ones in `shared/index.ts`.
 The kernel already refuses requests when your module is not visible to the user (release/switch/`<id>.access`).
 
@@ -308,7 +308,7 @@ own small commit, then provide/consume it. Breaking changes update every consume
 
 ## 9. Slots (putting UI inside other modules' screens)
 
-Contracts in `packages/contracts/src/slots.ts`: `meeting.actions` (`{meeting}`), `person.actions` (`{person: Ref, source?: Ref}`),
+Contracts in `packages/contracts/src/slots.ts`: `person.actions` (`{person: Ref, source?: Ref}`),
 `pipeline.focus.added.followups` (`{person, focus, label, mode:'added'|'detail'}`).
 
 - **Provide**: `defineModuleUi({ slots: { 'person.actions': ({ person, source }) => <Button>+ Prayer request</Button> } })`.
@@ -316,6 +316,40 @@ Contracts in `packages/contracts/src/slots.ts`: `meeting.actions` (`{meeting}`),
 - **Render**: `<Slot name="person.actions" props={{ person: personRef(id), source }} />` (`personRef`, `ref`, `meetingRef` from
   `@hct/kernel-sdk`). Contributions from modules that are not visible to the user or lack `<id>.access` never render.
 - **Add a slot**: append a Zod props schema to `slots.ts`.
+
+## 9b. The house church page (buttons on `/<slug>`)
+
+Every house church has one public link, `/<slug>`: a phone-first page of buttons. Tools publish buttons through the kernel; the kernel decides who sees them.
+
+```ts
+// server: publish from a sweep and on relevant changes (idempotent, upsert by key)
+await ctx.page.publish({ key: 'set:' + id, kind: 'set', ref: ref('songbook.set', id), title, subtitle, section: 'week', meetingId, until });
+await ctx.page.unpublish('set:' + id);
+const mine = await ctx.page.list(); // this tool's items in this house church
+```
+
+- `section` is `'week'` (this week) or `'always'`. `meetingId` ends the item when that meeting ends; `until` ends it at a time. The kernel sweeps expired items.
+- There is no visibility argument. **Everything is members only** until a house church admin switches the tool to Anyone (Admin › Page; one switch per tool id). An item is live only while the tool is switched on for the house church and Live (the developer also sees Develop and Test). Members = signed in AND in this house church.
+- A button opens the bubble `/<slug>/<itemId>`, your `pageItems[kind].Page`. Its server calls use `api.page(kind, opts)`:
+
+```ts
+import { api, PageInput } from '@hct/kernel-sdk';
+export const router = {
+  // input always carries { slug, itemId } (PageInput); the kernel loads the item, works out the viewer and refuses visitors on Members items
+  get: api.page('set').input(PageInput).handler(async ({ context }) => {
+    context.viewer; // { personId: string | null, via: 'session' | 'token' | 'anon', member: boolean }
+    context.item;   // the published item (ref, title, ...)
+    return ...;     // context is also a ModuleContext for that house church: context.tx, context.directory ...
+  }),
+  rsvp: api.page('dinner', { write: true }).input(PageInput.extend({ answer: z.enum(['yes', 'no']) })).handler(...), // needs viewer.personId
+  claim: api.page('dinner', { write: true, guest: true }).input(...).handler(...), // anonymous allowed (when the item is Anyone), 20 writes per IP per 10 min
+};
+```
+
+A viewer is the signed-in session, else a signed link in header `x-link-token` (`ctx.links.create({ action, personId, item })` where `item` is the page item id or its `ref.id`; the token opens only that item, never a Members item of another), else anonymous. A person of another house church is anonymous here. Never trust ids in the input beyond `{ slug, itemId }`; check `viewer.member` yourself for what guests may see (e.g. do not send copyrighted text to non-members).
+
+- UI: `defineModuleUi({ pageItems: { set: { Page: SetPage, Status: SetStatus } } })`. Both get `{ item, slug, viewer, linkToken? }`; `Status` renders the button's second line live (falls back to `item.subtitle`). Call your page procedures with `createModuleApi`, passing `{ slug, itemId: item.id }`; the link token from `?t=` is already sent with every call.
+- Tests: `fakeContext({ page: { viewer, item: { kind: 'set' } } })` then `call(router.get, { slug: 'x', itemId: 'y' }, { context: ctx })`; `ctx.page` is in memory.
 
 ## 10. Settings, Notify, emails, signed links
 
@@ -454,6 +488,7 @@ Passed as `context` to procedures and as `ctx` to providers, sweeps and event ha
 | `ctx.meetings`                                                                              | `get`, `list({from,to,includeCancelled})`, `next()`, `update(id, {title,location,note,kind,startsAt,endsAt})`, `cancel(id,{note,notify})`, `uncancel`, `kinds()`. Never write core tables yourself.                                                                                                                                                                                                        |
 | `ctx.directory`                                                                             | `getPerson(s)`, `listPeople({search,status})`, `searchPeople(q)`, `listGroups()`, `groupMembers(groupIds)` (active people; Everyone = all), `groupsOf(personId)`, `householdOfPerson`, `getHousehold`, `listHouseholds`, `listFieldDefs`, `displayName`; writes (People module): `createPerson`, `updatePerson`, `archivePerson`, `createHousehold`, `updateHousehold` (check permissions yourself first). |
 | `ctx.notes`                                                                                 | `add({personId, body, visibility:'private'\|'leaders'\|'community', source?: Ref})`, `listFor(personId)` (visibility enforced), `update`, `remove`.                                                                                                                                                                                                                                                        |
+| `ctx.page`                                                                                  | `publish(item)`, `unpublish(key)`, `list()`: buttons on the house church page (section 9b).                                                                                                                                                                                                                                                                                                                |
 | `ctx.links`                                                                                 | `create({action, personId, item?, data?}) -> {token,url}`, `verify(token, {action?})`.                                                                                                                                                                                                                                                                                                                     |
 | `ctx.release.mode`                                                                          | `'develop' \| 'test' \| 'live'`: your module's release mode now. In `develop`, hold side effects instead of performing them.                                                                                                                                                                                                                                                                               |
 | `ctx.outbox.hold(kind, payload)`                                                            | `kind` is `'job'` or `'calendar'`; records the would-be side effect in the Dev outbox (e.g. a Calendar write in Develop). `payload.subject` is shown.                                                                                                                                                                                                                                                      |

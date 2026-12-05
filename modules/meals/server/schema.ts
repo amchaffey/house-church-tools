@@ -44,6 +44,8 @@ export const item = table('item', {
   standingKey: text('standing_key'),
   addedBy: uuid('added_by').references(() => person.id, { onDelete: 'set null' }),
   claimedBy: uuid('claimed_by').references(() => person.id, { onDelete: 'set null' }),
+  /** Set instead of `claimedBy` when a guest (not signed in) claimed the item. */
+  guestName: text('guest_name'),
   position: integer('position').notNull().default(0),
 });
 
@@ -63,6 +65,22 @@ export const rsvp = table(
     answeredAt: timestamp('answered_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique('rsvp_meeting_household_uq').on(t.meetingId, t.householdId)],
+);
+
+/** A guest's RSVP (not signed in, no household), kept by name per meeting. They count for food; allergies are never asked. */
+export const guestRsvp = table(
+  'guest_rsvp',
+  {
+    id: id(),
+    communityId: communityId(),
+    meetingId: meetingId(),
+    name: text('name').notNull(),
+    adults: integer('adults').notNull().default(1),
+    kids3Up: integer('kids_3_up').notNull().default(0),
+    kidsUnder3: integer('kids_under_3').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('guest_rsvp_meeting_name_uq').on(t.meetingId, t.name)],
 );
 
 export const dietary = table(

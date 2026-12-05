@@ -1,9 +1,10 @@
-import { ORPCError, api } from '@hct/kernel-sdk';
+import { ORPCError, PageInput, api } from '@hct/kernel-sdk';
 import type { AuthedContext, Db, ModuleContext } from '@hct/kernel-sdk';
 import { and, asc, church, desc, eq, ilike, inArray, isNull, or, sql, uuidv7 } from '@hct/kernel-sdk/db';
 import type { SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { SongInput, normTitle } from '../shared/index.ts';
+import { syncSetPage } from './publish.ts';
 import { setItem, song, songSet } from './schema.ts';
 
 const CROSS = { crossCommunity: true } as const;
@@ -345,6 +346,12 @@ const songs = {
 
 /* ---------------- sets ---------------- */
 
+/**
+ * Public domain songs may be shown to anyone: the copyright line reads "Public domain" (a qualifier may follow, as in "Public domain,
+ * arr. 2001"). It must start with it: "Not public domain" or "Adapted from a public domain text © 2012" stay members only.
+ */
+export const isPublicDomain = (copyright: string | null | undefined) => /^\s*public domain\b/i.test(copyright ?? '');
+
 type SetRow = typeof songSet.$inferSelect;
 
 async function setView(tx: Db, s: SetRow) {
@@ -373,7 +380,7 @@ async function setView(tx: Db, s: SetRow) {
     title: s.title,
     forDate: s.forDate,
     meetingId: s.meetingId,
-    pinned: s.pinned,
+    published: s.published,
     updatedAt: s.updatedAt,
     items,
   };
@@ -405,7 +412,7 @@ const SetPatch = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullish(),
   meetingId: z.string().nullish(),
-  pinned: z.boolean().optional(),
+  published: z.boolean().optional(),
 });
 
 async function applyMeetingLink(ctx: ModuleContext, tx: Db, meetingId: string | null | undefined, selfId?: string) {
@@ -419,14 +426,13 @@ async function applyMeetingLink(ctx: ModuleContext, tx: Db, meetingId: string | 
 const sets = {
   list: api.can('songbook.access').handler(async ({ context }) => {
     return context.tx(async (tx) => {
-      const today = localDate((await readChurch(tx, context)).timezone, context.now());
       const rows = await tx
         .select({
           id: songSet.id,
           title: songSet.title,
           forDate: songSet.forDate,
           meetingId: songSet.meetingId,
-          pinned: songSet.pinned,
+          published: songSet.published,
           updatedAt: songSet.updatedAt,
           count: sql<number>`(select count(*)::int from songbook.set_item i where i.set_id = songbook.song_set.id)`,
           titles: sql<
@@ -435,27 +441,8 @@ const sets = {
         })
         .from(songSet)
         .where(eq(songSet.communityId, context.communityId))
-        .orderBy(desc(songSet.pinned), desc(sql`coalesce(${songSet.forDate}::timestamptz, ${songSet.updatedAt})`));
-      return rows.map((r) => ({ ...r, onTop: r.pinned && (!r.forDate || r.forDate >= today) }));
-    }, CROSS);
-  }),
-
-  /** The set shown at the top of the Songbook (pinned, and not past its date). */
-  top: api.can('songbook.access').handler(async ({ context }) => {
-    return context.tx(async (tx) => {
-      const ch = await readChurch(tx, context);
-      const today = localDate(ch.timezone, context.now());
-      const [s] = await tx
-        .select()
-        .from(songSet)
-        .where(
-          and(
-            eq(songSet.communityId, context.communityId),
-            eq(songSet.pinned, true),
-            or(isNull(songSet.forDate), sql`${songSet.forDate} >= ${today}`),
-          ),
-        );
-      return s ? setView(tx, s) : null;
+        .orderBy(desc(sql`coalesce(${songSet.forDate}::timestamptz, ${songSet.updatedAt})`));
+      return rows;
     }, CROSS);
   }),
 
@@ -468,6 +455,42 @@ const sets = {
         return { s, view: await setView(tx, s) };
       }, CROSS);
       return { ...res.view, canEdit: await canEditSet(context, res.s) };
+    }),
+
+  /**
+   * The set bubble on the house church page. Members get the songs; anyone else gets title, artist, key and the CCLI footer,
+   * and lyrics only for public domain songs. The server never sends a copyrighted body to a non-member.
+   */
+  page: api
+    .page('set')
+    .input(PageInput)
+    .handler(async ({ context }) => {
+      const setId = context.item.ref?.id;
+      if (!setId) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      const member = context.viewer.member;
+      const res = await context.tx(async (tx) => {
+        const [s] = await tx
+          .select()
+          .from(songSet)
+          .where(and(eq(songSet.id, setId), eq(songSet.communityId, context.communityId)));
+        if (!s || !s.published) return null;
+        return { view: await setView(tx, s), church: await readChurch(tx, context) };
+      }, CROSS);
+      if (!res) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      const { view, church } = res;
+      const canChords = member && !!context.viewer.personId && (await context.personCan(context.viewer.personId, 'songbook.sets'));
+      return {
+        id: view.id,
+        title: view.title,
+        forDate: view.forDate,
+        member,
+        canChords,
+        footer: { churchName: church.churchName, licenseNo: church.licenseNo, usageLine: church.usageLine },
+        items: view.items.map(({ body, shared: _shared, unavailable: _u, ...it }) => {
+          const open = member || isPublicDomain(it.copyright);
+          return { ...it, body: open ? body : '', locked: !open };
+        }),
+      };
     }),
 
   create: api
@@ -505,7 +528,7 @@ const sets = {
     }),
 
   update: api.authed.input(SetPatch.extend({ id: z.string() })).handler(async ({ context, input }) => {
-    return context.tx(async (tx) => {
+    const out = await context.tx(async (tx) => {
       const s = await loadSet(context, tx, input.id);
       if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
       const patch: Partial<typeof songSet.$inferInsert> = { updatedBy: context.user.personId, updatedAt: new Date() };
@@ -519,21 +542,12 @@ const sets = {
           if (m) patch.forDate = localDate((await readChurch(tx, context)).timezone, m.startsAt);
         }
       }
-      if (input.pinned !== undefined) {
-        if (!(await context.can('songbook.sets')))
-          throw new ORPCError('FORBIDDEN', { message: 'Only worship leaders can choose the songs at the top' });
-        // serialize pinning per house church so two leaders cannot both end up pinned
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`songbook.pin:${context.communityId}`}))`);
-        if (input.pinned)
-          await tx
-            .update(songSet)
-            .set({ pinned: false })
-            .where(and(eq(songSet.communityId, context.communityId), eq(songSet.pinned, true)));
-        patch.pinned = input.pinned;
-      }
+      if (input.published !== undefined) patch.published = input.published;
       await tx.update(songSet).set(patch).where(eq(songSet.id, s.id));
       return { id: s.id };
     });
+    await syncSetPage(context, out.id); // publish, republish (title, date, meeting) or unpublish
+    return out;
   }),
 
   /** Replace the whole ordered list (the editor autosaves it after every change). */
@@ -545,7 +559,7 @@ const sets = {
       }),
     )
     .handler(async ({ context, input }) => {
-      return context.tx(async (tx) => {
+      const out = await context.tx(async (tx) => {
         const s = await loadSet(context, tx, input.id);
         if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
         // only songs newly added need to be available: a song already in the set may have been archived since
@@ -581,6 +595,8 @@ const sets = {
         await tx.update(songSet).set({ updatedBy: context.user.personId, updatedAt: new Date() }).where(eq(songSet.id, s.id));
         return { count: input.items.length };
       }, CROSS);
+      await syncSetPage(context, input.id); // the page shows the song count and first titles
+      return out;
     }),
 
   delete: api.authed.input(z.object({ id: z.string() })).handler(async ({ context, input }) => {
@@ -589,6 +605,7 @@ const sets = {
       if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
       await tx.delete(songSet).where(eq(songSet.id, s.id));
     });
+    await context.page.unpublish(`set:${input.id}`);
   }),
 
   /** Upcoming meetings a set can link to. Empty when the house church has no meetings. */

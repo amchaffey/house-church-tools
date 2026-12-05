@@ -4,6 +4,7 @@ export * from './events.ts';
 export * from './hues.ts';
 export * from './ids.ts';
 export * from './meeting.ts';
+export * from './page.ts';
 export * from './ref.ts';
 export * from './section.ts';
 export * from './slots.ts';
