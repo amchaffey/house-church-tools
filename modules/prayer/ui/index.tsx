@@ -4,6 +4,7 @@ import { orpc } from './api.ts';
 import { PrayerRequestAction } from './capture.tsx';
 import { Home } from './home.tsx';
 import { PausePage } from './link.tsx';
+import { RequestsPage } from './page.tsx';
 import { PersonPage } from './person.tsx';
 import { Settings } from './settings.tsx';
 
@@ -37,6 +38,7 @@ export default defineModuleUi({
     { key: 'list', label: 'My list', to: '/prayer', icon: List, exact: true },
     { key: 'settings', label: 'Reminders', to: '/prayer/settings', icon: Bell },
   ],
+  pageItems: { requests: { Page: RequestsPage } },
   slots: { 'person.actions': PrayerRequestAction },
   linkPages: { pause: PausePage },
 });

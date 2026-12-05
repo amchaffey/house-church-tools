@@ -1,8 +1,9 @@
-import { ORPCError, api, ref } from '@hct/kernel-sdk';
+import { ORPCError, PageInput, api, ref } from '@hct/kernel-sdk';
 import type { AuthedContext, ModuleContext } from '@hct/kernel-sdk';
 import { and, asc, desc, eq, gte, inArray } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
 import { CreateRequest, IsoDate, ReminderInput } from '../shared/index.ts';
+import { requestsView, syncRequestsPage } from './page.ts';
 import { askedAgo, previewBatches, todayIn } from './schedule.ts';
 import { listEntry, request } from './schema.ts';
 import { computeNext, ensureReminder, getReminder, nextBatch, rotationEntries, saveReminder, toReminderInput } from './service.ts';
@@ -286,6 +287,7 @@ export const router = {
           )
           .returning({ id: request.id }),
       );
+      await syncRequestsPage(ctx);
       return { ids: rows.map((r) => r.id) };
     }),
 
@@ -310,6 +312,7 @@ export const router = {
       const row = await loadRequest(ctx, input.id);
       if (!(await mayEdit(ctx, row.authorId))) throw new ORPCError('FORBIDDEN', { message: 'Only the author can delete this request' });
       await ctx.tx((tx) => tx.delete(request).where(and(eq(request.communityId, ctx.communityId), eq(request.id, input.id))));
+      await syncRequestsPage(ctx);
     }),
 
   /** Anyone can mark a request answered, or close it without an answer. */
@@ -338,6 +341,7 @@ export const router = {
           })
           .where(and(eq(request.communityId, ctx.communityId), eq(request.id, input.id), eq(request.status, 'open'))),
       );
+      await syncRequestsPage(ctx);
     }),
 
   /** Reopen: the author, whoever resolved it, or an admin. The answer note is kept. */
@@ -354,7 +358,53 @@ export const router = {
           .set({ status: 'open', resolvedOn: null, answeredBy: null })
           .where(and(eq(request.communityId, ctx.communityId), eq(request.id, input.id))),
       );
+      await syncRequestsPage(ctx);
     }),
+
+  /** The Prayer requests bubble on the house church page. */
+  page: {
+    list: api
+      .page('requests')
+      .input(PageInput)
+      .handler(async ({ context }) => ({
+        canAdd: context.viewer.member && !!context.viewer.personId,
+        requests: await requestsView(context),
+      })),
+
+    /** Members only: people to pray for (the viewer first, then a directory search). */
+    people: api
+      .page('requests')
+      .input(PageInput.extend({ q: z.string().max(100).default('') }))
+      .handler(async ({ context, input }) => {
+        if (!context.viewer.member) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to do this' });
+        const q = input.q.trim();
+        const found = q ? await context.directory.searchPeople(q, 8) : [];
+        return found.map((p) => ({ id: p.id, name: context.directory.displayName(p) }));
+      }),
+
+    /** Members only: the same request the Prayer tool saves ("for" the viewer unless they pick someone). */
+    add: api
+      .page('requests', { write: true })
+      .input(PageInput.extend({ body: z.string().trim().min(1).max(2000), personId: z.string().optional() }))
+      .handler(async ({ context: ctx, input }) => {
+        const me = ctx.viewer.personId;
+        if (!ctx.viewer.member || !me) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to do this' });
+        const [who] = await ctx.directory.getPeople([input.personId ?? me]);
+        if (!who) throw new ORPCError('NOT_FOUND', { message: 'Nobody found' });
+        const { timezone } = await ctx.community();
+        await ctx.tx((tx) =>
+          tx.insert(request).values({
+            communityId: ctx.communityId,
+            personId: who.id,
+            authorId: me,
+            body: input.body,
+            askedOn: todayIn(timezone, ctx.now()),
+          }),
+        );
+        await syncRequestsPage(ctx);
+        return { ok: true as const };
+      }),
+  },
 
   /** A note about the person, kept in the kernel notes (source = the prayer page). */
   addNote: api
