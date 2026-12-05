@@ -46,7 +46,11 @@ const publicRoutes = [
     getParentRoute: () => rootRoute,
     path: '/h/$slug/$itemId',
     component: PageBubble,
-    validateSearch: (s: Record<string, unknown>): { t?: string } => ({ t: typeof s.t === 'string' ? s.t : undefined }),
+    validateSearch: (s: Record<string, unknown>): { t?: string; answer?: string } => ({
+      t: typeof s.t === 'string' ? s.t : undefined,
+      // an email button's answer (a tool reads it from the address; only the signed link `t` is removed)
+      answer: typeof s.answer === 'string' ? s.answer : undefined,
+    }),
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/forgot-password', component: ForgotPassword }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reset-password', component: ResetPassword }),
