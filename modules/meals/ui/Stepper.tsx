@@ -30,13 +30,13 @@ export function Stepper(p: { label: string; hint?: string; value: number; onChan
 
 export type CountState = { adults: number; kids3Up: number; kidsUnder3: number; guests: number };
 
-export function CountSteppers({ v, set }: { v: CountState; set: (v: CountState) => void }) {
+export function CountSteppers({ v, set, noGuests }: { v: CountState; set: (v: CountState) => void; noGuests?: boolean }) {
   return (
     <div className="divide-y">
       <Stepper label="Adults" value={v.adults} onChange={(adults) => set({ ...v, adults })} />
       <Stepper label="Kids 3 and up" value={v.kids3Up} onChange={(kids3Up) => set({ ...v, kids3Up })} />
       <Stepper label="Kids under 3" hint="Not counted for food" value={v.kidsUnder3} onChange={(kidsUnder3) => set({ ...v, kidsUnder3 })} />
-      <Stepper label="Guests" value={v.guests} onChange={(guests) => set({ ...v, guests })} />
+      {noGuests ? null : <Stepper label="Guests" value={v.guests} onChange={(guests) => set({ ...v, guests })} />}
     </div>
   );
 }

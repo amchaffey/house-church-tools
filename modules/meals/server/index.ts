@@ -2,19 +2,33 @@ import { defineJob, defineModule } from '@hct/kernel-sdk';
 import { and, eq, inArray } from '@hct/kernel-sdk/db';
 import { MealsSettings } from '../shared/index.ts';
 import { rsvpEmail, rsvpReminderEmail } from './emails.tsx';
-import { appUrl, fmtDay, hasMeal, hostOf, mealPath, sendTime, shouldSend } from './lib.ts';
+import { dinnerItem, dinnerKey, syncDinner, themeNameOf } from './core.ts';
+import { appUrl, fmtDay, hasMeal, hostOf, sendTime, shouldSend } from './lib.ts';
 import { router } from './router.ts';
 import * as t from './schema.ts';
 
-/** RSVP email (Monday 9 AM by default) and reminder to households that have not answered (Thursday 9 AM). Idempotent via email_log. */
+/**
+ * From the RSVP time (Monday 9 AM by default) until the meeting ends: the Dinner button on the house church page. At the same time the RSVP
+ * email, and the reminder to households that have not answered (Thursday 9 AM). Idempotent via email_log and ctx.page.publish.
+ */
 const rsvpSweep = defineJob({
   key: 'rsvp-emails',
   sweep: async (ctx, now) => {
     const s = await ctx.settings.get<MealsSettings>();
     const tz = (await ctx.community()).timezone;
-    const meetings = (await ctx.meetings.list({ from: now, to: new Date(now.getTime() + 10 * 86_400_000) })).filter((m) =>
-      hasMeal(s, m.kind),
+    const { pageSlug } = await ctx.community();
+    const upcoming = (await ctx.meetings.list({ from: new Date(now.getTime() - DAY), to: new Date(now.getTime() + 10 * DAY) })).filter(
+      (m) => m.endsAt > now && hasMeal(s, m.kind),
     );
+    // the Dinner button of every meeting due, and none for a meeting that is no longer due
+    const dinners = new Map<string, string>();
+    for (const m of upcoming) {
+      const item = await syncDinner(ctx, m);
+      if (item) dinners.set(m.id, item.id);
+    }
+    for (const i of await ctx.page.list())
+      if (i.key.startsWith('dinner:') && !upcoming.some((m) => dinnerKey(m.id) === i.key)) await ctx.page.unpublish(i.key);
+    const meetings = upcoming.filter((m) => m.startsAt >= now);
     if (!meetings.length) return;
     const households = await ctx.directory.listHouseholds();
     for (const m of meetings) {
@@ -25,16 +39,9 @@ const rsvpSweep = defineJob({
         (await ctx.tx((tx) => tx.select().from(t.rsvp).where(eq(t.rsvp.meetingId, m.id)))).map((r) => r.householdId),
       );
       const log = await ctx.tx((tx) => tx.select().from(t.emailLog).where(eq(t.emailLog.meetingId, m.id)));
-      const [plan] = await ctx.tx((tx) => tx.select().from(t.plan).where(eq(t.plan.meetingId, m.id)));
-      const theme = plan?.themeId
-        ? await ctx.tx((tx) =>
-            tx
-              .select()
-              .from(t.theme)
-              .where(eq(t.theme.id, plan.themeId as string))
-              .then((r) => r[0]?.name ?? null),
-          )
-        : null;
+      const theme = await themeNameOf(ctx, m.id);
+      const dinnerId = dinners.get(m.id);
+      const pageUrl = `${appUrl()}/h/${pageSlug}${dinnerId ? `/${dinnerId}` : ''}`;
       const host = await hostOf(ctx, m.id);
       for (const kind of ['rsvp', 'reminder'] as const) {
         for (const h of households) {
@@ -51,7 +58,11 @@ const rsvpSweep = defineJob({
                 .returning(),
             );
             if (!claimed.length) continue;
-            const link = (answer: 'yes' | 'no') => ctx.links.create({ action: 'rsvp', personId: p.id, item: m.id, data: { answer } }).url;
+            // the signed link opens only this Dinner button, as this person; the answer is preselected, not saved
+            const link = (answer: 'yes' | 'no') =>
+              dinnerId
+                ? `${pageUrl}?t=${ctx.links.create({ action: 'rsvp', personId: p.id, item: dinnerId }).token}&answer=${answer}`
+                : pageUrl;
             await ctx.notify.send(
               kind === 'rsvp' ? 'meals.rsvp' : 'meals.rsvp_reminder',
               { personId: p.id },
@@ -61,7 +72,7 @@ const rsvpSweep = defineJob({
                 host: host?.name ?? null,
                 comingUrl: link('yes'),
                 cantUrl: link('no'),
-                url: `${appUrl()}${mealPath(m.id)}`,
+                url: pageUrl,
               },
             );
           }
@@ -70,6 +81,8 @@ const rsvpSweep = defineJob({
     }
   },
 });
+
+const DAY = 86_400_000;
 
 export default defineModule({
   id: 'meals',
@@ -88,12 +101,23 @@ export default defineModule({
       const s = await ctx.settings.get<MealsSettings>();
       const plans = meetingIds.length ? await ctx.tx((tx) => tx.select().from(t.plan).where(inArray(t.plan.meetingId, meetingIds))) : [];
       const themes = await ctx.tx((tx) => tx.select().from(t.theme));
+      const { pageSlug } = await ctx.community();
       const out = [];
       for (const id of meetingIds) {
         const m = await ctx.meetings.get(id);
         if (!m || m.status === 'cancelled' || !hasMeal(s, m.kind)) continue;
         const name = themes.find((x) => x.id === plans.find((p) => p.meetingId === id)?.themeId)?.name;
-        if (name) out.push({ meetingId: id, key: 'meal', label: 'MEAL', text: name, href: mealPath(id), order: 40 });
+        // the Dinner button once it is on the page (RSVP and sign up there), the house church page before that
+        const item = await dinnerItem(ctx, id);
+        if (name)
+          out.push({
+            meetingId: id,
+            key: 'meal',
+            label: 'MEAL',
+            text: name,
+            href: `/h/${pageSlug}${item ? `/${item.id}` : ''}`,
+            order: 40,
+          });
       }
       return out;
     },
