@@ -43,6 +43,13 @@
       "when": 1796494238345,
       "tag": "0005_songbook_publish",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796495013607,
+      "tag": "0006_meals_guests",
+      "breakpoints": true
     }
   ]
 }

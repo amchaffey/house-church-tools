@@ -1,95 +1,28 @@
-import type { MeetingSummary } from '@hct/contracts';
-import type { Household, ModuleContext } from '@hct/kernel-sdk';
+import type { ModuleContext } from '@hct/kernel-sdk';
 import { ORPCError, api } from '@hct/kernel-sdk';
 import { and, asc, eq, inArray, isNull } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
-import { type Counts, MealsSettings, RsvpInput, ThemeInput, ageOn } from '../shared/index.ts';
-import { fmtDay, hasCommunion, hasMeal, hostOf, isHost } from './lib.ts';
+import { MealsSettings, RsvpInput, ThemeInput } from '../shared/index.ts';
+import {
+  allergiesFor,
+  canRemoveItem,
+  changed,
+  defaultCounts,
+  dinnerItem,
+  ensureMeal,
+  headcount,
+  myHousehold,
+  saveRsvp,
+  settingsOf,
+  syncDinner,
+  themeNameOf,
+  tzOf,
+} from './core.ts';
+import { dinner } from './dinner.ts';
+import { fmtDay, hostOf, isHost } from './lib.ts';
 import * as t from './schema.ts';
 
-const settingsOf = (ctx: ModuleContext) => ctx.settings.get<MealsSettings>();
-const tzOf = async (ctx: ModuleContext) => (await ctx.community()).timezone;
-const changed = (ctx: ModuleContext, meetingId: string, reason: string) =>
-  ctx.tx((tx) => ctx.events.publish(tx, 'meeting.changed', { meetingIds: [meetingId], reason }));
-
-/** The meeting, if it has a meal. Creates the plan row and the standing communion items the first time. */
-export async function ensureMeal(ctx: ModuleContext, meetingId: string): Promise<MeetingSummary | null> {
-  const m = await ctx.meetings.get(meetingId);
-  const s = await settingsOf(ctx);
-  if (!m || m.status === 'cancelled' || !hasMeal(s, m.kind)) return null;
-  await ctx.tx(async (tx) => {
-    await tx.insert(t.plan).values({ communityId: ctx.communityId, meetingId }).onConflictDoNothing();
-    if (!hasCommunion(s, m.kind)) return;
-    const have = await tx.select().from(t.item).where(eq(t.item.meetingId, meetingId));
-    for (const [i, c] of s.communion.entries()) {
-      if (have.some((x) => x.standingKey === c.key)) continue;
-      await tx
-        .insert(t.item)
-        .values({ communityId: ctx.communityId, meetingId, label: c.label, standingKey: c.key, claimedBy: c.defaultPersonId, position: i });
-    }
-  });
-  return m;
-}
-
-/** Counts a household would send by default, from birthdays on the meeting date. */
-function defaultCounts(h: Household, people: Map<string, { birthday: string | null }>, on: Date, tz: string): Counts {
-  let adults = 0;
-  let kids3Up = 0;
-  let kidsUnder3 = 0;
-  for (const m of h.members) {
-    if (m.role === 'adult') adults++;
-    else {
-      const b = people.get(m.personId)?.birthday;
-      if (b && ageOn(b, on, tz) < 3) kidsUnder3++;
-      else kids3Up++;
-    }
-  }
-  return { adults, kids3Up, kidsUnder3, guests: 0 };
-}
-
-async function headcount(ctx: ModuleContext, meetingId: string) {
-  const rows = await ctx.tx((tx) => tx.select().from(t.rsvp).where(eq(t.rsvp.meetingId, meetingId)));
-  const yes = rows.filter((r) => r.answer === 'yes');
-  const households = await ctx.directory.listHouseholds();
-  const answered = new Set(rows.map((r) => r.householdId));
-  const sum = (k: 'adults' | 'kids3Up' | 'kidsUnder3' | 'guests') => yes.reduce((n, r) => n + r[k], 0);
-  const adults = sum('adults');
-  const kids3Up = sum('kids3Up');
-  const guests = sum('guests');
-  return {
-    food: adults + kids3Up + guests,
-    adults,
-    kids3Up,
-    kidsUnder3: sum('kidsUnder3'),
-    guests,
-    coming: yes.length,
-    declined: rows.length - yes.length,
-    noReply: households.filter((h) => !answered.has(h.id) && h.members.some((m) => m.role === 'adult')).map((h) => h.name),
-    comingHouseholds: yes.map((r) => r.householdId),
-  };
-}
-
-async function allergiesFor(ctx: ModuleContext, householdIds: string[]) {
-  if (!householdIds.length) return [];
-  const households = (await ctx.directory.listHouseholds()).filter((h) => householdIds.includes(h.id));
-  const ids = households.flatMap((h) => h.members.map((m) => m.personId));
-  const [people, rows] = await Promise.all([
-    ctx.directory.getPeople(ids),
-    ids.length ? ctx.tx((tx) => tx.select().from(t.dietary).where(inArray(t.dietary.personId, ids))) : [],
-  ]);
-  const name = new Map(people.map((p) => [p.id, p.firstName] as const));
-  const by = new Map<string, string[]>();
-  const notes: { name: string; note: string }[] = [];
-  for (const r of rows) {
-    for (const a of r.allergies) by.set(a, [...(by.get(a) ?? []), name.get(r.personId) ?? 'Someone']);
-    if (r.note) notes.push({ name: name.get(r.personId) ?? 'Someone', note: r.note });
-  }
-  return { groups: [...by.entries()].map(([allergy, names]) => ({ allergy, names })), notes };
-}
-
-async function myHousehold(ctx: ModuleContext, personId: string) {
-  return ctx.directory.householdOfPerson(personId);
-}
+export { canRemoveItem, ensureMeal };
 
 async function lastServed(ctx: ModuleContext) {
   const plans = await ctx.tx((tx) => tx.select().from(t.plan));
@@ -122,46 +55,17 @@ export const router = {
       .handler(({ context, input }) => context.settings.set(input)),
   },
 
-  month: api
-    .can('meals.access')
-    .input(z.object({ from: z.date().optional(), to: z.date().optional() }).default({}))
-    .handler(async ({ context, input }) => {
-      const s = await settingsOf(context);
-      const tz = await tzOf(context);
-      const now = context.now();
-      const from = input.from ?? new Date(now.getTime() - 6 * 3_600_000);
-      const to = input.to ?? new Date(from.getTime() + 35 * 86_400_000);
-      const meetings = (await context.meetings.list({ from, to })).filter((m) => hasMeal(s, m.kind));
-      const ids = meetings.map((m) => m.id);
-      const [plans, items, rsvps, themes] = await Promise.all([
-        ids.length ? context.tx((tx) => tx.select().from(t.plan).where(inArray(t.plan.meetingId, ids))) : [],
-        ids.length ? context.tx((tx) => tx.select().from(t.item).where(inArray(t.item.meetingId, ids))) : [],
-        ids.length ? context.tx((tx) => tx.select().from(t.rsvp).where(inArray(t.rsvp.meetingId, ids))) : [],
-        context.tx((tx) => tx.select().from(t.theme)),
-      ]);
-      const me = context.user.personId;
-      const hh = await myHousehold(context, me);
-      const out = [];
-      for (const m of meetings) {
-        const mi = items.filter((i) => i.meetingId === m.id);
-        const host = await hostOf(context, m.id);
-        const rs = rsvps.filter((r) => r.meetingId === m.id && r.answer === 'yes');
-        const mine = rsvps.find((r) => r.meetingId === m.id && r.householdId === hh?.id);
-        out.push({
-          id: m.id,
-          day: fmtDay(m.startsAt, tz),
-          startsAt: m.startsAt,
-          host: host?.name ?? null,
-          theme: themes.find((x) => x.id === plans.find((p) => p.meetingId === m.id)?.themeId)?.name ?? null,
-          headcount: rs.reduce((n, r) => n + r.adults + r.kids3Up + r.guests, 0),
-          itemsClaimed: mi.filter((i) => i.claimedBy).length,
-          itemsTotal: mi.length,
-          myAnswer: mine?.answer ?? null,
-          myClaims: mi.filter((i) => i.claimedBy === me).length,
-        });
-      }
-      return out;
-    }),
+  /** The next meeting with a meal (the tile's status line). */
+  next: api.can('meals.access').handler(async ({ context }) => {
+    const s = await settingsOf(context);
+    const tz = await tzOf(context);
+    const m = (await context.meetings.list({ from: new Date(context.now().getTime() - 6 * 3_600_000) })).find((x) =>
+      s.mealKinds.includes(x.kind),
+    );
+    if (!m) return null;
+    const [theme, hc] = await Promise.all([themeNameOf(context, m.id), headcount(context, m.id)]);
+    return { id: m.id, day: fmtDay(m.startsAt, tz), theme, headcount: hc.food };
+  }),
 
   meal: api
     .can('meals.access')
@@ -230,6 +134,7 @@ export const router = {
         rsvp: my ? { answer: my.answer, adults: my.adults, kids3Up: my.kids3Up, kidsUnder3: my.kidsUnder3, guests: my.guests } : null,
         defaults: hh ? defaultCounts(hh, people, m.startsAt, tz) : { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 },
         headcount: hc,
+        dinnerPath: await dinnerPath(context, m.id),
         allergies: await allergiesFor(context, hc.comingHouseholds),
         items: items.map((i) => ({
           id: i.id,
@@ -237,7 +142,11 @@ export const router = {
           tags: i.tags,
           standing: !!i.standingKey,
           addedByMe: i.addedBy === me,
-          claimedBy: i.claimedBy ? { personId: i.claimedBy, label: hhName(i.claimedBy), mine: mineClaimIds.has(i.claimedBy) } : null,
+          claimedBy: i.claimedBy
+            ? { personId: i.claimedBy, label: hhName(i.claimedBy), mine: mineClaimIds.has(i.claimedBy), guest: false }
+            : i.guestName
+              ? { personId: null, label: `${i.guestName} (guest)`, mine: false, guest: true }
+              : null,
         })),
         canManage: manage,
       };
@@ -267,6 +176,7 @@ export const router = {
                 .insert(t.item)
                 .values({ communityId: context.communityId, meetingId: m.id, label: x.label, tags: x.tags, position: 100 + n });
         });
+        await syncDinner(context, m);
         await changed(context, m.id, 'Meal theme chosen');
       }),
     list: api.can('meals.manage').handler(async ({ context }) => {
@@ -316,7 +226,14 @@ export const router = {
           tx
             .update(t.item)
             .set({ claimedBy: context.user.personId })
-            .where(and(eq(t.item.id, input.itemId), eq(t.item.communityId, context.communityId), isNull(t.item.claimedBy)))
+            .where(
+              and(
+                eq(t.item.id, input.itemId),
+                eq(t.item.communityId, context.communityId),
+                isNull(t.item.claimedBy),
+                isNull(t.item.guestName),
+              ),
+            )
             .returning(),
         );
         if (!rows.length) throw new ORPCError('CONFLICT', { message: 'Someone else just claimed this' });
@@ -326,7 +243,13 @@ export const router = {
       .input(z.object({ itemId: z.string() }))
       .handler(async ({ context, input }) => {
         const [it] = await context.tx((tx) => tx.select().from(t.item).where(eq(t.item.id, input.itemId)));
-        if (!it?.claimedBy) return;
+        if (!it || (!it.claimedBy && !it.guestName)) return;
+        if (!it.claimedBy) {
+          if (!(await context.can('meals.manage')))
+            throw new ORPCError('FORBIDDEN', { message: 'Only the meal coordinator can remove a guest claim' });
+          await context.tx((tx) => tx.update(t.item).set({ guestName: null }).where(eq(t.item.id, input.itemId)));
+          return;
+        }
         const hh = await myHousehold(context, context.user.personId);
         const sameHousehold = !!hh?.members.some((x) => x.personId === it.claimedBy);
         if (it.claimedBy !== context.user.personId && !sameHousehold && !(await context.can('meals.manage')))
@@ -371,26 +294,6 @@ export const router = {
   },
 
   rsvp: {
-    mine: api
-      .can('meals.access')
-      .input(z.object({ meetingId: z.string() }))
-      .handler(async ({ context, input }) => {
-        const m = await context.meetings.get(input.meetingId);
-        const s = await settingsOf(context);
-        if (!m || m.status === 'cancelled' || !hasMeal(s, m.kind)) return { hasMeal: false as const };
-        const hh = await myHousehold(context, context.user.personId);
-        const row = hh
-          ? await context
-              .tx((tx) =>
-                tx
-                  .select()
-                  .from(t.rsvp)
-                  .where(and(eq(t.rsvp.meetingId, m.id), eq(t.rsvp.householdId, hh.id))),
-              )
-              .then((r) => r[0] ?? null)
-          : null;
-        return { hasMeal: true as const, hasHousehold: !!hh, answer: row?.answer ?? null };
-      }),
     set: api
       .can('meals.access')
       .input(RsvpInput.extend({ meetingId: z.string() }))
@@ -401,54 +304,25 @@ export const router = {
       }),
   },
 
-  link: {
-    rsvpInfo: api.link('rsvp').handler(async ({ context }) => {
-      const meetingId = context.link.item ?? '';
-      const m = await context.meetings.get(meetingId);
-      const s = await settingsOf(context);
-      if (!m || !hasMeal(s, m.kind)) return { found: false as const };
-      const hh = await myHousehold(context, context.link.personId);
-      const people = new Map((await context.directory.getPeople(hh?.members.map((x) => x.personId) ?? [])).map((p) => [p.id, p] as const));
-      const row = hh
-        ? await context
-            .tx((tx) =>
-              tx
-                .select()
-                .from(t.rsvp)
-                .where(and(eq(t.rsvp.meetingId, m.id), eq(t.rsvp.householdId, hh.id))),
-            )
-            .then((r) => r[0] ?? null)
-        : null;
-      const items = await context.tx((tx) => tx.select().from(t.item).where(eq(t.item.meetingId, m.id)));
-      return {
-        found: true as const,
-        meetingId: m.id,
-        day: fmtDay(m.startsAt, await tzOf(context)),
-        past: m.startsAt < context.now(),
-        cancelled: m.status === 'cancelled',
-        household: hh?.name ?? null,
-        answer: (context.link.data?.answer as 'yes' | 'no' | undefined) ?? null,
-        current: row
-          ? { answer: row.answer, adults: row.adults, kids3Up: row.kids3Up, kidsUnder3: row.kidsUnder3, guests: row.guests }
-          : null,
-        defaults: hh ? defaultCounts(hh, people, m.startsAt, await tzOf(context)) : { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 },
-        openItems: items.filter((i) => !i.claimedBy).map((i) => i.label),
-        headcount: (await headcount(context, m.id)).food,
-      };
-    }),
-    rsvp: api
-      .link('rsvp')
-      .input(RsvpInput)
+  guest: {
+    /** The meal coordinator (or an admin) removes a guest's RSVP, and the claims that guest made. */
+    remove: api
+      .can('meals.manage')
+      .input(z.object({ id: z.string() }))
       .handler(async ({ context, input }) => {
-        const meetingId = context.link.item ?? '';
-        const m = await context.meetings.get(meetingId);
-        if (!m || m.startsAt < context.now()) throw new ORPCError('BAD_REQUEST', { message: 'That meeting has already started' });
-        const hh = await myHousehold(context, context.link.personId);
-        if (!hh) throw new ORPCError('BAD_REQUEST', { message: 'No household found' });
-        await saveRsvp(context, meetingId, hh, context.link.personId, input);
-        return { ok: true as const };
+        await context.tx(async (tx) => {
+          const [g] = await tx.select().from(t.guestRsvp).where(eq(t.guestRsvp.id, input.id));
+          if (!g) return;
+          await tx.delete(t.guestRsvp).where(eq(t.guestRsvp.id, g.id));
+          await tx
+            .update(t.item)
+            .set({ guestName: null })
+            .where(and(eq(t.item.meetingId, g.meetingId), eq(t.item.guestName, g.name)));
+        });
       }),
   },
+
+  dinner,
 
   dietary: {
     household: api
@@ -503,29 +377,8 @@ export const router = {
   },
 };
 
-async function saveRsvp(ctx: ModuleContext, meetingId: string, hh: Household, personId: string, input: Counts & { answer: 'yes' | 'no' }) {
-  if (input.answer === 'yes' && input.adults + input.kids3Up + input.kidsUnder3 + input.guests === 0)
-    throw new ORPCError('BAD_REQUEST', { message: "Add at least one person, or choose Can't make it" });
-  if (!(await ensureMeal(ctx, meetingId))) throw new ORPCError('NOT_FOUND', { message: 'This meeting has no meal' });
-  const counts =
-    input.answer === 'yes'
-      ? { adults: input.adults, kids3Up: input.kids3Up, kidsUnder3: input.kidsUnder3, guests: input.guests }
-      : { adults: 0, kids3Up: 0, kidsUnder3: 0, guests: 0 };
-  await ctx.tx((tx) =>
-    tx
-      .insert(t.rsvp)
-      .values({ communityId: ctx.communityId, meetingId, householdId: hh.id, answer: input.answer, ...counts, answeredBy: personId })
-      .onConflictDoUpdate({
-        target: [t.rsvp.meetingId, t.rsvp.householdId],
-        set: { answer: input.answer, ...counts, answeredBy: personId, answeredAt: ctx.now() },
-      }),
-  );
+async function dinnerPath(ctx: ModuleContext, meetingId: string) {
+  const item = await dinnerItem(ctx, meetingId);
+  const { pageSlug } = await ctx.community();
+  return item ? `/h/${pageSlug}/${item.id}` : null;
 }
-
-/** Only the host, the meal coordinator or the person who added an item can delete it; standing communion items are edited in settings. */
-export function canRemoveItem(item: { addedBy: string | null; standing: boolean }, me: string, host: boolean, manage: boolean) {
-  if (item.standing) return false;
-  return manage || host || item.addedBy === me;
-}
-
-export { allergiesFor, headcount };

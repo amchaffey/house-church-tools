@@ -337,8 +337,8 @@ export interface ModuleContext {
   pageOnly?: boolean;
   jobs: JobsService;
   events: EventsService;
-  /** The house church: name and IANA time zone (e.g. 'America/Chicago'). */
-  community(): Promise<{ id: string; name: string; timezone: string }>;
+  /** The house church: name, IANA time zone (e.g. 'America/Chicago') and the address of its page (`/h/<pageSlug>`). */
+  community(): Promise<{ id: string; name: string; timezone: string; pageSlug: string }>;
   now(): Date;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void; error(...a: unknown[]): void };
 }

@@ -16,7 +16,7 @@ import { bubblePath, recallLinkToken, rememberLinkToken } from './util.ts';
  */
 export function PageBubble() {
   const { slug, itemId } = useParams({ strict: false }) as { slug: string; itemId: string };
-  const search = useSearch({ strict: false }) as { t?: string };
+  const search = useSearch({ strict: false }) as { t?: string; answer?: string };
   const navigate = useNavigate();
   const fromUrl = typeof search.t === 'string' && search.t ? search.t : undefined;
   const token = fromUrl ?? recallLinkToken(itemId);
@@ -25,8 +25,8 @@ export function PageBubble() {
   useEffect(() => {
     if (!fromUrl) return;
     rememberLinkToken(itemId, fromUrl);
-    navigate({ to: '/h/$slug/$itemId', params: { slug, itemId }, search: {}, replace: true });
-  }, [fromUrl, itemId, slug, navigate]);
+    navigate({ to: '/h/$slug/$itemId', params: { slug, itemId }, search: search.answer ? { answer: search.answer } : {}, replace: true });
+  }, [fromUrl, itemId, slug, navigate, search.answer]);
   useEffect(() => () => setLinkToken(null), []);
 
   const q = useQuery({

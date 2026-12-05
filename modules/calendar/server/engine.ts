@@ -26,7 +26,8 @@ export async function loadDesired(ctx: ModuleContext, settings: CalendarSettings
   const ids = meetings.map((m) => m.id);
   const fragments = ids.length ? ((await ctx.capabilities.callAll('meeting.fragments', { meetingIds: ids })) as Fragment[]) : [];
   const provider = (await ctx.capabilities.callAll('calendar.events', { range: { from: now, to } })) as ProviderEvent[];
-  return { desired: buildDesired({ mode, settings, meetings, fragments, provider, now, appUrl: appUrl() }), fragments, provider };
+  const pageUrl = `${appUrl()}/h/${(await ctx.community()).pageSlug}`;
+  return { desired: buildDesired({ mode, settings, meetings, fragments, provider, now, appUrl: appUrl(), pageUrl }), fragments, provider };
 }
 
 const dbStore = (ctx: ModuleContext): Store => ({
@@ -71,7 +72,13 @@ function missingResolver(ctx: ModuleContext, settings: CalendarSettings, mode: M
       if (!m) return 'remove';
       if (m.endsAt < ctx.now()) return null;
       const frs = (await ctx.capabilities.callAll('meeting.fragments', { meetingIds: [id] })) as Fragment[];
-      const e = meetingEvent(m, frs.length ? frs : fragments.filter((f) => f.meetingId === id), settings, appUrl());
+      const e = meetingEvent(
+        m,
+        frs.length ? frs : fragments.filter((f) => f.meetingId === id),
+        settings,
+        appUrl(),
+        `${appUrl()}/h/${(await ctx.community()).pageSlug}`,
+      );
       const calendarId = mode === 'test' ? settings.trialCalendarId : (settings.targetCalendarId ?? settings.trialCalendarId);
       return {
         key: row.key,

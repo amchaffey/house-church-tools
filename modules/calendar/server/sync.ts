@@ -50,14 +50,16 @@ export function describe(fragments: Fragment[], order: CalendarSettings['fragmen
     .join('\n');
 }
 
-export function meetingEvent(m: MeetingSummary, fragments: Fragment[], s: CalendarSettings, appUrl: string) {
+/** `pageUrl`: the house church page; every event description ends with it. */
+export function meetingEvent(m: MeetingSummary, fragments: Fragment[], s: CalendarSettings, appUrl: string, pageUrl?: string) {
   if (m.status === 'cancelled') {
     return { title: `No House Church${m.note ? `: ${m.note}` : ''}`, location: null, description: null };
   }
   return {
     title: s.titleRule === 'meeting' && m.title ? m.title : s.title,
     location: m.location,
-    description: describe(fragments, s.fragments, appUrl) || null,
+    description:
+      [describe(fragments, s.fragments, appUrl), pageUrl ? `House church page: ${pageUrl}` : ''].filter(Boolean).join('\n\n') || null,
   };
 }
 
@@ -76,6 +78,7 @@ export function buildDesired(input: {
   provider: ProviderEvent[];
   now: Date;
   appUrl: string;
+  pageUrl?: string;
 }): Desired[] {
   const out: Desired[] = [];
   const meetingRoute = route(input.mode, input.settings);
@@ -86,6 +89,7 @@ export function buildDesired(input: {
       input.fragments.filter((f) => f.meetingId === m.id),
       input.settings,
       input.appUrl,
+      input.pageUrl,
     );
     out.push({
       key: `meeting:${m.id}`,

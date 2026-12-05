@@ -24,7 +24,7 @@ const body = (p: z.infer<typeof props>, opening: string, community: string, clos
       Can't make it
     </EmailButton>
     <EmailText>
-      {closing} <a href={p.url}>Open the meal page</a>.
+      {closing} <a href={p.url}>Open the dinner page</a>.
     </EmailText>
   </EmailShell>
 );
