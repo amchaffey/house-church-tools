@@ -9,7 +9,7 @@ export function usePageHead(slug: string, title: string) {
     document.head.append(robots);
     const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
     const original = manifest?.getAttribute('href');
-    manifest?.setAttribute('href', `/api/h/${slug}/manifest.webmanifest`);
+    manifest?.setAttribute('href', `/api/page/${slug}/manifest.webmanifest`);
     const oldTitle = document.title;
     document.title = title;
     return () => {

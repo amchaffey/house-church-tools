@@ -1,4 +1,4 @@
-import type { MeetingSummary } from '@hct/contracts';
+import { type MeetingSummary, pagePath } from '@hct/contracts';
 import { useCapability, useMe } from '@hct/kernel-sdk/client';
 import { Button, UiLink, cn, toast } from '@hct/ui';
 import { Copy, MapPin } from 'lucide-react';
@@ -67,10 +67,10 @@ export function MeetingCard(props: { meeting: MeetingSummary; tz: string; title:
 
 /** Where members and guests go: the house church page. */
 function PageLinks({ slug }: { slug: string }) {
-  const url = `${window.location.origin}/h/${slug}`;
+  const url = `${window.location.origin}${pagePath(slug)}`;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
-      <UiLink to={`/h/${slug}`} className="text-primary hover:underline">
+      <UiLink to={pagePath(slug)} className="text-primary hover:underline">
         Open the house church page
       </UiLink>
       <Button

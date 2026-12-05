@@ -1,4 +1,4 @@
-import type { PageItem, PageViewer } from '@hct/contracts';
+import { type PageItem, type PageViewer, bubblePath, pagePath } from '@hct/contracts';
 import { Button, ThemeToggle, ToolIcon, cn } from '@hct/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
@@ -9,7 +9,7 @@ import { HALO } from '../dashboard/halo.ts';
 import { fmt } from '../dashboard/MeetingCard.tsx';
 import { authClient, kernel } from '../lib.ts';
 import { moduleUis } from '../modules.ts';
-import { bubblePath, mapsSearchUrl, pagePath } from './util.ts';
+import { mapsSearchUrl } from './util.ts';
 import { usePageHead } from './usePageHead.ts';
 
 type PageData = Awaited<ReturnType<typeof kernel.page.get>>;
@@ -20,7 +20,22 @@ const card = 'rounded-lg border bg-card';
 
 export const usePageData = (slug: string) => useQuery({ queryKey: ['page', slug], queryFn: () => kernel.page.get({ slug }), retry: false });
 
-/** `/h/<slug>`: the house church page. Public: works signed out (a visitor sees what the admin switched to Anyone). */
+/** Shown for an address that is not a house church page (and for a slug the app itself uses). */
+export function NoPage() {
+  return (
+    <Frame>
+      <div className={cn(card, 'mt-24 grid gap-3 p-5 text-center')}>
+        <h1 className="text-[20px]">No house church page at this address</h1>
+        <p className="text-muted-foreground">Check the address, or ask the person who shared it with you.</p>
+        <Link to="/" className="text-primary hover:underline">
+          Go to the app
+        </Link>
+      </div>
+    </Frame>
+  );
+}
+
+/** `/<slug>`: the house church page. Public: works signed out (a visitor sees what the admin switched to Anyone). */
 export function HouseChurchPage() {
   const { slug } = useParams({ strict: false }) as { slug: string };
   const q = usePageData(slug);
@@ -31,15 +46,7 @@ export function HouseChurchPage() {
         <div className="mt-24 h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
       </Frame>
     );
-  if (q.isError || !q.data)
-    return (
-      <Frame>
-        <div className={cn(card, 'mt-24 grid gap-3 p-5 text-center')}>
-          <h1 className="text-[20px]">We can't find this page</h1>
-          <p className="text-muted-foreground">Check the address, or ask the person who shared it with you.</p>
-        </div>
-      </Frame>
-    );
+  if (q.isError || !q.data) return <NoPage />;
   const { community, viewer, meeting, items } = q.data;
   const week = items.filter((i) => i.section === 'week');
   const always = items.filter((i) => i.section === 'always');
@@ -187,7 +194,7 @@ function Row(props: { item: Item; slug: string; viewer: PageViewer }) {
       </a>
     );
   return (
-    <Link to="/h/$slug/$itemId" params={{ slug, itemId: item.id }} className={rowClass}>
+    <Link to="/$slug/$itemId" params={{ slug, itemId: item.id }} className={rowClass}>
       {body}
     </Link>
   );

@@ -1,3 +1,4 @@
+import { pagePath } from '@hct/contracts';
 import { Download, ExternalLink, GripVertical, Link2, Plus, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Dialog, DialogContent, Input, Label, PageHeader, Textarea, ToolIcon, cn, toast } from '@hct/ui';
@@ -55,7 +56,7 @@ export function PageAdmin() {
       </AdminFrame>
     );
   const d = q.data;
-  const url = `${window.location.origin}/h/${d.slug}`;
+  const url = `${window.location.origin}${pagePath(d.slug)}`;
   return (
     <AdminFrame page>
       <PageHeader
@@ -63,7 +64,7 @@ export function PageAdmin() {
         description="Tools put their own buttons on the page. Everything is members only until you switch it to Anyone."
         action={
           <Button variant="outline" asChild>
-            <a href={`/h/${d.slug}`} target="_blank" rel="noopener noreferrer">
+            <a href={pagePath(d.slug)} target="_blank" rel="noopener noreferrer">
               <ExternalLink /> Open page
             </a>
           </Button>

@@ -40,7 +40,7 @@ import {
 import { ORPCError, os } from '@orpc/server';
 import { z } from 'zod';
 import { loadGrants } from './access.ts';
-import { createCommunity } from './communities.ts';
+import { assertPageSlugAvailable, createCommunity } from './communities.ts';
 import { replanAfterPatternChange } from './meetings.ts';
 import {
   PAGE_GROUP_LABELS,
@@ -331,7 +331,7 @@ export const kernelRouter = {
   },
 
   /**
-   * One item for a bubble (`/h/<slug>/<itemId>`), public. With a signed link token (`?t=` on the bubble URL) the viewer is the
+   * One item for a bubble (`/<slug>/<itemId>`), public. With a signed link token (`?t=` on the bubble URL) the viewer is the
    * link's person for this item only. `locked` = the viewer may not see it yet (sign in); then only the title is returned.
    */
   pageItem: {
@@ -893,7 +893,7 @@ export const kernelRouter = {
       .input(
         z.object({
           name: z.string().min(1),
-          /** Address of the house church page; set here and read-only afterwards. Left out: made from the name. */
+          /** Address of the house church page. Left out: made from the name. */
           slug: PageSlug.optional(),
           modules: z.array(z.string()).default([]),
           admins: z.array(z.object({ firstName: z.string(), lastName: z.string(), email: z.email() })).default([]),
@@ -906,6 +906,15 @@ export const kernelRouter = {
         for (const pid of r.adminPersonIds) await sendInvite(context.kernel, pid);
         return r;
       }),
+    /** Changes the address of a house church's page. Old links and printed QR codes stop working. Same checks as when adding. */
+    setPageSlug: churchAdmin.input(z.object({ id: z.string(), slug: PageSlug })).handler(async ({ context, input }) => {
+      const { db, registry } = context.kernel;
+      const [c] = await db.select({ id: community.id }).from(community).where(eq(community.id, input.id));
+      if (!c) throw new ORPCError('NOT_FOUND', { message: 'House church not found' });
+      await assertPageSlugAvailable(db, registry, input.slug, c.id);
+      await db.update(community).set({ pageSlug: input.slug }).where(eq(community.id, c.id));
+      return { slug: input.slug };
+    }),
     setArchived: churchAdmin.input(z.object({ id: z.string(), archived: z.boolean() })).handler(async ({ context, input }) => {
       await context.kernel.db
         .update(community)

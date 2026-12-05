@@ -15,7 +15,7 @@ export interface Me {
     personId: string;
     communityId: string | null;
     communityName: string | null;
-    /** Address of the house church page (/h/<slug>). */
+    /** Address of the house church page (/<slug>). */
     pageSlug: string | null;
     /** Holds any tool permission beyond the Everyone group's defaults: opens on the dashboard instead of the house church page. */
     hasTools: boolean;
@@ -56,7 +56,7 @@ export interface ModuleUi {
   linkPages?: Record<string, ComponentType<LinkPageProps>>;
   /**
    * What a button your tool published to the house church page (`ctx.page.publish({ kind })`) opens. `Page` is the bubble at
-   * /h/<slug>/<itemId>; `Status` (optional) renders the button's second line live (falls back to `item.subtitle`).
+   * /<slug>/<itemId>; `Status` (optional) renders the button's second line live (falls back to `item.subtitle`).
    * Bubbles call your `api.page(kind)` procedures through `createModuleApi`, passing `{ slug, itemId }`.
    */
   pageItems?: Record<string, { Page: ComponentType<PageItemProps>; Status?: ComponentType<PageItemProps> }>;

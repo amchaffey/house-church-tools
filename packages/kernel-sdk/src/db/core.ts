@@ -53,7 +53,7 @@ export const community = core.table('community', {
   patternEnd: date('pattern_end', { mode: 'string' }),
   glassSeed: integer('glass_seed').notNull().default(1),
   glassEnabled: boolean('glass_enabled').notNull().default(true),
-  /** The house church page lives at /h/<pageSlug>. Set when the house church is created, read-only afterwards. */
+  /** The house church page lives at /<pageSlug>. Set when the house church is created; a church admin can change it later. */
   pageSlug: text('page_slug').notNull().unique(),
   pageVerse: text('page_verse').notNull().default(''),
   /** Item group key (module id, `core.meeting`, `link:<id>`) -> who sees it. A missing key means members only. */

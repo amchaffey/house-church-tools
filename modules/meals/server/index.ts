@@ -1,4 +1,5 @@
 import { defineJob, defineModule } from '@hct/kernel-sdk';
+import { bubblePath, pagePath } from '@hct/contracts';
 import { and, eq, inArray } from '@hct/kernel-sdk/db';
 import { MealsSettings } from '../shared/index.ts';
 import { rsvpEmail, rsvpReminderEmail } from './emails.tsx';
@@ -41,7 +42,7 @@ const rsvpSweep = defineJob({
       const log = await ctx.tx((tx) => tx.select().from(t.emailLog).where(eq(t.emailLog.meetingId, m.id)));
       const theme = await themeNameOf(ctx, m.id);
       const dinnerId = dinners.get(m.id);
-      const pageUrl = `${appUrl()}/h/${pageSlug}${dinnerId ? `/${dinnerId}` : ''}`;
+      const pageUrl = `${appUrl()}${dinnerId ? bubblePath(pageSlug, dinnerId) : pagePath(pageSlug)}`;
       const host = await hostOf(ctx, m.id);
       for (const kind of ['rsvp', 'reminder'] as const) {
         for (const h of households) {
@@ -115,7 +116,7 @@ export default defineModule({
             key: 'meal',
             label: 'MEAL',
             text: name,
-            href: `/h/${pageSlug}${item ? `/${item.id}` : ''}`,
+            href: item ? bubblePath(pageSlug, item.id) : pagePath(pageSlug),
             order: 40,
           });
       }

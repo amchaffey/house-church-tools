@@ -1,11 +1,12 @@
 import { timingSafeEqual } from 'node:crypto';
 import { type Kernel, kernelRouter } from '@hct/kernel';
-import { evaluateCan } from '@hct/contracts';
+import { evaluateCan, pagePath, reservedSlugs } from '@hct/contracts';
 import { effectiveMode, loadGrants } from '@hct/kernel';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
 import type { MiddlewareHandler } from 'hono';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { sql } from 'drizzle-orm';
 import { community, eq, person } from '@hct/kernel-sdk/db';
 
@@ -17,13 +18,17 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
   const app = new Hono();
   const prod = kernel.env.NODE_ENV === 'production';
 
+  const reserved = reservedSlugs(kernel.registry.ids());
+
   app.use('*', async (c, next) => {
     await next();
     const h = c.res.headers;
     h.set('X-Content-Type-Options', 'nosniff');
     h.set('X-Frame-Options', 'DENY');
     h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-    if (c.req.path.startsWith('/h/')) h.set('X-Robots-Tag', 'noindex');
+    // Anything HTML the app itself does not own (the SPA fallback for /<slug> and /<slug>/<itemId>) is a house church page.
+    const first = c.req.path.split('/')[1] ?? '';
+    if (first && !reserved.has(first) && h.get('Content-Type')?.startsWith('text/html')) h.set('X-Robots-Tag', 'noindex');
     h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     h.set(
       'Content-Security-Policy',
@@ -55,7 +60,7 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
   });
 
   // Installing from a house church page opens that page: its own manifest (the page links to it).
-  app.get('/api/h/:slug/manifest.webmanifest', async (c) => {
+  app.get('/api/page/:slug/manifest.webmanifest', async (c) => {
     const [row] = await kernel.db
       .select({ name: community.name, slug: community.pageSlug })
       .from(community)
@@ -69,7 +74,7 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
         theme_color: '#24508F',
         background_color: '#FAFAF9',
         display: 'standalone',
-        start_url: `/h/${row.slug}`,
+        start_url: pagePath(row.slug),
         scope: '/',
         icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       }),
@@ -144,7 +149,7 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
     app.use('/*', opts.serveStatic({ root: dist }));
     app.get('*', async (c) => {
       if (c.req.path.startsWith('/api/')) return c.json({ message: 'Not found' }, 404);
-      return c.html(await Bun.file(`${dist}/index.html`).text());
+      return c.html(await readFile(`${dist}/index.html`, 'utf8'));
     });
   }
   return app;

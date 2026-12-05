@@ -14,7 +14,7 @@ export function Dashboard() {
   const me = useMe();
   // People with no tool permission beyond what everyone gets open on their house church page, not an empty dashboard.
   if (me.user.communityId && me.user.pageSlug && !me.user.hasTools)
-    return <Navigate to="/h/$slug" params={{ slug: me.user.pageSlug }} replace />;
+    return <Navigate to="/$slug" params={{ slug: me.user.pageSlug }} replace />;
   if (Override) return <Override />;
   const tiles = me.modules.flatMap((m) => {
     const reg = moduleUis.find((x) => x.id === m.id);

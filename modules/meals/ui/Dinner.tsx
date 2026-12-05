@@ -1,4 +1,5 @@
 import { type PageItemProps, useMutation, useQuery, useQueryClient } from '@hct/kernel-sdk/client';
+import { bubblePath } from '@hct/contracts';
 import { Badge, Button, Card, CardContent, Input, Label, cn, toast } from '@hct/ui';
 import { Check, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -347,7 +348,7 @@ export function DinnerPage({ item, slug, viewer }: PageItemProps) {
               <H>Food allergies?</H>
               <p className="text-[14px] text-muted-foreground">
                 Tell your host when you arrive.{' '}
-                <a className="text-primary hover:underline" href={`/sign-in?next=${encodeURIComponent(`/h/${slug}/${item.id}`)}`}>
+                <a className="text-primary hover:underline" href={`/sign-in?next=${encodeURIComponent(bubblePath(slug, item.id))}`}>
                   Members sign in
                 </a>{' '}
                 to see the allergy list.

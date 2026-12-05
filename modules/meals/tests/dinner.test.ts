@@ -294,7 +294,7 @@ describe('RSVP email sweep', () => {
     expect(ctx.sentEmails).toHaveLength(1);
     const props = ctx.sentEmails[0]?.props as { comingUrl: string; cantUrl: string; url: string };
     const u = new URL(props.comingUrl);
-    expect(u.pathname).toBe(`/h/test-house-church/${dinnerItem?.id}`);
+    expect(u.pathname).toBe(`/test-house-church/${dinnerItem?.id}`);
     expect(u.searchParams.get('answer')).toBe('yes');
     expect(new URL(props.cantUrl).searchParams.get('answer')).toBe('no');
     // the token is for this person and this Dinner item only
@@ -302,6 +302,6 @@ describe('RSVP email sweep', () => {
       personId: seed.people[0]?.id,
       item: dinnerItem?.id,
     });
-    expect(props.url).toBe(`http://localhost:5173/h/test-house-church/${dinnerItem?.id}`);
+    expect(props.url).toBe(`http://localhost:5173/test-house-church/${dinnerItem?.id}`);
   });
 });

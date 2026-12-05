@@ -1,5 +1,5 @@
 import { setLinkToken } from '@hct/kernel-sdk/client';
-import type { PageItem, PageViewer } from '@hct/contracts';
+import { type PageItem, type PageViewer, bubblePath } from '@hct/contracts';
 import { ThemeToggle, ToolIcon } from '@hct/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
@@ -8,10 +8,10 @@ import { useEffect } from 'react';
 import { kernel } from '../lib.ts';
 import { moduleUis } from '../modules.ts';
 import { usePageHead } from './usePageHead.ts';
-import { bubblePath, recallLinkToken, rememberLinkToken } from './util.ts';
+import { recallLinkToken, rememberLinkToken } from './util.ts';
 
 /**
- * `/h/<slug>/<itemId>`: one tool's page for one item. Plain background, a sticky white bar (back arrow, tool icon, title, theme button),
+ * `/<slug>/<itemId>`: one tool's page for one item. Plain background, a sticky white bar (back arrow, tool icon, title, theme button),
  * then the tool's `pageItems[kind].Page`. `?t=<token>` (from an email) is kept for this tab, sent with every tool call, and removed from the URL.
  */
 export function PageBubble() {
@@ -25,7 +25,7 @@ export function PageBubble() {
   useEffect(() => {
     if (!fromUrl) return;
     rememberLinkToken(itemId, fromUrl);
-    navigate({ to: '/h/$slug/$itemId', params: { slug, itemId }, search: search.answer ? { answer: search.answer } : {}, replace: true });
+    navigate({ to: '/$slug/$itemId', params: { slug, itemId }, search: search.answer ? { answer: search.answer } : {}, replace: true });
   }, [fromUrl, itemId, slug, navigate, search.answer]);
   useEffect(() => () => setLinkToken(null), []);
 
@@ -49,7 +49,7 @@ export function PageBubble() {
     <div className="min-h-screen">
       <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b bg-card px-3">
         <Link
-          to="/h/$slug"
+          to="/$slug"
           params={{ slug }}
           aria-label="Back to the page"
           className="grid size-9 place-items-center rounded-lg hover:bg-muted"
@@ -66,7 +66,7 @@ export function PageBubble() {
         ) : q.isError || !item || !viewer ? (
           <div className="grid gap-3 rounded-lg border bg-card p-5 text-center">
             <h2 className="text-[18px]">This is not on the page any more</h2>
-            <Link to="/h/$slug" params={{ slug }} className="text-primary hover:underline">
+            <Link to="/$slug" params={{ slug }} className="text-primary hover:underline">
               Back to the page
             </Link>
           </div>

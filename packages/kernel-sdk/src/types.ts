@@ -257,7 +257,7 @@ export interface CapabilitiesService {
 /* ---------------- house church page ---------------- */
 
 /**
- * Buttons your tool puts on the house church page (`/h/<slug>`). The kernel decides who sees them: every item is members only until a
+ * Buttons your tool puts on the house church page (`/<slug>`). The kernel decides who sees them: every item is members only until a
  * house church admin switches your tool to Anyone, and an item is live only while your tool is visible in the house church (switched on,
  * and Live unless the viewer is the developer), `until` has not passed and its `meetingId` meeting has not ended. Expired items are swept.
  */
@@ -337,7 +337,7 @@ export interface ModuleContext {
   pageOnly?: boolean;
   jobs: JobsService;
   events: EventsService;
-  /** The house church: name, IANA time zone (e.g. 'America/Chicago') and the address of its page (`/h/<pageSlug>`). */
+  /** The house church: name, IANA time zone (e.g. 'America/Chicago') and the address of its page (`/<pageSlug>`). */
   community(): Promise<{ id: string; name: string; timezone: string; pageSlug: string }>;
   now(): Date;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void; error(...a: unknown[]): void };

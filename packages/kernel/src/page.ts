@@ -5,7 +5,8 @@ import {
   type PageViewer,
   type PageVisibilityMap,
   linkGroup,
-  pageSlugProblem,
+  pageSlugFormatProblem,
+  reservedSlugs,
   slugify,
 } from '@hct/contracts';
 import type { Db, ModuleContext, PageAccess, PageService, ReleaseMode, VerifiedLink } from '@hct/kernel-sdk';
@@ -305,12 +306,14 @@ export function sortPageItems<T extends { module: string; section: 'week' | 'alw
   );
 }
 
-/** A free slug for a name: `slugify(name)`, with `-2`, `-3` ... when taken. Falls back to `house-church` for names with no usable letters. */
-export async function freeSlug(db: Db, name: string): Promise<string> {
+/** A free slug for a name: `slugify(name)`, with `-2`, `-3` ... when taken or reserved (an app path or a module id). Falls back to `house-church` for names with no usable letters. */
+export async function freeSlug(db: Db, name: string, moduleIds: Iterable<string> = []): Promise<string> {
   let base = slugify(name);
-  if (pageSlugProblem(base)) base = 'house-church';
+  if (pageSlugFormatProblem(base)) base = 'house-church';
+  const reserved = reservedSlugs(moduleIds);
   for (let n = 1; ; n++) {
     const slug = n === 1 ? base : `${base.slice(0, 57)}-${n}`;
+    if (reserved.has(slug)) continue;
     const [hit] = await db.select({ id: community.id }).from(community).where(eq(community.pageSlug, slug));
     if (!hit) return slug;
   }

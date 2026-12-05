@@ -41,7 +41,7 @@ import { type Database, createDatabase } from './db.ts';
 import { ModuleRegistry } from './registry.ts';
 import { CORE_MODULES, effectiveMode, isModuleVisible, sideEffectPolicy } from './release.ts';
 import { coreEmails } from './core-emails.tsx';
-import { ensureDefaultStatuses, ensureLeaderGrants, seedModuleDefaults } from './communities.ts';
+import { ensureDefaultStatuses, ensureLeaderGrants, findShadowedPageSlugs, seedModuleDefaults } from './communities.ts';
 import { churchTimezone } from './church.ts';
 import { type PageRequest, createPageAccess, createPageService, sweepPageItems } from './page.ts';
 
@@ -109,6 +109,10 @@ export class Kernel {
       if (dev) await invite(dev.personId, dev.token);
     }
     await this.startBoss();
+    for (const c of await findShadowedPageSlugs(this.db, this.registry))
+      console.error(
+        `[page address] The house church "${c.name}" has the page address "${c.slug}", which the app uses itself (a tool or a built-in page). Its page cannot be opened until a church admin changes it in Admin > House churches.`,
+      );
     void this.sweep().catch((e) => console.error('[sweep]', e));
   }
 

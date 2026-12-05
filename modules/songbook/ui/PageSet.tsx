@@ -1,4 +1,5 @@
 import { type PageItemProps, useQuery } from '@hct/kernel-sdk/client';
+import { bubblePath } from '@hct/contracts';
 import { EmptyState } from '@hct/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { footerLines } from '../shared/index.ts';
@@ -45,7 +46,7 @@ export function PublishedSetPage({ item, slug, viewer }: PageItemProps) {
   if (q.isPending) return <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />;
   if (!set) return <EmptyState text="This set is not on the page any more." />;
   if (set.items.length === 0) return <EmptyState text="This set has no songs yet." />;
-  const signInHref = `/sign-in?next=${encodeURIComponent(`/h/${slug}/${item.id}`)}`;
+  const signInHref = `/sign-in?next=${encodeURIComponent(bubblePath(slug, item.id))}`;
   return (
     <>
       <SetPager

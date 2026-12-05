@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { pagePath } from '@hct/contracts';
 import type { ModuleContext } from '@hct/kernel-sdk';
 import { and, eq } from '@hct/kernel-sdk/db';
 import { CalendarSettings } from '../shared/index.ts';
@@ -26,7 +27,7 @@ export async function loadDesired(ctx: ModuleContext, settings: CalendarSettings
   const ids = meetings.map((m) => m.id);
   const fragments = ids.length ? ((await ctx.capabilities.callAll('meeting.fragments', { meetingIds: ids })) as Fragment[]) : [];
   const provider = (await ctx.capabilities.callAll('calendar.events', { range: { from: now, to } })) as ProviderEvent[];
-  const pageUrl = `${appUrl()}/h/${(await ctx.community()).pageSlug}`;
+  const pageUrl = `${appUrl()}${pagePath((await ctx.community()).pageSlug)}`;
   return { desired: buildDesired({ mode, settings, meetings, fragments, provider, now, appUrl: appUrl(), pageUrl }), fragments, provider };
 }
 
@@ -77,7 +78,7 @@ function missingResolver(ctx: ModuleContext, settings: CalendarSettings, mode: M
         frs.length ? frs : fragments.filter((f) => f.meetingId === id),
         settings,
         appUrl(),
-        `${appUrl()}/h/${(await ctx.community()).pageSlug}`,
+        `${appUrl()}${pagePath((await ctx.community()).pageSlug)}`,
       );
       const calendarId = mode === 'test' ? settings.trialCalendarId : (settings.targetCalendarId ?? settings.trialCalendarId);
       return {

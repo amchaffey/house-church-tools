@@ -1,12 +1,10 @@
-/** Where a person lands after signing in: only paths on this site ("/h/joy/abc"), never another address. */
+/** Where a person lands after signing in: only paths on this site ("/joy/abc"), never another address. */
 export function safeNext(next: unknown): string | undefined {
   if (typeof next !== 'string') return undefined;
   if (!next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\') || /[\r\n]/.test(next)) return undefined;
   return next;
 }
 
-export const pagePath = (slug: string) => `/h/${slug}`;
-export const bubblePath = (slug: string, itemId: string) => `/h/${slug}/${itemId}`;
 export const signInPath = (next: string) => `/sign-in?next=${encodeURIComponent(next)}`;
 export const mapsSearchUrl = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 

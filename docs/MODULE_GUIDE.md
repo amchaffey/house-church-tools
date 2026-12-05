@@ -317,9 +317,9 @@ Contracts in `packages/contracts/src/slots.ts`: `person.actions` (`{person: Ref,
   `@hct/kernel-sdk`). Contributions from modules that are not visible to the user or lack `<id>.access` never render.
 - **Add a slot**: append a Zod props schema to `slots.ts`.
 
-## 9b. The house church page (buttons on `/h/<slug>`)
+## 9b. The house church page (buttons on `/<slug>`)
 
-Every house church has one public link, `/h/<slug>`: a phone-first page of buttons. Tools publish buttons through the kernel; the kernel decides who sees them.
+Every house church has one public link, `/<slug>`: a phone-first page of buttons. Tools publish buttons through the kernel; the kernel decides who sees them.
 
 ```ts
 // server: publish from a sweep and on relevant changes (idempotent, upsert by key)
@@ -330,7 +330,7 @@ const mine = await ctx.page.list(); // this tool's items in this house church
 
 - `section` is `'week'` (this week) or `'always'`. `meetingId` ends the item when that meeting ends; `until` ends it at a time. The kernel sweeps expired items.
 - There is no visibility argument. **Everything is members only** until a house church admin switches the tool to Anyone (Admin › Page; one switch per tool id). An item is live only while the tool is switched on for the house church and Live (the developer also sees Develop and Test). Members = signed in AND in this house church.
-- A button opens the bubble `/h/<slug>/<itemId>`, your `pageItems[kind].Page`. Its server calls use `api.page(kind, opts)`:
+- A button opens the bubble `/<slug>/<itemId>`, your `pageItems[kind].Page`. Its server calls use `api.page(kind, opts)`:
 
 ```ts
 import { api, PageInput } from '@hct/kernel-sdk';

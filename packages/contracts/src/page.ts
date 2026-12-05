@@ -1,8 +1,39 @@
 import { z } from 'zod';
 
-/** The house church page lives at /h/<slug>. */
+/** The house church page lives at /<slug>, and a bubble (one tool's page for one item) at /<slug>/<itemId>. */
 export const PAGE_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-export const PAGE_SLUG_RESERVED = ['admin', 'api', 'a', 'h'] as const;
+
+/**
+ * First path segments the app itself uses (web routes, server paths, core tools). A page address may not equal one of these, nor any
+ * registered module id (see `reservedSlugs`). 'h' stays reserved from when pages lived under /h/.
+ */
+export const PAGE_SLUG_RESERVED = [
+  'a',
+  'account',
+  'admin',
+  'api',
+  'assets',
+  'developer',
+  'forgot-password',
+  'h',
+  'health',
+  'identity',
+  'internal',
+  'invite',
+  'meetings',
+  'not-available',
+  'notify',
+  'people',
+  'reset-password',
+  'sign-in',
+] as const;
+
+/** Every address a house church page may not use: the static list plus the ids of the registered modules. */
+export const reservedSlugs = (moduleIds: Iterable<string> = []): Set<string> => new Set([...PAGE_SLUG_RESERVED, ...moduleIds]);
+
+/** The path of a house church page (`/joy-of-being`) and of one of its bubbles (`/joy-of-being/<itemId>`). The one place these are built. */
+export const pagePath = (slug: string) => `/${slug}`;
+export const bubblePath = (slug: string, itemId: string) => `/${slug}/${itemId}`;
 
 /** Lower-kebab version of a name ("Smith's House Church" -> "smiths-house-church"), cut to 60 characters. */
 export function slugify(name: string): string {
@@ -17,15 +48,24 @@ export function slugify(name: string): string {
     .replace(/-+$/g, '');
 }
 
-/** Why a slug is not allowed, in plain words, or null when it is fine (uniqueness is checked by the server). */
-export function pageSlugProblem(slug: string): string | null {
-  if (slug.length < 3 || slug.length > 60) return 'Use 3 to 60 characters';
-  if (!PAGE_SLUG_RE.test(slug)) return 'Use lowercase letters, numbers and single dashes';
-  if ((PAGE_SLUG_RESERVED as readonly string[]).includes(slug)) return 'That address is reserved';
+export const SLUG_RESERVED_MESSAGE = 'That address is used by the app';
+
+/** Why a slug is not allowed, in plain words, or null when it is fine (uniqueness is checked by the server). Pass module ids as `moduleIds`. */
+export function pageSlugProblem(slug: string, moduleIds: Iterable<string> = []): string | null {
+  const problem = pageSlugFormatProblem(slug);
+  if (problem) return problem;
+  if (reservedSlugs(moduleIds).has(slug)) return SLUG_RESERVED_MESSAGE;
   return null;
 }
+/** Length and character rules only. */
+export function pageSlugFormatProblem(slug: string): string | null {
+  if (slug.length < 3 || slug.length > 60) return 'Use 3 to 60 characters';
+  if (!PAGE_SLUG_RE.test(slug)) return 'Use lowercase letters, numbers and single dashes';
+  return null;
+}
+/** Shape only: the server also checks it against the app's paths and module ids (`pageSlugProblem`). */
 export const PageSlug = z.string().superRefine((s, ctx) => {
-  const problem = pageSlugProblem(s);
+  const problem = pageSlugFormatProblem(s);
   if (problem) ctx.addIssue({ code: 'custom', message: problem });
 });
 

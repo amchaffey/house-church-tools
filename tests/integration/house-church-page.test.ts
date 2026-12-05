@@ -2,7 +2,16 @@
  * The house church page kernel: visibility, viewers (member, other house church, signed link, anonymous), guest writes,
  * release and switch rules, expiry, slugs, the Admin page API and the `/` rule. Needs DATABASE_URL (run `bun run db:push` first).
  */
-import { Kernel, createCommunity, hasToolPermissions, kernelRouter, loadEnv, resetGuestWriteLimit, sweepPageItems } from '@hct/kernel';
+import {
+  Kernel,
+  createCommunity,
+  findShadowedPageSlugs,
+  hasToolPermissions,
+  kernelRouter,
+  loadEnv,
+  resetGuestWriteLimit,
+  sweepPageItems,
+} from '@hct/kernel';
 import type { SessionUser } from '@hct/kernel';
 import { PageInput, api, defineModule, type Db } from '@hct/kernel-sdk';
 import {
@@ -18,7 +27,7 @@ import {
   pageItem,
   person,
 } from '@hct/kernel-sdk/db';
-import { uuidv7 } from '@hct/contracts';
+import { bubblePath, pagePath, uuidv7 } from '@hct/contracts';
 import { call } from '@orpc/server';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
@@ -423,8 +432,11 @@ describe.skipIf(!ready)('house church page', () => {
       const churchAdmin = asUser(cp!, { communityId: null });
       try {
         const create = (slug: string) => call(kernelRouter.church.createCommunity, { name: `Named ${tag}`, slug }, rpc(churchAdmin));
-        for (const bad of ['ab', 'Has Caps', 'double--dash', '-lead', 'trail-', 'admin', 'api', 'a', 'h', 'x'.repeat(61)])
+        for (const bad of ['ab', 'Has Caps', 'double--dash', '-lead', 'trail-', 'admin', 'api', 'a', 'h', 'sign-in', 'x'.repeat(61)])
           await expect(create(bad), bad).rejects.toBeTruthy();
+        // an app path and a registered module id are both "used by the app"
+        for (const used of ['account', 'pgtest', 'pgother'])
+          await expect(create(used), used).rejects.toMatchObject({ message: 'That address is used by the app' });
         await expect(create(slugA)).rejects.toMatchObject({ message: expect.stringContaining('already used') });
         const ok = await create(`fresh-${tag}`);
         communities.push(ok.communityId);
@@ -432,6 +444,73 @@ describe.skipIf(!ready)('house church page', () => {
       } finally {
         await db.delete(grant).where(eq(grant.personId, cp!.id));
         await db.delete(person).where(eq(person.id, cp!.id));
+      }
+    });
+  });
+
+  describe('page address', () => {
+    const churchAdminUser = async (email: string) => {
+      const [cp] = await db.insert(person).values({ firstName: 'Cora', lastName: 'C', email }).returning();
+      await db.insert(grant).values({ communityId: null, personId: cp!.id, permission: 'church.admin' });
+      return { cp: cp!, user: asUser(cp!, { communityId: null }) };
+    };
+
+    it('builds paths without a prefix', () => {
+      expect(pagePath('joy-of-being')).toBe('/joy-of-being');
+      expect(bubblePath('joy-of-being', 'abc')).toBe('/joy-of-being/abc');
+    });
+
+    it('a name that is a module id or app path gets a different address', async () => {
+      const h = await makeHouseChurch('Pgtest');
+      const h2 = await makeHouseChurch('Admin');
+      const slugs = (
+        await db
+          .select({ s: community.pageSlug })
+          .from(community)
+          .where(inArray(community.id, [h.communityId, h2.communityId]))
+      ).map((c) => c.s);
+      expect(slugs.sort()).toEqual(['admin-2', 'pgtest-2']);
+    });
+
+    it('lists house churches whose address is now an app path or module id', async () => {
+      const h = await makeHouseChurch(`Shadow ${tag}`);
+      await db.update(community).set({ pageSlug: 'pgother' }).where(eq(community.id, h.communityId));
+      try {
+        const hits = await findShadowedPageSlugs(db, kernel.registry);
+        expect(hits.map((x) => x.id)).toContain(h.communityId);
+        expect(hits.find((x) => x.id === h.communityId)).toMatchObject({ slug: 'pgother' });
+      } finally {
+        await db
+          .update(community)
+          .set({ pageSlug: `shadow-${tag}` })
+          .where(eq(community.id, h.communityId));
+      }
+      expect((await findShadowedPageSlugs(db, kernel.registry)).map((x) => x.id)).not.toContain(h.communityId);
+    });
+
+    it('is changed by a church admin only, with the same checks as when adding', async () => {
+      const h = await makeHouseChurch(`Rename ${tag}`);
+      const member = asUser(await h.mk('Mem'));
+      const rename = (user: SessionUser, slug: string) => call(kernelRouter.church.setPageSlug, { id: h.communityId, slug }, rpc(user));
+      // a house church admin (admin.manage / '*') is not a church admin
+      await expect(rename(h.admin, `renamed-${tag}`)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(rename(member, `renamed-${tag}`)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      const { cp, user } = await churchAdminUser(`cora2-${tag}@t.example`);
+      try {
+        for (const bad of ['ab', 'Has Caps', 'admin', 'pgtest']) await expect(rename(user, bad), bad).rejects.toBeTruthy();
+        await expect(rename(user, 'pgother')).rejects.toMatchObject({ message: 'That address is used by the app' });
+        await expect(rename(user, slugA)).rejects.toMatchObject({ message: expect.stringContaining('already used') });
+        await expect(call(kernelRouter.church.setPageSlug, { id: uuidv7(), slug: `nobody-${tag}` }, rpc(user))).rejects.toMatchObject({
+          code: 'NOT_FOUND',
+        });
+        expect(await rename(user, `renamed-${tag}`)).toEqual({ slug: `renamed-${tag}` });
+        expect((await get(`renamed-${tag}`)).community.name).toBe(`Rename ${tag}`);
+        await expect(get(`rename-${tag}`)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+        // keeping its own address is allowed
+        await expect(rename(user, `renamed-${tag}`)).resolves.toBeTruthy();
+      } finally {
+        await db.delete(grant).where(eq(grant.personId, cp.id));
+        await db.delete(person).where(eq(person.id, cp.id));
       }
     });
   });

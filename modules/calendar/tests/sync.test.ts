@@ -67,10 +67,10 @@ describe('event format', () => {
     );
   });
   it('ends the description with the house church page link', () => {
-    expect(meetingEvent(m(), frags, settings, 'https://app', 'https://app/h/joy').description).toBe(
-      'TOPIC: Romans 8:1-17 - Jacob R\nWORSHIP: Anthony\nMEAL: Pasta - RSVP and sign up: https://app/meals/meeting/m1\n\nHouse church page: https://app/h/joy',
+    expect(meetingEvent(m(), frags, settings, 'https://app', 'https://app/joy').description).toBe(
+      'TOPIC: Romans 8:1-17 - Jacob R\nWORSHIP: Anthony\nMEAL: Pasta - RSVP and sign up: https://app/meals/meeting/m1\n\nHouse church page: https://app/joy',
     );
-    expect(meetingEvent(m(), [], settings, 'https://app', 'https://app/h/joy').description).toBe('House church page: https://app/h/joy');
+    expect(meetingEvent(m(), [], settings, 'https://app', 'https://app/joy').description).toBe('House church page: https://app/joy');
   });
   it('retitles a cancelled meeting with its reason and drops location and description', () => {
     expect(meetingEvent(m({ status: 'cancelled', note: 'Home games' }), frags, settings, 'https://app')).toEqual({

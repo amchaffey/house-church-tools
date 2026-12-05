@@ -1,4 +1,5 @@
 import type { ModuleContext } from '@hct/kernel-sdk';
+import { bubblePath } from '@hct/contracts';
 import { ORPCError, api } from '@hct/kernel-sdk';
 import { and, asc, eq, inArray, isNull } from '@hct/kernel-sdk/db';
 import { z } from 'zod';
@@ -380,5 +381,5 @@ export const router = {
 async function dinnerPath(ctx: ModuleContext, meetingId: string) {
   const item = await dinnerItem(ctx, meetingId);
   const { pageSlug } = await ctx.community();
-  return item ? `/h/${pageSlug}/${item.id}` : null;
+  return item ? bubblePath(pageSlug, item.id) : null;
 }
