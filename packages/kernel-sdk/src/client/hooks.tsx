@@ -117,7 +117,7 @@ export const setLinkToken = (t: string | null) => {
 export function createModuleApi<TRouter extends AnyRouter>(moduleId: string) {
   const link = new RPCLink({
     url: () => `${globalThis.location?.origin ?? 'http://localhost'}/api/${moduleId}`,
-    headers: () => (linkToken ? { 'x-hct-link': linkToken } : {}),
+    headers: () => (linkToken ? { 'x-hct-link': linkToken, 'x-link-token': linkToken } : {}),
   });
   const client = createORPCClient<RouterClient<TRouter>>(link);
   return { client, orpc: createTanstackQueryUtils(client) };

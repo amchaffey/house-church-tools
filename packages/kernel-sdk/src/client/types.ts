@@ -1,4 +1,4 @@
-import type { GrantRule, Hue, SlotName, SlotProps } from '@hct/contracts';
+import type { GrantRule, Hue, PageItem, PageViewer, SlotName, SlotProps } from '@hct/contracts';
 import type { SidebarItem } from '@hct/ui';
 import type { LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
@@ -15,6 +15,10 @@ export interface Me {
     personId: string;
     communityId: string | null;
     communityName: string | null;
+    /** Address of the house church page (/h/<slug>). */
+    pageSlug: string | null;
+    /** Holds any tool permission beyond the Everyone group's defaults: opens on the dashboard instead of the house church page. */
+    hasTools: boolean;
     isDeveloper: boolean;
     isChurchAdmin: boolean;
     /** Holds `*` in the community. */
@@ -50,6 +54,12 @@ export interface ModuleUi {
   slots?: { [K in SlotName]?: ComponentType<SlotProps<K>> };
   /** Pages for signed email links, by link action. They receive the verified link; write via your API (POST). */
   linkPages?: Record<string, ComponentType<LinkPageProps>>;
+  /**
+   * What a button your tool published to the house church page (`ctx.page.publish({ kind })`) opens. `Page` is the bubble at
+   * /h/<slug>/<itemId>; `Status` (optional) renders the button's second line live (falls back to `item.subtitle`).
+   * Bubbles call your `api.page(kind)` procedures through `createModuleApi`, passing `{ slug, itemId }`.
+   */
+  pageItems?: Record<string, { Page: ComponentType<PageItemProps>; Status?: ComponentType<PageItemProps> }>;
   /** Reserved for client-side contributions. Unused in the first pass. */
   provides?: Record<string, unknown>;
 }
@@ -59,6 +69,14 @@ export interface LinkPageProps {
   link: { module: string; action: string; item: string | null; data: Record<string, unknown> | null; person: { id: string; name: string } };
   /** The recipient's house church name, for `<LandingFrame communityName=...>`. */
   communityName?: string | null;
+}
+
+export interface PageItemProps {
+  item: PageItem;
+  slug: string;
+  viewer: PageViewer;
+  /** The signed link from `?t=` on the bubble URL, when there is one (already sent with every module API call). */
+  linkToken?: string;
 }
 
 export function defineModuleUi(ui: ModuleUi): ModuleUi {

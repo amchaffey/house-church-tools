@@ -13,7 +13,9 @@ import {
   person,
   sql,
 } from '@hct/kernel-sdk/db';
+import { pageSlugProblem } from '@hct/contracts';
 import { ORPCError } from '@orpc/server';
+import { freeSlug } from './page.ts';
 import type { ModuleRegistry } from './registry.ts';
 
 export const DEFAULT_STATUSES = [
@@ -78,6 +80,8 @@ export async function seedModuleDefaults(db: Db, registry: ModuleRegistry, commu
 
 export interface NewCommunity {
   name: string;
+  /** Address of the house church page (/h/<slug>). Left out: made from the name. Validated and unique. */
+  slug?: string;
   /** module ids to switch on */
   modules?: string[];
   admins?: { firstName: string; lastName: string; email: string }[];
@@ -93,8 +97,15 @@ export async function createCommunity(db: Db, registry: ModuleRegistry, input: N
     if (existing?.communityId) throw new ORPCError('BAD_REQUEST', { message: `${email} already belongs to a house church` });
     if (!existing && reserved.has(email)) throw new ORPCError('BAD_REQUEST', { message: 'That email address is reserved' });
   }
+  if (input.slug !== undefined) {
+    const problem = pageSlugProblem(input.slug);
+    if (problem) throw new ORPCError('BAD_REQUEST', { message: problem });
+    const [taken] = await db.select({ id: community.id }).from(community).where(eq(community.pageSlug, input.slug));
+    if (taken) throw new ORPCError('BAD_REQUEST', { message: 'That page address is already used' });
+  }
   const ch = await getOrCreateChurch(db);
-  const [c] = await db.insert(community).values({ churchId: ch.id, name: input.name }).returning();
+  const pageSlug = input.slug ?? (await freeSlug(db, input.name));
+  const [c] = await db.insert(community).values({ churchId: ch.id, name: input.name, pageSlug }).returning();
   const communityId = c!.id;
   const gs = await db
     .insert(group)

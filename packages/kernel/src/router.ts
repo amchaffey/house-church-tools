@@ -1,4 +1,14 @@
-import { type GrantRule, capabilityContracts, evaluateCan, isBulkInvitable } from '@hct/contracts';
+import {
+  type GrantRule,
+  MEETING_GROUP,
+  PageSlug,
+  PageVisibilityValue,
+  capabilityContracts,
+  evaluateCan,
+  isBulkInvitable,
+  linkGroup,
+  uuidv7,
+} from '@hct/contracts';
 import type { Me } from '@hct/kernel-sdk/client';
 import {
   and,
@@ -19,8 +29,10 @@ import {
   invite,
   isNull,
   listItem,
+  meeting,
   moduleRelease,
   outbox,
+  pageItem,
   householdMember,
   person,
   sql,
@@ -30,6 +42,7 @@ import { z } from 'zod';
 import { loadGrants } from './access.ts';
 import { createCommunity } from './communities.ts';
 import { replanAfterPatternChange } from './meetings.ts';
+import { PAGE_GROUP_LABELS, canSee, communityBySlug, groupOf, hasToolPermissions, inCommunity, liveItems, sortPageItems } from './page.ts';
 import { churchTimezone } from './church.ts';
 import { createPasswordAccount, peekInvite } from './identity.ts';
 import type { Kernel, SessionUser } from './kernel.ts';
@@ -63,6 +76,14 @@ const houseAdmin = authed.use(async ({ context, next }) => {
   if (!evaluateCan(grants, 'admin.manage')) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
   return next({ context: { communityId: user.communityId } });
 });
+/** Needs a house church and `core.page` (Admins hold it through `*`). */
+const pageAdmin = authed.use(async ({ context, next }) => {
+  const { user, kernel } = context;
+  if (!user.communityId) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+  const grants = await loadGrants(kernel.db, user.personId, user.communityId);
+  if (!evaluateCan(grants, 'core.page')) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+  return next({ context: { communityId: user.communityId } });
+});
 const churchAdmin = authed.use(async ({ context, next }) => {
   const grants = await loadGrants(context.kernel.db, context.user.personId, context.user.communityId);
   if (!evaluateCan(grants, 'church.admin')) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
@@ -79,10 +100,12 @@ const name = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p
 async function buildMe(k: Kernel, user: SessionUser): Promise<Me> {
   const grants: GrantRule[] = await loadGrants(k.db, user.personId, user.communityId);
   let communityName: string | null = null;
+  let pageSlug: string | null = null;
   let modules: Me['modules'] = [];
   if (user.communityId) {
     const [c] = await k.db.select().from(community).where(eq(community.id, user.communityId));
     communityName = c?.name ?? null;
+    pageSlug = c?.pageSlug ?? null;
     const visible = await k.visibleModules(user.communityId, user.isDeveloper);
     modules = [...visible]
       .filter(([id]) => CORE_MODULES.has(id) || evaluateCan(grants, `${id}.access`))
@@ -96,6 +119,8 @@ async function buildMe(k: Kernel, user: SessionUser): Promise<Me> {
       personId: user.personId,
       communityId: user.communityId,
       communityName,
+      pageSlug,
+      hasTools: await hasToolPermissions(k.db, user.personId, user.communityId),
       isDeveloper: user.isDeveloper,
       isChurchAdmin: evaluateCan(grants, 'church.admin'),
       isAdmin: evaluateCan(grants, '*'),
@@ -125,6 +150,52 @@ async function personInCommunity(k: Kernel, communityId: string, personId: strin
 }
 
 const id = z.object({ id: z.string() });
+
+/** A link address an admin typed: https:// is added when missing; only http(s) is accepted. */
+const LinkUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .transform((u) => (/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : `https://${u}`))
+  .refine((u) => {
+    try {
+      return /^https?:$/.test(new URL(u).protocol);
+    } catch {
+      return false;
+    }
+  }, 'Enter a web address (https://...)');
+const LinkTitle = z.string().trim().min(1, 'Give the link a name').max(80);
+
+/** Visibility groups an admin can switch for this house church, in page order: the meeting card, then the tools that publish and are switched on. */
+async function pageGroups(k: Kernel, communityId: string) {
+  const [enabled, items] = await Promise.all([
+    k.enabledIn(communityId),
+    inCommunity(k.db, communityId, (tx) =>
+      tx.select({ module: pageItem.module }).from(pageItem).where(eq(pageItem.communityId, communityId)),
+    ),
+  ]);
+  const publishing = new Set(items.map((i) => i.module));
+  const tools = k.registry
+    .ids()
+    .filter((id) => enabled.get(id) === true && (id in PAGE_GROUP_LABELS || publishing.has(id)))
+    .sort((a, b) => Object.keys(PAGE_GROUP_LABELS).indexOf(a) - Object.keys(PAGE_GROUP_LABELS).indexOf(b))
+    .map((id) => ({ key: id, label: PAGE_GROUP_LABELS[id] ?? id }));
+  return [{ key: MEETING_GROUP, label: 'Next meeting' }, ...tools];
+}
+
+const pageLinks = (k: Kernel, communityId: string) =>
+  inCommunity(k.db, communityId, (tx) =>
+    tx
+      .select()
+      .from(pageItem)
+      .where(and(eq(pageItem.communityId, communityId), eq(pageItem.module, 'core'), eq(pageItem.kind, 'link')))
+      .orderBy(asc(pageItem.sort), asc(pageItem.publishedAt)),
+  );
+const setVisibilityKey = (k: Kernel, communityId: string, key: string, value: 'anyone' | 'members') =>
+  k.db
+    .update(community)
+    .set({ pageVisibility: sql`${community.pageVisibility} || jsonb_build_object(${key}::text, ${value}::text)` })
+    .where(eq(community.id, communityId));
 
 export const kernelRouter = {
   me: authed.handler(({ context }) => buildMe(context.kernel, context.user)),
@@ -166,6 +237,210 @@ export const kernelRouter = {
         const ctx = context.kernel.context({ moduleId: 'core', communityId: context.user.communityId, user: context.user });
         return ctx.meetings.list({ from: new Date(Date.now() - 4 * 3600_000), includeCancelled: true, limit: input.limit });
       }),
+  },
+
+  /** The house church page. Public: works signed out (the viewer is a visitor then). */
+  page: {
+    get: base.input(z.object({ slug: z.string().min(1).max(100) })).handler(async ({ context, input }) => {
+      const { kernel: k, user } = context;
+      const c = await communityBySlug(k.db, input.slug);
+      if (!c) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
+      const member = !!user && user.communityId === c.id;
+      const isDeveloper = user?.isDeveloper ?? false;
+      const vis = c.pageVisibility;
+      const [live, firstName, hasTools] = await Promise.all([
+        liveItems(k, c.id, { isDeveloper }),
+        user
+          ? k.db
+              .select({ f: person.firstName })
+              .from(person)
+              .where(eq(person.id, user.personId))
+              .then((r) => r[0]?.f)
+          : undefined,
+        user ? hasToolPermissions(k.db, user.personId, user.communityId) : false,
+      ]);
+      const items = sortPageItems(live.map((r) => ({ ...r, group: groupOf(r) }))).map((r) => {
+        const locked = !canSee(vis, r.group, member);
+        return locked
+          ? { id: r.id, module: r.module, kind: r.kind, title: r.title, section: r.section, locked: true as const }
+          : {
+              id: r.id,
+              module: r.module,
+              kind: r.kind,
+              title: r.title,
+              subtitle: r.subtitle ?? undefined,
+              section: r.section,
+              url: r.url ?? undefined,
+              locked: false as const,
+            };
+      });
+      let meetingCard:
+        | null
+        | { locked: true }
+        | {
+            id: string;
+            startsAt: Date;
+            endsAt: Date;
+            cancelled: boolean;
+            title: string | null;
+            location: string | null;
+            note: string | null;
+            fragments: { key: string; label: string; text: string; href?: string; order: number }[];
+          } = null;
+      const [next] = await k.db
+        .select()
+        .from(meeting)
+        .where(and(eq(meeting.communityId, c.id), gte(meeting.endsAt, new Date())))
+        .orderBy(asc(meeting.startsAt))
+        .limit(1);
+      if (next) {
+        if (!canSee(vis, MEETING_GROUP, member)) meetingCard = { locked: true };
+        else {
+          const ctx = k.context({ moduleId: 'core', communityId: c.id, user: member ? user : null });
+          const frags = await k.callCapability('meeting.fragments', { meetingIds: [next.id] }, ctx, isDeveloper);
+          meetingCard = {
+            id: next.id,
+            startsAt: next.startsAt,
+            endsAt: next.endsAt,
+            cancelled: next.status === 'cancelled',
+            title: next.title,
+            location: next.location,
+            note: next.note,
+            fragments: (frags.flat() as { key: string; label: string; text: string; href?: string; order: number }[])
+              .map(({ key, label, text, href, order }) => ({ key, label, text, href, order }))
+              .sort((a, b) => a.order - b.order),
+          };
+        }
+      }
+      return {
+        community: {
+          slug: c.pageSlug,
+          name: c.name,
+          verse: c.pageVerse,
+          glassSeed: c.glassSeed,
+          glassEnabled: c.glassEnabled,
+          timezone: await churchTimezone(k.db),
+        },
+        viewer: { signedIn: !!user, member, firstName, hasTools },
+        meeting: meetingCard,
+        items,
+      };
+    }),
+  },
+
+  /** Admin › Page: who sees what, the verse, the admin's own links. Needs `core.page`. */
+  pageAdmin: {
+    get: pageAdmin.handler(async ({ context }) => {
+      const k = context.kernel;
+      const [c] = await k.db.select().from(community).where(eq(community.id, context.communityId));
+      const links = await pageLinks(k, context.communityId);
+      return {
+        slug: c!.pageSlug,
+        verse: c!.pageVerse,
+        groups: (await pageGroups(k, context.communityId)).map((g) => ({ ...g, value: c!.pageVisibility[g.key] ?? ('members' as const) })),
+        links: links.map((l) => ({
+          id: l.id,
+          title: l.title,
+          url: l.url ?? '',
+          value: c!.pageVisibility[linkGroup(l.id)] ?? ('members' as const),
+        })),
+      };
+    }),
+    setVisibility: pageAdmin.input(z.object({ group: z.string(), value: PageVisibilityValue })).handler(async ({ context, input }) => {
+      const k = context.kernel;
+      const known = (await pageGroups(k, context.communityId)).some((g) => g.key === input.group);
+      const isLink = (await pageLinks(k, context.communityId)).some((l) => input.group === linkGroup(l.id));
+      if (!known && !isLink) throw new ORPCError('BAD_REQUEST', { message: 'Unknown item' });
+      await setVisibilityKey(k, context.communityId, input.group, input.value);
+    }),
+    setVerse: pageAdmin.input(z.object({ verse: z.string().trim().max(400) })).handler(async ({ context, input }) => {
+      await context.kernel.db.update(community).set({ pageVerse: input.verse }).where(eq(community.id, context.communityId));
+    }),
+    /** `index` and `value` let an Undo put a deleted link back where it was, with its visibility. */
+    addLink: pageAdmin
+      .input(
+        z.object({
+          title: LinkTitle,
+          url: LinkUrl,
+          value: PageVisibilityValue.default('members'),
+          index: z.number().int().min(0).optional(),
+        }),
+      )
+      .handler(async ({ context, input }) => {
+        const k = context.kernel;
+        const id = uuidv7();
+        const links = await pageLinks(k, context.communityId);
+        const order = links.map((l) => l.id);
+        order.splice(input.index ?? order.length, 0, id);
+        await inCommunity(k.db, context.communityId, async (tx) => {
+          await tx.insert(pageItem).values({
+            id,
+            communityId: context.communityId,
+            module: 'core',
+            key: `link:${id}`,
+            kind: 'link',
+            title: input.title,
+            url: input.url,
+            section: 'always',
+          });
+          for (const [sort, lid] of order.entries()) await tx.update(pageItem).set({ sort }).where(eq(pageItem.id, lid));
+        });
+        await setVisibilityKey(k, context.communityId, linkGroup(id), input.value);
+        return { id };
+      }),
+    updateLink: pageAdmin
+      .input(z.object({ id: z.string(), title: LinkTitle.optional(), url: LinkUrl.optional() }))
+      .handler(async ({ context, input }) => {
+        const { id: lid, ...patch } = input;
+        await inCommunity(context.kernel.db, context.communityId, (tx) =>
+          tx
+            .update(pageItem)
+            .set(patch)
+            .where(
+              and(
+                eq(pageItem.id, lid),
+                eq(pageItem.communityId, context.communityId),
+                eq(pageItem.module, 'core'),
+                eq(pageItem.kind, 'link'),
+              ),
+            ),
+        );
+      }),
+    reorderLinks: pageAdmin.input(z.object({ ids: z.array(z.string()) })).handler(async ({ context, input }) => {
+      await inCommunity(context.kernel.db, context.communityId, async (tx) => {
+        for (const [sort, lid] of input.ids.entries())
+          await tx
+            .update(pageItem)
+            .set({ sort })
+            .where(
+              and(
+                eq(pageItem.id, lid),
+                eq(pageItem.communityId, context.communityId),
+                eq(pageItem.module, 'core'),
+                eq(pageItem.kind, 'link'),
+              ),
+            );
+      });
+    }),
+    deleteLink: pageAdmin.input(id).handler(async ({ context, input }) => {
+      const k = context.kernel;
+      await inCommunity(k.db, context.communityId, (tx) =>
+        tx
+          .delete(pageItem)
+          .where(
+            and(
+              eq(pageItem.id, input.id),
+              eq(pageItem.communityId, context.communityId),
+              eq(pageItem.module, 'core'),
+              eq(pageItem.kind, 'link'),
+            ),
+          ),
+      );
+      await k.db
+        .update(community)
+        .set({ pageVisibility: sql`${community.pageVisibility} - ${linkGroup(input.id)}::text` })
+        .where(eq(community.id, context.communityId));
+    }),
   },
 
   invite: {
@@ -589,6 +864,8 @@ export const kernelRouter = {
       .input(
         z.object({
           name: z.string().min(1),
+          /** Address of the house church page; set here and read-only afterwards. Left out: made from the name. */
+          slug: PageSlug.optional(),
           modules: z.array(z.string()).default([]),
           admins: z.array(z.object({ firstName: z.string(), lastName: z.string(), email: z.email() })).default([]),
         }),

@@ -29,6 +29,13 @@
       "when": 1796356405237,
       "tag": "0003_church_timezone",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796493131219,
+      "tag": "0004_house_church_page",
+      "breakpoints": true
     }
   ]
 }

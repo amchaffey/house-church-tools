@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
 import { community, eq, person } from '@hct/kernel-sdk/db';
 
-const NOT_AVAILABLE = { message: 'Not available to you' };
+const NO_COMMUNITY = '00000000-0000-0000-0000-000000000000';
 
 export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?: (o: { root: string }) => MiddlewareHandler } = {}) {
   const app = new Hono();
@@ -21,6 +21,7 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
     h.set('X-Content-Type-Options', 'nosniff');
     h.set('X-Frame-Options', 'DENY');
     h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (c.req.path.startsWith('/h/')) h.set('X-Robots-Tag', 'noindex');
     h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     h.set(
       'Content-Security-Policy',
@@ -67,6 +68,12 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
     app.all(`/api/${m.id}/*`, async (c) => {
       const headers = c.req.raw.headers;
       const user = await kernel.sessionFromHeaders(headers);
+      // What page procedures (api.page) need to know about the request: who is signed in (any house church), a signed link, the IP.
+      const request = {
+        user,
+        linkToken: headers.get('x-link-token') ?? headers.get('x-hct-link'),
+        ip: (headers.get('fly-client-ip') ?? headers.get('x-forwarded-for')?.split(',')[0] ?? 'unknown').trim(),
+      };
       let ctx: ReturnType<Kernel['context']> | null = null;
       // A valid signed link for THIS module is always honoured (alongside any session): ctx.link is set, and the person must be
       // active, in an active house church that has the module switched on and in Test or Live. It is not a login: ctx.user is
@@ -87,6 +94,7 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
             user: user && user.communityId === row.c.id ? user : null,
             link,
             mode: effectiveMode(m.id, modes.get(m.id)),
+            request,
           });
         }
       }
@@ -94,9 +102,11 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
         const visible = await kernel.visibleModules(user.communityId, user.isDeveloper);
         const grants = await loadGrants(kernel.db, user.personId, user.communityId);
         if (visible.has(m.id) && evaluateCan(grants, `${m.id}.access`))
-          ctx = kernel.context({ moduleId: m.id, communityId: user.communityId, user, mode: visible.get(m.id) });
+          ctx = kernel.context({ moduleId: m.id, communityId: user.communityId, user, mode: visible.get(m.id), request });
       }
-      if (!ctx) return c.json(NOT_AVAILABLE, 404);
+      // Anyone may call page procedures (api.page) of a module that is on the page: the kernel resolves the house church from the
+      // slug and checks who may see the item. Everything else gets a stand-in context with no user, which the other builders refuse.
+      if (!ctx) ctx = kernel.context({ moduleId: m.id, communityId: NO_COMMUNITY, request, pageOnly: true });
       const { matched, response } = await rpc.handle(c.req.raw, { prefix: `/api/${m.id}`, context: ctx });
       return matched ? c.newResponse(response.body, response) : c.json({ message: 'Not found' }, 404);
     });

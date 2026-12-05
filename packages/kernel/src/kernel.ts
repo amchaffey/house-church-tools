@@ -43,6 +43,7 @@ import { CORE_MODULES, effectiveMode, isModuleVisible, sideEffectPolicy } from '
 import { coreEmails } from './core-emails.tsx';
 import { ensureDefaultStatuses, ensureLeaderGrants, seedModuleDefaults } from './communities.ts';
 import { churchTimezone } from './church.ts';
+import { type PageRequest, createPageAccess, createPageService, sweepPageItems } from './page.ts';
 
 /** A signed-in user as the kernel sees them (community may be null for a church admin not yet in a house church). */
 export interface SessionUser extends Omit<ContextUser, 'communityId'> {
@@ -190,6 +191,10 @@ export class Kernel {
     link?: VerifiedLink | null;
     /** The module's release mode (callers that already looked it up pass it; unknown = Develop, the safe default). */
     mode?: ReleaseMode;
+    /** The HTTP request behind this context (signed-in user of any house church, signed link header, IP), for page procedures. */
+    request?: PageRequest;
+    /** Stand-in context for a request that is not a member of an available tool: only page procedures may run. */
+    pageOnly?: boolean;
   }): ModuleContext {
     const k = this;
     const manifest = this.registry.get(o.moduleId);
@@ -274,6 +279,9 @@ export class Kernel {
       directory: createDirectory(this.db, communityId, dirOpts),
       notes: createNotes(this.db, communityId, user, () => ctx.can('core.notes.leaders')),
       links: createLinks(this.linkKey, this.env.APP_URL, o.moduleId),
+      page: createPageService(this.db, o.moduleId, communityId),
+      pageAccess: createPageAccess(k, o.moduleId, { user: o.user, ...o.request }),
+      ...(o.pageOnly ? { pageOnly: true } : {}),
       jobs: { enqueue: (key, opts) => k.enqueueJob(o.moduleId, key, communityId, opts?.startAfterSeconds) },
       events: {
         async publish(tx, type, payload, actor) {
@@ -556,6 +564,7 @@ export class Kernel {
       } catch (e) {
         console.error('[sweep meetings]', e);
       }
+      await sweepPageItems(this.db, c.id, now).catch((e) => console.error('[sweep page]', e));
       const enabled = await this.enabledIn(c.id);
       for (const { moduleId, job } of this.registry.jobs()) {
         if (enabled.get(moduleId) !== true) continue;

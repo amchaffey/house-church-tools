@@ -10,3 +10,4 @@ export * from './meetings.ts';
 export * from './access.ts';
 export * from './notify.ts';
 export { createDatabase, type Database } from './db.ts';
+export * from './page.ts';
