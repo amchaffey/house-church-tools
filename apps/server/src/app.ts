@@ -9,6 +9,8 @@ import { existsSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
 import { community, eq, person } from '@hct/kernel-sdk/db';
 
+import { THEME_SCRIPT_HASH } from './csp.ts';
+
 const NO_COMMUNITY = '00000000-0000-0000-0000-000000000000';
 
 export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?: (o: { root: string }) => MiddlewareHandler } = {}) {
@@ -25,7 +27,7 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
     h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     h.set(
       'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      `default-src 'self'; script-src 'self' '${THEME_SCRIPT_HASH}'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
     );
     if (prod) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   });

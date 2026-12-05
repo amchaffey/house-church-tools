@@ -1,4 +1,5 @@
 export * from './lib/cn.ts';
+export * from './lib/theme.ts';
 export * from './provider.tsx';
 export * from './components/app-top-bar.tsx';
 export * from './components/avatar.tsx';
@@ -18,6 +19,7 @@ export * from './components/sheet.tsx';
 export * from './components/switch.tsx';
 export * from './components/table.tsx';
 export * from './components/tabs.tsx';
+export * from './components/theme-toggle.tsx';
 export * from './components/toast.tsx';
 export * from './components/tool-icon.tsx';
 export * from './components/tool-layout.tsx';

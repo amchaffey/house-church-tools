@@ -1,5 +1,5 @@
 import { useMe } from '@hct/kernel-sdk/client';
-import { Button, Input, Label, PageHeader, toast } from '@hct/ui';
+import { Button, Input, Label, PageHeader, clearTheme, toast, useTheme } from '@hct/ui';
 import { useState } from 'react';
 import { authClient } from '../lib.ts';
 
@@ -10,6 +10,7 @@ export function AccountPage() {
   const [next, setNext] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const { theme, chosen } = useTheme();
   return (
     <main className="mx-auto w-full max-w-[640px] px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader title="Password and sign-in" description={`You sign in as ${me.user.email}, with Google or a password.`} />
@@ -54,6 +55,17 @@ export function AccountPage() {
             </Button>
           </div>
         </form>
+      </section>
+      <section className="mb-4 rounded-lg border bg-card p-4 sm:p-5">
+        <h2 className="mb-1 text-[16px]">Light or dark</h2>
+        <p className="mb-3 text-[14px] text-muted-foreground">
+          {chosen
+            ? `You chose ${theme} mode on this device. Select the moon or sun button at the top of any screen to switch.`
+            : `Following your device (${theme} mode right now). Select the moon or sun button at the top of any screen to choose.`}
+        </p>
+        <Button variant="outline" disabled={!chosen} onClick={() => clearTheme()}>
+          Match my device
+        </Button>
       </section>
       <section className="rounded-lg border bg-card p-4 sm:p-5">
         <h2 className="mb-1 text-[16px]">No password yet, or forgot it?</h2>
