@@ -1,3 +1,4 @@
+import { pageSlugProblem, slugify } from '@hct/contracts';
 import { useModuleUis } from '@hct/kernel-sdk/client';
 import {
   Avatar,
@@ -89,6 +90,7 @@ export function HouseChurches() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h2 className="text-[17px]">{c.name}</h2>
+                  <span className="text-[13px] text-muted-foreground">/h/{c.slug}</span>
                   {c.archivedAt ? <Badge variant="outline">Archived</Badge> : null}
                 </div>
                 <div className="flex items-center gap-3">
@@ -195,17 +197,24 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
   const qc = useQueryClient();
   const mods = useTools();
   const [name, setName] = useState('');
+  // The page address follows the name until someone edits it here. It cannot be changed after the house church is added.
+  const [slug, setSlug] = useState('');
+  const [slugEdited, setSlugEdited] = useState(false);
+  const slugProblem = slug ? pageSlugProblem(slug) : null;
   const [admins, setAdmins] = useState([{ firstName: '', lastName: '', email: '' }]);
   const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => {
     if (open) {
       setName('');
+      setSlug('');
+      setSlugEdited(false);
       setAdmins([{ firstName: '', lastName: '', email: '' }]);
       setPicked([]);
     }
   }, [open]);
   const create = useMutation({
-    mutationFn: () => kernel.church.createCommunity({ name, modules: picked, admins: admins.filter((a) => a.email.trim()) }),
+    mutationFn: () =>
+      kernel.church.createCommunity({ name, slug: slug || undefined, modules: picked, admins: admins.filter((a) => a.email.trim()) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['church', 'communities'] });
       toast(`${name} added. Admins have been invited.`);
@@ -225,7 +234,7 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" form="hc-form" disabled={create.isPending}>
+            <Button type="submit" form="hc-form" disabled={create.isPending || !!slugProblem}>
               Add house church
             </Button>
           </>
@@ -241,7 +250,34 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
         >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="hc-name">Name *</Label>
-            <Input id="hc-name" required value={name} onChange={(e) => setName(e.target.value)} />
+            <Input
+              id="hc-name"
+              required
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!slugEdited) setSlug(slugify(e.target.value));
+              }}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="hc-slug">Page address *</Label>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[14px] text-muted-foreground">{window.location.host}/h/</span>
+              <Input
+                id="hc-slug"
+                required
+                value={slug}
+                aria-invalid={!!slugProblem}
+                onChange={(e) => {
+                  setSlugEdited(true);
+                  setSlug(e.target.value.toLowerCase());
+                }}
+              />
+            </div>
+            <span className={slugProblem ? 'text-[13px] text-destructive' : 'text-[13px] text-muted-foreground'}>
+              {slugProblem ?? 'The link people use to open your house church page. You can only set it here, so choose it with care.'}
+            </span>
           </div>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-[13px] font-medium">First admins</legend>

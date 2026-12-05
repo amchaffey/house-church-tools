@@ -1,17 +1,31 @@
 import { useMe } from '@hct/kernel-sdk/client';
 import { Avatar, Input, Popover, PopoverContent, PopoverTrigger, ToolLayout, cn, type SidebarItem } from '@hct/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, CalendarClock, ChevronDown, Church, Grid3x3, House, KeyRound, Mail, Search, ShieldCheck, Users } from 'lucide-react';
+import {
+  Building2,
+  CalendarClock,
+  ChevronDown,
+  Church,
+  FileText,
+  Grid3x3,
+  House,
+  KeyRound,
+  Mail,
+  Search,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { kernel } from '../lib.ts';
 import { NotAvailable } from '../pages/NotAvailable.tsx';
 
-export const ADMIN_ITEMS: (SidebarItem & { church?: boolean })[] = [
+export const ADMIN_ITEMS: (SidebarItem & { church?: boolean; page?: boolean })[] = [
   { key: 'accounts', label: 'Accounts', to: '/admin/accounts', icon: KeyRound },
   { key: 'groups', label: 'Groups & permissions', to: '/admin/groups', icon: Users },
   { key: 'coordinators', label: 'Coordinators', to: '/admin/coordinators', icon: CalendarClock },
   { key: 'fields', label: 'Fields & lists', to: '/admin/fields', icon: Grid3x3 },
   { key: 'community', label: 'Community', to: '/admin/community', icon: House },
+  { key: 'page', label: 'Page', to: '/admin/page', icon: FileText, page: true },
   { key: 'emails', label: 'Emails', to: '/admin/emails', icon: Mail },
   { key: 'houses', label: 'House churches', to: '/admin/church/house-churches', icon: Building2, church: true },
   { key: 'church-settings', label: 'Church settings', to: '/admin/church/settings', icon: Church, church: true },
@@ -19,11 +33,13 @@ export const ADMIN_ITEMS: (SidebarItem & { church?: boolean })[] = [
 ];
 
 /** Admin is a tool page: stone hue, a sidebar of its sections. Church sections show only to church admins. */
-export function AdminFrame(props: { church?: boolean; children: ReactNode }) {
+export function AdminFrame(props: { church?: boolean; page?: boolean; children: ReactNode }) {
   const me = useMe();
   const house = me.grants.some((g) => g.permission === '*' || g.permission === 'admin.manage');
-  const allowed = props.church ? me.user.isChurchAdmin : house;
-  const items = ADMIN_ITEMS.filter((i) => (i.church ? me.user.isChurchAdmin : house));
+  // The Page tab is for whoever holds `core.page` (Admins through `*`), even without the rest of Admin.
+  const pageEditor = me.grants.some((g) => g.permission === '*' || g.permission === 'core.page');
+  const allowed = props.church ? me.user.isChurchAdmin : props.page ? pageEditor : house;
+  const items = ADMIN_ITEMS.filter((i) => (i.church ? me.user.isChurchAdmin : i.page ? pageEditor : house));
   if (!allowed) return <NotAvailable />;
   return (
     <ToolLayout toolName="Admin" hue="stone" items={items}>
