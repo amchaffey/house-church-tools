@@ -346,8 +346,11 @@ const songs = {
 
 /* ---------------- sets ---------------- */
 
-/** Public domain songs may be shown to anyone: the copyright line says so. */
-export const isPublicDomain = (copyright: string | null | undefined) => /public domain/i.test(copyright ?? '');
+/**
+ * Public domain songs may be shown to anyone: the copyright line reads "Public domain" (a qualifier may follow, as in "Public domain,
+ * arr. 2001"). It must start with it: "Not public domain" or "Adapted from a public domain text © 2012" stay members only.
+ */
+export const isPublicDomain = (copyright: string | null | undefined) => /^\s*public domain\b/i.test(copyright ?? '');
 
 type SetRow = typeof songSet.$inferSelect;
 

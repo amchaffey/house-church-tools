@@ -25,6 +25,9 @@ describe('set publishing helpers', () => {
     expect(isPublicDomain('PUBLIC DOMAIN, arr. 2001')).toBe(true);
     expect(isPublicDomain('© 2010 Some Publisher')).toBe(false);
     expect(isPublicDomain(null)).toBe(false);
+    // only a line that says the song is public domain, not one that merely mentions it
+    expect(isPublicDomain('Not public domain')).toBe(false);
+    expect(isPublicDomain('Adapted from a public domain text © 2012 Some Publisher')).toBe(false);
   });
   it('ends a set at the end of the day after its date in the church time zone', () => {
     // Dec 4 set in New York (UTC-5): gone from Dec 6 00:00 local = 05:00 UTC
