@@ -91,7 +91,7 @@ function cachedFooter(): FooterSettings | undefined {
 
 /**
  * Builds the CCLI footer lines for a song. `.ready` is false until the church settings are known (loaded, or cached on
- * this device like the set at the top), so nothing is shared or copied without its footer.
+ * this device like the published set), so nothing is shared or copied without its footer.
  */
 export function useFooter() {
   const q = useQuery({ ...orpc.songs.footer.queryOptions(), staleTime: 5 * 60_000, initialData: cachedFooter, initialDataUpdatedAt: 0 });

@@ -1,18 +1,21 @@
-import { defineModuleUi } from '@hct/kernel-sdk/client';
+import { defineModuleUi, useQuery } from '@hct/kernel-sdk/client';
 import { BookOpen, ListMusic } from 'lucide-react';
+import { orpc } from './api.ts';
 import { Library } from './Library.tsx';
 import { Pager } from './Pager.tsx';
 import { SetPage, SetsList } from './Sets.tsx';
 import { SongPage } from './SongPage.tsx';
-import { useTopSet } from './topSet.ts';
+import { PublishedSetPage } from './PageSet.tsx';
 
 function Status() {
-  const { set } = useTopSet();
-  if (!set) return <>Songs and sets</>;
-  const n = set.items.length;
+  const { data } = useQuery(orpc.sets.list.queryOptions());
+  if (!data) return <>Songs and sets</>;
+  const live = data.filter((s) => s.published);
+  if (live.length === 0) return <>No set published</>;
   return (
     <>
-      {n} {n === 1 ? 'song' : 'songs'} at the top · {set.title}
+      Published: {live[0]!.title}
+      {live.length > 1 ? ` +${live.length - 1}` : ''}
     </>
   );
 }
@@ -34,4 +37,5 @@ export default defineModuleUi({
     { path: '/sets/$setId/play', component: Pager },
   ],
   sidebar: useSidebar,
+  pageItems: { set: { Page: PublishedSetPage } },
 });

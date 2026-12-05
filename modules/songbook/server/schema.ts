@@ -1,6 +1,6 @@
 import { meeting, moduleDb } from '@hct/kernel-sdk/db';
 import { sql } from 'drizzle-orm';
-import { boolean, customType, date, index, integer, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, index, integer, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 // Songs are the one cross-house-church table: readable everywhere (the module filters to own + shared), and a shared
 // song can be edited for everyone through the cross-community UPDATE policy.
@@ -42,24 +42,20 @@ export const song = table(
   (t) => [index('song_search_idx').using('gin', t.search), index('song_community_idx').on(t.communityId, t.shared)],
 );
 
-/** A set of songs. At most one per house church is pinned (shown at the top). */
-export const songSet = setDb.table(
-  'song_set',
-  {
-    id: setDb.id(),
-    communityId: setDb.communityId(),
-    title: text('title').notNull(),
-    forDate: date('for_date', { mode: 'string' }),
-    meetingId: uuid('meeting_id')
-      .references(() => meeting.id, { onDelete: 'set null' })
-      .unique(),
-    pinned: boolean('pinned').notNull().default(false),
-    updatedBy: uuid('updated_by'),
-    createdAt: setDb.createdAt(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [uniqueIndex('song_set_one_pinned').on(t.communityId).where(sql`pinned`)],
-);
+/** A set of songs. `published` puts it on the house church page (kernel page item `set:<id>`). */
+export const songSet = setDb.table('song_set', {
+  id: setDb.id(),
+  communityId: setDb.communityId(),
+  title: text('title').notNull(),
+  forDate: date('for_date', { mode: 'string' }),
+  meetingId: uuid('meeting_id')
+    .references(() => meeting.id, { onDelete: 'set null' })
+    .unique(),
+  published: boolean('published').notNull().default(false),
+  updatedBy: uuid('updated_by'),
+  createdAt: setDb.createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const setItem = setDb.table(
   'set_item',

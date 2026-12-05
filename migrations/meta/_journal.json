@@ -36,6 +36,13 @@
       "when": 1796493131219,
       "tag": "0004_house_church_page",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796494238345,
+      "tag": "0005_songbook_publish",
+      "breakpoints": true
     }
   ]
 }
