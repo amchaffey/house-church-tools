@@ -1,7 +1,7 @@
 import { call, fakeContext, testDatabase } from '@hct/testing';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { setExpiry, setSubtitle, startOfLocalDay } from '../server/publish.ts';
+import { setExpiry, setSubtitle, startOfLocalDay, syncAllSets } from '../server/publish.ts';
 import { isPublicDomain, router } from '../server/router.ts';
 
 const URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/hct';
@@ -102,6 +102,19 @@ describe.skipIf(!ready)('songbook on the house church page', () => {
     expect((await editor.page.list()).map((i) => i.key)).toContain(`set:${other}`);
     await call(router.sets.delete, { id: other }, { context: editor });
     expect((await editor.page.list()).map((i) => i.key)).not.toContain(`set:${other}`);
+  });
+
+  it('keeps a set whose day is over off the page, so sweeps do not keep putting it back', async () => {
+    // fakeContext's clock is Dec 4, the set's day; Dec 7 is after the end of Dec 5
+    const later = mk({ now: new Date('2026-12-07T12:00:00Z') });
+    await later.page.publish({ key: `set:${setId}`, kind: 'set', title: 'Old', section: 'week' });
+    const keys = async () => (await later.page.list()).map((i) => i.key);
+    await syncAllSets(later);
+    expect(await keys()).not.toContain(`set:${setId}`);
+    await syncAllSets(later);
+    expect(await keys()).not.toContain(`set:${setId}`);
+    await syncAllSets(editor);
+    expect(await itemFor()).toBeDefined();
   });
 
   it('never sends copyrighted words to a non-member, but does send public domain ones', async () => {

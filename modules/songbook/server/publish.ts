@@ -73,6 +73,15 @@ export async function syncSetPage(ctx: ModuleContext, setId: string): Promise<vo
   }
   const { s, titles } = res;
   const tz = (await ctx.community()).timezone;
+  const until = !s.meetingId && s.forDate ? setExpiry(s.forDate, tz) : null;
+  // A set whose time is over stays off the page: publishing it again would only have the kernel sweep delete it again (and the
+  // button would come back with a new id each time).
+  const now = ctx.now();
+  const m = s.meetingId ? await ctx.meetings.get(s.meetingId) : null;
+  if ((until && until <= now) || (s.meetingId && (!m || m.endsAt <= now))) {
+    await ctx.page.unpublish(key);
+    return;
+  }
   await ctx.page.publish({
     key,
     kind: 'set',
@@ -80,7 +89,7 @@ export async function syncSetPage(ctx: ModuleContext, setId: string): Promise<vo
     title: s.title,
     subtitle: setSubtitle(titles),
     section: 'week',
-    ...(s.meetingId ? { meetingId: s.meetingId } : s.forDate ? { until: setExpiry(s.forDate, tz) } : {}),
+    ...(s.meetingId ? { meetingId: s.meetingId } : until ? { until } : {}),
   });
 }
 
