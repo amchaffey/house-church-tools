@@ -300,6 +300,26 @@ describe.skipIf(!ready)('house church page', () => {
     });
   });
 
+  describe('one item for a bubble (kernel.pageItem.get)', () => {
+    it('locks a Members item for a visitor, opens it for a member and for its own link', async () => {
+      await publish(a.communityId, 'pgtest', 'one', { subtitle: 'bring a dish' });
+      const itemId = await itemId_('one');
+      const read = (user: SessionUser | null, token?: string) => call(kernelRouter.pageItem.get, { slug: slugA, itemId, token }, rpc(user));
+      const visitor = await read(null);
+      expect(visitor).toMatchObject({ locked: true, item: { title: 'Dinner one' } });
+      expect(visitor.item).not.toHaveProperty('subtitle');
+      expect(await read(b.member)).toMatchObject({ locked: true });
+      const member = await read(a.member);
+      expect(member).toMatchObject({ locked: false, viewer: { via: 'session', member: true }, item: { subtitle: 'bring a dish' } });
+      const { token } = kernel
+        .context({ moduleId: 'pgtest', communityId: a.communityId })
+        .links.create({ action: 'rsvp', personId: a.plain.personId, item: itemId });
+      expect(await read(null, token)).toMatchObject({ locked: false, viewer: { via: 'token', personId: a.plain.personId } });
+      await expect(call(kernelRouter.pageItem.get, { slug: slugB, itemId }, rpc(null))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    });
+    const itemId_ = (key: string) => itemId(a.communityId, key);
+  });
+
   describe('release and switch rules', () => {
     it('shows a Develop tool only to the developer', async () => {
       await publish(a.communityId, 'pgtest', 'one');

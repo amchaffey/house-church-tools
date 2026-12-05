@@ -42,7 +42,7 @@ export function inCommunity<T>(db: Db, communityId: string, fn: (tx: Db) => Prom
   });
 }
 
-const toItem = (r: Row): PageItem => ({
+export const toItem = (r: Row): PageItem => ({
   id: r.id,
   module: r.module,
   key: r.key,
@@ -222,30 +222,49 @@ async function resolveViewer(
   return { viewer: { personId: null, via: 'anon', member: false }, link: null };
 }
 
-export function createPageAccess(k: Kernel, moduleId: string, req: PageRequest): PageAccess {
+/** Loads an item by slug and id, checks it is live for this request and works out the viewer. Throws NOT_FOUND. Visibility is the caller's check. */
+export async function lookupPageItem(
+  k: Kernel,
+  input: { slug: string; itemId: string },
+  req: PageRequest,
+  scope?: { moduleId: string; kind: string },
+) {
   const notFound = () => new ORPCError('NOT_FOUND', { message: 'Not found' });
+  const c = await communityBySlug(k.db, input.slug);
+  if (!c || !UUID.test(input.itemId)) throw notFound();
+  const [row] = await inCommunity(k.db, c.id, (tx) =>
+    tx
+      .select()
+      .from(pageItem)
+      .where(and(eq(pageItem.id, input.itemId), eq(pageItem.communityId, c.id))),
+  );
+  if (!row || (scope && (row.module !== scope.moduleId || row.kind !== scope.kind))) throw notFound();
+  const isDeveloper = req.user?.isDeveloper ?? false;
+  const live = await liveItems(k, c.id, { isDeveloper });
+  if (!live.some((r) => r.id === row.id)) throw notFound();
+  // the token is judged against the tool that owns the item
+  const { viewer, link } = await resolveViewer(k, c, req, { moduleId: row.module, item: row });
+  return { community: c, row, viewer, link, isDeveloper, visible: canSee(c.pageVisibility, groupOf(row), viewer.member) };
+}
+
+export function createPageAccess(k: Kernel, moduleId: string, req: PageRequest): PageAccess {
   return {
     async resolve(input, expect) {
-      const c = await communityBySlug(k.db, input.slug);
-      if (!c || !UUID.test(input.itemId)) throw notFound();
-      const [row] = await inCommunity(k.db, c.id, (tx) =>
-        tx
-          .select()
-          .from(pageItem)
-          .where(and(eq(pageItem.id, input.itemId), eq(pageItem.communityId, c.id))),
-      );
-      if (!row || row.module !== moduleId || row.kind !== expect.kind) throw notFound();
-      const isDeveloper = req.user?.isDeveloper ?? false;
-      const live = await liveItems(k, c.id, { isDeveloper });
-      if (!live.some((r) => r.id === row.id)) throw notFound();
-      const { viewer, link } = await resolveViewer(k, c, req, { moduleId, item: row });
-      if (!canSee(c.pageVisibility, groupOf(row), viewer.member)) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to see this' });
+      const {
+        community: c,
+        row,
+        viewer,
+        link,
+        isDeveloper,
+        visible,
+      } = await lookupPageItem(k, input, req, { moduleId, kind: expect.kind });
+      if (!visible) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to see this' });
       if (expect.write && viewer.personId === null) {
         if (!expect.guest) throw new ORPCError('UNAUTHORIZED', { message: 'Sign in to do this' });
         guestWriteGate(req.ip ?? 'unknown');
       }
-      const visible = await k.visibleModules(c.id, isDeveloper);
-      const mode: ReleaseMode = visible.get(moduleId) ?? effectiveMode(moduleId, undefined);
+      const modes = await k.visibleModules(c.id, isDeveloper);
+      const mode: ReleaseMode = modes.get(moduleId) ?? effectiveMode(moduleId, undefined);
       const ctx: ModuleContext = k.context({
         moduleId,
         communityId: c.id,

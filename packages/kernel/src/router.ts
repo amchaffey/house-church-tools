@@ -42,7 +42,18 @@ import { z } from 'zod';
 import { loadGrants } from './access.ts';
 import { createCommunity } from './communities.ts';
 import { replanAfterPatternChange } from './meetings.ts';
-import { PAGE_GROUP_LABELS, canSee, communityBySlug, groupOf, hasToolPermissions, inCommunity, liveItems, sortPageItems } from './page.ts';
+import {
+  PAGE_GROUP_LABELS,
+  canSee,
+  communityBySlug,
+  lookupPageItem,
+  toItem,
+  groupOf,
+  hasToolPermissions,
+  inCommunity,
+  liveItems,
+  sortPageItems,
+} from './page.ts';
 import { churchTimezone } from './church.ts';
 import { createPasswordAccount, peekInvite } from './identity.ts';
 import type { Kernel, SessionUser } from './kernel.ts';
@@ -263,16 +274,7 @@ export const kernelRouter = {
         const locked = !canSee(vis, r.group, member);
         return locked
           ? { id: r.id, module: r.module, kind: r.kind, title: r.title, section: r.section, locked: true as const }
-          : {
-              id: r.id,
-              module: r.module,
-              kind: r.kind,
-              title: r.title,
-              subtitle: r.subtitle ?? undefined,
-              section: r.section,
-              url: r.url ?? undefined,
-              locked: false as const,
-            };
+          : { ...toItem(r), url: r.url, locked: false as const };
       });
       let meetingCard:
         | null
@@ -321,11 +323,37 @@ export const kernelRouter = {
           glassEnabled: c.glassEnabled,
           timezone: await churchTimezone(k.db),
         },
-        viewer: { signedIn: !!user, member, firstName, hasTools },
+        viewer: { signedIn: !!user, member, personId: member ? user!.personId : null, firstName, hasTools },
         meeting: meetingCard,
         items,
       };
     }),
+  },
+
+  /**
+   * One item for a bubble (`/h/<slug>/<itemId>`), public. With a signed link token (`?t=` on the bubble URL) the viewer is the
+   * link's person for this item only. `locked` = the viewer may not see it yet (sign in); then only the title is returned.
+   */
+  pageItem: {
+    get: base
+      .input(z.object({ slug: z.string().min(1).max(100), itemId: z.string().min(1).max(100), token: z.string().max(2000).optional() }))
+      .handler(async ({ context, input }) => {
+        const { kernel: k, user } = context;
+        const { community: c, row, viewer, visible } = await lookupPageItem(k, input, { user, linkToken: input.token ?? null });
+        const community = { slug: c.pageSlug, name: c.name, glassSeed: c.glassSeed, glassEnabled: c.glassEnabled };
+        const [first] = viewer.personId
+          ? await k.db.select({ f: person.firstName }).from(person).where(eq(person.id, viewer.personId))
+          : [];
+        const v = { ...viewer, signedIn: !!user, firstName: first?.f };
+        if (!visible)
+          return {
+            community,
+            viewer: v,
+            locked: true as const,
+            item: { id: row.id, module: row.module, kind: row.kind, title: row.title },
+          };
+        return { community, viewer: v, locked: false as const, item: { ...toItem(row), url: row.url } };
+      }),
   },
 
   /** Admin › Page: who sees what, the verse, the admin's own links. Needs `core.page`. */
@@ -852,6 +880,7 @@ export const kernelRouter = {
         out.push({
           id: c.id,
           name: c.name,
+          slug: c.pageSlug,
           archivedAt: c.archivedAt,
           memberCount: n,
           modules: mods.filter((m) => m.enabled).map((m) => m.moduleKey),
