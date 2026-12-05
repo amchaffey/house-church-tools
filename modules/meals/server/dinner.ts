@@ -34,66 +34,75 @@ const PersonCounts = Counts.omit({ guests: true });
  * Anyone, guests. Guests never get allergies or other guests' names. Ids in the input are checked against this item's meeting.
  */
 export const dinner = {
-  get: api.page('dinner').handler(async ({ context }) => {
-    const m = await meetingOf(context, { write: false });
-    const tz = await tzOf(context);
-    const { viewer } = context;
-    const member = viewer.member;
-    const [items, hc, host] = await Promise.all([
-      context.tx((tx) => tx.select().from(t.item).where(eq(t.item.meetingId, m.id)).orderBy(asc(t.item.position))),
-      headcount(context, m.id),
-      hostOf(context, m.id),
-    ]);
-    const hh = viewer.personId ? await myHousehold(context, viewer.personId) : null;
-    const households = await context.directory.listHouseholds();
-    const mineIds = await memberIds(context, viewer.personId);
-    const people = new Map((await context.directory.getPeople(hh?.members.map((x) => x.personId) ?? [])).map((p) => [p.id, p] as const));
-    const my = hh
-      ? await context
-          .tx((tx) =>
-            tx
-              .select()
-              .from(t.rsvp)
-              .where(and(eq(t.rsvp.meetingId, m.id), eq(t.rsvp.householdId, hh.id))),
-          )
-          .then((r) => r[0] ?? null)
-      : null;
-    const label = (personId: string) => households.find((h) => h.members.some((x) => x.personId === personId))?.name ?? 'Someone';
-    return {
-      day: fmtDay(m.startsAt, tz),
-      startsAt: m.startsAt,
-      past: m.endsAt < context.now(),
-      theme: context.item.title.replace(/^Dinner: /, ''),
-      host: host?.name ?? null,
-      household: hh ? { id: hh.id, name: hh.name } : null,
-      rsvp: my ? { answer: my.answer, adults: my.adults, kids3Up: my.kids3Up, kidsUnder3: my.kidsUnder3, guests: my.guests } : null,
-      defaults: hh ? defaultCounts(hh, people, m.startsAt, tz) : { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 },
-      headcount: {
-        food: hc.food,
-        adults: hc.adults,
-        kids3Up: hc.kids3Up,
-        kidsUnder3: hc.kidsUnder3,
-        guests: hc.guests,
-        households: hc.coming,
-        noReply: hc.noReply.length,
-      },
-      guestRsvps: member ? hc.guestRsvps : [],
-      items: items.map((i) => ({
-        id: i.id,
-        label: i.label,
-        tags: i.tags,
-        standing: !!i.standingKey,
-        addedByMe: !!viewer.personId && i.addedBy === viewer.personId,
-        claimedBy: i.claimedBy
-          ? { label: label(i.claimedBy), mine: mineIds.has(i.claimedBy), guestName: null as string | null }
-          : i.guestName
-            ? { label: i.guestName, mine: false, guestName: i.guestName as string | null }
-            : null,
-      })),
-      // allergies only for members: a guest is told to ask their host
-      allergies: member ? await allergiesFor(context, hc.comingHouseholds) : null,
-    };
-  }),
+  /** `name`: a guest's own name (kept on their phone), so their claims come back as theirs. Other guests' names never go to guests. */
+  get: api
+    .page('dinner')
+    .input(PageInput.extend({ name: GuestName.optional() }))
+    .handler(async ({ context, input }) => {
+      const m = await meetingOf(context, { write: false });
+      const tz = await tzOf(context);
+      const { viewer } = context;
+      const member = viewer.member;
+      const [items, hc, host] = await Promise.all([
+        context.tx((tx) => tx.select().from(t.item).where(eq(t.item.meetingId, m.id)).orderBy(asc(t.item.position))),
+        headcount(context, m.id),
+        hostOf(context, m.id),
+      ]);
+      const hh = viewer.personId ? await myHousehold(context, viewer.personId) : null;
+      const households = await context.directory.listHouseholds();
+      const mineIds = await memberIds(context, viewer.personId);
+      const people = new Map((await context.directory.getPeople(hh?.members.map((x) => x.personId) ?? [])).map((p) => [p.id, p] as const));
+      const my = hh
+        ? await context
+            .tx((tx) =>
+              tx
+                .select()
+                .from(t.rsvp)
+                .where(and(eq(t.rsvp.meetingId, m.id), eq(t.rsvp.householdId, hh.id))),
+            )
+            .then((r) => r[0] ?? null)
+        : null;
+      const label = (personId: string) => households.find((h) => h.members.some((x) => x.personId === personId))?.name ?? 'Someone';
+      return {
+        day: fmtDay(m.startsAt, tz),
+        startsAt: m.startsAt,
+        past: m.endsAt < context.now(),
+        theme: context.item.title.replace(/^Dinner: /, ''),
+        host: host?.name ?? null,
+        household: hh ? { id: hh.id, name: hh.name } : null,
+        rsvp: my ? { answer: my.answer, adults: my.adults, kids3Up: my.kids3Up, kidsUnder3: my.kidsUnder3, guests: my.guests } : null,
+        defaults: hh ? defaultCounts(hh, people, m.startsAt, tz) : { adults: 1, kids3Up: 0, kidsUnder3: 0, guests: 0 },
+        headcount: {
+          food: hc.food,
+          adults: hc.adults,
+          kids3Up: hc.kids3Up,
+          kidsUnder3: hc.kidsUnder3,
+          guests: hc.guests,
+          households: hc.coming,
+          noReply: hc.noReply.length,
+        },
+        guestRsvps: member ? hc.guestRsvps : [],
+        items: items.map((i) => ({
+          id: i.id,
+          label: i.label,
+          tags: i.tags,
+          standing: !!i.standingKey,
+          addedByMe: !!viewer.personId && i.addedBy === viewer.personId,
+          claimedBy: i.claimedBy
+            ? { label: label(i.claimedBy), mine: mineIds.has(i.claimedBy), guestName: null as string | null }
+            : i.guestName
+              ? member
+                ? { label: i.guestName, mine: false, guestName: i.guestName as string | null }
+                : // a guest sees only their own name back; anyone else's claim is just "A guest"
+                  same(i.guestName, input.name ?? '') && !viewer.personId
+                  ? { label: i.guestName, mine: true, guestName: i.guestName as string | null }
+                  : { label: 'A guest', mine: false, guestName: null }
+              : null,
+        })),
+        // allergies only for members: a guest is told to ask their host
+        allergies: member ? await allergiesFor(context, hc.comingHouseholds) : null,
+      };
+    }),
 
   /** A guest's own RSVP, looked up by the name they typed. */
   mine: api

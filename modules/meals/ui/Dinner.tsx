@@ -72,16 +72,18 @@ export function DinnerStatus({ item, slug }: PageItemProps) {
 export function DinnerPage({ item, slug, viewer }: PageItemProps) {
   const qc = useQueryClient();
   const base = { slug, itemId: item.id };
-  const q = useQuery(orpc.dinner.get.queryOptions({ input: base }));
+  const member = viewer.personId !== null;
+  // a guest's name is kept on this phone; the server marks that guest's own claims (it never sends other guests' names to a guest)
+  const [typed, setTyped] = useState(readName);
+  const [savedName, setSavedName] = useState(() => clean(readName()));
+  const q = useQuery(orpc.dinner.get.queryOptions({ input: { ...base, ...(!member && savedName ? { name: savedName } : {}) } }));
   const refresh = () => qc.invalidateQueries({ queryKey: orpc.dinner.key() });
   const fail = (e: unknown) => toast(errMsg(e));
-  const member = viewer.personId !== null;
   const d = q.data;
 
-  // a guest's name is kept on this phone
-  const [typed, setTyped] = useState(readName);
   const name = clean(typed);
   const remember = () => {
+    setSavedName(name);
     try {
       localStorage.setItem(NAME_KEY, name);
     } catch {}
@@ -148,8 +150,7 @@ export function DinnerPage({ item, slug, viewer }: PageItemProps) {
   const regular = d.items.filter((i) => !i.standing);
   const standing = d.items.filter((i) => i.standing);
   const claimed = d.items.filter((i) => i.claimedBy).length;
-  const isMine = (c: NonNullable<(typeof d.items)[number]['claimedBy']>) =>
-    c.mine || (!member && !!c.guestName && !!name && c.guestName.toLowerCase() === name.toLowerCase());
+  const isMine = (c: NonNullable<(typeof d.items)[number]['claimedBy']>) => c.mine;
   const startClaim = (id: string) => {
     if (member || name) claim.mutate(id);
     else setAsking(id);

@@ -117,10 +117,19 @@ describe('dinner page procedures', () => {
     });
 
     // guests count for food: 2 adults here, nobody else has answered
-    const after = await call(router.dinner.get, base, { context: guest });
+    const after = await call(router.dinner.get, { ...base, name: 'jordan lee' }, { context: guest });
     expect(after.headcount.food).toBe(2);
     expect(after.headcount.kidsUnder3).toBe(1);
-    expect(after.items.find((i) => i.label === 'Salsa')?.claimedBy?.label).toBe('Jordan Lee');
+    expect(after.items.find((i) => i.label === 'Salsa')?.claimedBy).toMatchObject({ label: 'Jordan Lee', mine: true });
+    // any other guest (another name, or none yet) never gets Jordan's name: just "A guest"
+    for (const input of [base, { ...base, name: 'Sam' }]) {
+      const other = await call(router.dinner.get, input, { context: guest });
+      expect(other.items.find((i) => i.label === 'Salsa')?.claimedBy).toEqual({ label: 'A guest', mine: false, guestName: null });
+      expect(JSON.stringify(other)).not.toMatch(/jordan/i);
+    }
+    // members do see who claimed it
+    const asMember = await call(router.dinner.get, base, { context: ctxFor('member', false) });
+    expect(asMember.items.find((i) => i.label === 'Salsa')?.claimedBy?.label).toBe('Jordan Lee');
     // a guest sees no allergies and no other guests
     expect(after.allergies).toBeNull();
     expect(after.guestRsvps).toEqual([]);
