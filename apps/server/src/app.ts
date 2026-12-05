@@ -52,6 +52,30 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
     return c.json({ ok: true });
   });
 
+  // Installing from a house church page opens that page: its own manifest (the page links to it).
+  app.get('/api/h/:slug/manifest.webmanifest', async (c) => {
+    const [row] = await kernel.db
+      .select({ name: community.name, slug: community.pageSlug })
+      .from(community)
+      .where(eq(community.pageSlug, c.req.param('slug')));
+    if (!row) return c.json({ message: 'Not found' }, 404);
+    return c.body(
+      JSON.stringify({
+        name: row.name,
+        short_name: row.name.slice(0, 12),
+        description: `${row.name}: meetings, songs, dinner and more`,
+        theme_color: '#24508F',
+        background_color: '#FAFAF9',
+        display: 'standalone',
+        start_url: `/h/${row.slug}`,
+        scope: '/',
+        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
+      }),
+      200,
+      { 'Content-Type': 'application/manifest+json' },
+    );
+  });
+
   app.on(['GET', 'POST'], '/api/auth/*', (c) => kernel.auth.handler(c.req.raw));
 
   const kernelRpc = new RPCHandler(kernelRouter);

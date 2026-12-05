@@ -3,7 +3,7 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design system v0.6 tokens. Light on :root, dark on .dark (the web app toggles .dark from prefers-color-scheme). */
+/* Design system v0.6 tokens. Light on :root, dark on .dark (the web app sets .dark from the saved choice or the device: see lib/theme.ts). */
 :root {
   --background: #fafaf9;
   --glass-veil: rgb(252 246 236); /* dashboard glass: warm daytime interior */
@@ -92,6 +92,9 @@
   --hue-stone-tint: color-mix(in srgb, var(--hue-stone) 14%, var(--card));
   --hue-pine-tint: color-mix(in srgb, var(--hue-pine) 14%, var(--card));
   --hue-cyan-tint: color-mix(in srgb, var(--hue-cyan) 14%, var(--card));
+  /* not a tool hue: the primary color, for the admin's own links on the house church page */
+  --hue-primary: var(--primary);
+  --hue-primary-tint: color-mix(in srgb, var(--primary) 14%, var(--card));
 }
 
 @theme inline {

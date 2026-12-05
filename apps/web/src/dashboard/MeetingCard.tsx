@@ -1,7 +1,7 @@
 import type { MeetingSummary } from '@hct/contracts';
 import { Slot, useCapability, useModuleUis, useMe } from '@hct/kernel-sdk/client';
-import { UiLink, cn } from '@hct/ui';
-import { MapPin } from 'lucide-react';
+import { Button, UiLink, cn, toast } from '@hct/ui';
+import { Copy, MapPin } from 'lucide-react';
 
 export const fmt = (d: Date, tz: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-US', { timeZone: tz, ...o }).format(d);
@@ -66,6 +66,7 @@ export function MeetingCard(props: { meeting: MeetingSummary; tz: string; title:
           </div>
         ))}
         {meeting.note ? <p className="text-[14px] text-muted-foreground">{meeting.note}</p> : null}
+        {me.user.pageSlug ? <PageLinks slug={me.user.pageSlug} /> : null}
       </div>
       {hasActions ? (
         <div className="grid content-start gap-2.5 border-t bg-muted/40 px-5 py-4 min-[760px]:border-t-0 min-[760px]:border-l">
@@ -73,5 +74,28 @@ export function MeetingCard(props: { meeting: MeetingSummary; tz: string; title:
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Where members and guests go: the house church page. */
+function PageLinks({ slug }: { slug: string }) {
+  const url = `${window.location.origin}/h/${slug}`;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
+      <UiLink to={`/h/${slug}`} className="text-primary hover:underline">
+        Open the house church page
+      </UiLink>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ml-2 text-muted-foreground"
+        onClick={async () => {
+          await navigator.clipboard.writeText(url).catch(() => {});
+          toast('Link copied');
+        }}
+      >
+        <Copy /> Copy link
+      </Button>
+    </div>
   );
 }

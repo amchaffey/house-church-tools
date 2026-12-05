@@ -11,9 +11,12 @@ import { Dashboard } from './pages/Dashboard.tsx';
 import { Developer } from './pages/Developer.tsx';
 import { ForgotPassword, ResetPassword } from './pages/Password.tsx';
 import { InviteAccept } from './pages/InviteAccept.tsx';
+import { HouseChurchPage } from './page/HouseChurchPage.tsx';
+import { PageBubble } from './page/PageBubble.tsx';
 import { LinkPage } from './pages/LinkPage.tsx';
 import { NotAvailable } from './pages/NotAvailable.tsx';
 import { SignIn } from './pages/SignIn.tsx';
+import { safeNext } from './page/util.ts';
 
 const RouterLink = ({ to, ...rest }: UiLinkProps) => <Link to={to} {...rest} />;
 
@@ -30,7 +33,21 @@ const rootRoute = createRootRoute({ component: Root, notFoundComponent: NotAvail
 
 /* ---------- public pages (plain background, no shell) ---------- */
 const publicRoutes = [
-  createRoute({ getParentRoute: () => rootRoute, path: '/sign-in', component: SignIn }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/sign-in',
+    component: SignIn,
+    // where to go after signing in (this site only)
+    validateSearch: (s: Record<string, unknown>): { next?: string } => ({ next: safeNext(s.next) }),
+  }),
+  // the house church page: public. Only the page itself has the glass; its bubbles use the plain background.
+  createRoute({ getParentRoute: () => rootRoute, path: '/h/$slug', component: HouseChurchPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/h/$slug/$itemId',
+    component: PageBubble,
+    validateSearch: (s: Record<string, unknown>): { t?: string } => ({ t: typeof s.t === 'string' ? s.t : undefined }),
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: '/forgot-password', component: ForgotPassword }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reset-password', component: ResetPassword }),
   createRoute({ getParentRoute: () => rootRoute, path: '/invite/$token', component: InviteAccept }),

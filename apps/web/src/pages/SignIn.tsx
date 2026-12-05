@@ -1,10 +1,13 @@
 import { Button, Checkbox, Input, Label } from '@hct/ui';
-import { Link } from '@tanstack/react-router';
+import { Link, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 import { authClient } from '../lib.ts';
+import { safeNext } from '../page/util.ts';
 import { AuthCard } from './AuthCard.tsx';
 
 export function SignIn() {
+  const { next } = useSearch({ strict: false }) as { next?: string };
+  const after = safeNext(next) ?? '/';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
@@ -18,7 +21,7 @@ export function SignIn() {
     const r = await authClient.signIn.email({ email, password, rememberMe: remember });
     setBusy(false);
     if (r.error) setError('That email and password do not match.');
-    else window.location.assign('/');
+    else window.location.assign(after);
   }
 
   return (
@@ -27,7 +30,7 @@ export function SignIn() {
         type="button"
         variant="outline"
         className="w-full"
-        onClick={() => authClient.signIn.social({ provider: 'google', callbackURL: '/' })}
+        onClick={() => authClient.signIn.social({ provider: 'google', callbackURL: after })}
       >
         Continue with Google
       </Button>
