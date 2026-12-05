@@ -50,7 +50,10 @@ const call = async (token: string | null, cookie?: string) => {
 
 async function setup(mode: 'develop' | 'test' | 'live') {
   const [ch] = await db.insert(church).values({ name: 'L' }).returning();
-  const [c] = await db.insert(communityTable).values({ churchId: ch!.id, name: 'L' }).returning();
+  const [c] = await db
+    .insert(communityTable)
+    .values({ churchId: ch!.id, name: 'L', pageSlug: `l-${Math.random().toString(36).slice(2, 12)}` })
+    .returning();
   const [p] = await db
     .insert(person)
     .values({ firstName: 'P', lastName: 'L', email: `p-${crypto.randomUUID()}@t.example`, communityId: c!.id })
