@@ -308,7 +308,7 @@ own small commit, then provide/consume it. Breaking changes update every consume
 
 ## 9. Slots (putting UI inside other modules' screens)
 
-Contracts in `packages/contracts/src/slots.ts`: `meeting.actions` (`{meeting}`), `person.actions` (`{person: Ref, source?: Ref}`),
+Contracts in `packages/contracts/src/slots.ts`: `person.actions` (`{person: Ref, source?: Ref}`),
 `pipeline.focus.added.followups` (`{person, focus, label, mode:'added'|'detail'}`).
 
 - **Provide**: `defineModuleUi({ slots: { 'person.actions': ({ person, source }) => <Button>+ Prayer request</Button> } })`.
