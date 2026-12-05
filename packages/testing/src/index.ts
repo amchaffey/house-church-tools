@@ -68,7 +68,7 @@ export function fakeContext(opts: FakeOptions = {}) {
     sentEmails,
     published,
     now: () => opts.now ?? new Date('2026-12-04T12:00:00Z'),
-    community: async () => ({ id: communityId, name: 'Test House Church', timezone: 'America/Chicago' }),
+    community: async () => ({ id: communityId, name: 'Test House Church', timezone: 'America/Chicago', pageSlug: 'test-house-church' }),
     log: { info() {}, warn() {}, error() {} },
     // Like the kernel: a transaction that sets app.community_id (and app.cross_community) so row level security applies.
     async tx(fn, txOpts) {

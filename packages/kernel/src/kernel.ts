@@ -214,7 +214,7 @@ export class Kernel {
       now: () => new Date(),
       async community() {
         const [c] = await k.db.select().from(community).where(eq(community.id, communityId));
-        return { id: communityId, name: c?.name ?? 'House Church', timezone: await churchTimezone(k.db) };
+        return { id: communityId, name: c?.name ?? 'House Church', timezone: await churchTimezone(k.db), pageSlug: c?.pageSlug ?? '' };
       },
       log: {
         info: (...a) => console.log(`[${o.moduleId}]`, ...a),
