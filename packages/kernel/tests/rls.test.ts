@@ -6,6 +6,13 @@ import { dbReady } from './helpers.ts';
 
 const ready = await dbReady();
 
+const add2 = (tx: { execute: (q: any) => Promise<unknown> }, communityId: string) =>
+  tx.execute(
+    sql.raw(
+      `insert into core.page_item (id, community_id, module, key, kind, title, section) values ('${uuidv7()}', '${communityId}', 'x', 'y', 'k', 'T', 'week')`,
+    ),
+  );
+
 describe.skipIf(!ready)('row level security as a non-superuser', () => {
   const t = testDatabase(undefined, { nonSuperuser: true });
   const schema = `rlstest_${uuidv7().replace(/-/g, '').slice(-8)}`;
@@ -54,5 +61,21 @@ describe.skipIf(!ready)('row level security as a non-superuser', () => {
   it('outside ctx.tx nothing is visible', async () => {
     const r = await t.db.execute(sql.raw(`select label from "${schema}"."thing"`));
     expect(r.rows).toEqual([]);
+  });
+
+  it('core.page_item is isolated per house church too', async () => {
+    const add = (communityId: string, key: string) =>
+      t.admin.execute(
+        sql.raw(
+          `insert into core.page_item (id, community_id, module, key, kind, title, section) values ('${uuidv7()}', '${communityId}', 'x', '${key}', 'k', 'T', 'week')`,
+        ),
+      );
+    await add(seed.communityId, 'mine');
+    await add(other.communityId, 'theirs');
+    expect((await t.db.execute(sql.raw('select key from core.page_item'))).rows).toEqual([]);
+    const ctx = fakeContext({ db: t.db, communityId: seed.communityId });
+    const rows = await ctx.tx((tx) => tx.execute(sql.raw('select key from core.page_item')));
+    expect(rows.rows.map((r: any) => r.key)).toEqual(['mine']);
+    await expect(ctx.tx((tx) => add2(tx, other.communityId))).rejects.toThrow();
   });
 });
