@@ -289,12 +289,7 @@ export function DinnerPage({ item, slug, viewer }: PageItemProps) {
               }}
             >
               <Plus className="size-4 shrink-0 text-primary" />
-              <Input
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="Add something you will bring"
-                aria-label="Add something"
-              />
+              <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Add something" aria-label="Add something" />
               <Button type="submit" variant="secondary" disabled={!label.trim()}>
                 Add
               </Button>
