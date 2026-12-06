@@ -128,7 +128,8 @@ export class Mailer {
           host: this.env.SMTP_HOST,
           port: this.env.SMTP_PORT,
           secure: this.env.SMTP_PORT === 465,
-          auth: this.env.SMTP_USER ? { user: this.env.SMTP_USER, pass: this.env.SMTP_PASS } : undefined,
+          // Google shows app passwords in groups of four ("abcd efgh ijkl mnop"); they never contain real spaces.
+          auth: this.env.SMTP_USER ? { user: this.env.SMTP_USER.trim(), pass: this.env.SMTP_PASS?.replace(/\s+/g, '') } : undefined,
         })
       : null;
   }
@@ -281,10 +282,12 @@ async function sendEmail(
       await db.insert(outbox).values({ ...base, status: test ? 'test' : 'sent', toAddress: target, subject: finalSubject });
       results.push({ to: target, status: 'sent' });
     } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      console.error(`[email:failed] template=${def.key} to=${target}: ${error}`);
       await db
         .insert(outbox)
-        .values({ ...base, status: 'failed', toAddress: target, subject: finalSubject, meta: { ...base.meta, error: String(e) } });
-      results.push({ to: target, status: 'failed' });
+        .values({ ...base, status: 'failed', toAddress: target, subject: finalSubject, meta: { ...base.meta, error } });
+      results.push({ to: target, status: 'failed', error });
     }
   }
   return results;
