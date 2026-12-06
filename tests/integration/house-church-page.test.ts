@@ -79,7 +79,7 @@ describe.skipIf(!ready)('house church page', () => {
   let slugA: string;
   let slugB: string;
   let a: { communityId: string; admin: SessionUser; member: SessionUser; plain: SessionUser };
-  let b: { communityId: string; member: SessionUser };
+  let b: { communityId: string; admin: SessionUser; member: SessionUser };
   let developer: SessionUser;
   let mtg: string;
 
@@ -147,7 +147,7 @@ describe.skipIf(!ready)('house church page', () => {
     slugA = ca!.pageSlug;
     slugB = cb!.pageSlug;
     a = { communityId: ha.communityId, admin: ha.admin, member: asUser(await ha.mk('Mia')), plain: asUser(await ha.mk('Pat')) };
-    b = { communityId: hb.communityId, member: asUser(await hb.mk('Ben')) };
+    b = { communityId: hb.communityId, admin: hb.admin, member: asUser(await hb.mk('Ben')) };
     const [dev] = await db
       .insert(person)
       .values({ communityId: hb.communityId, firstName: 'Dev', lastName: 'Eloper', email: 'dev-pg@t.example' })
@@ -211,6 +211,13 @@ describe.skipIf(!ready)('house church page', () => {
       const own = await get(slugA, a.member);
       expect(own.viewer).toMatchObject({ member: true, firstName: 'Mia' });
       expect(own.items[0]).toMatchObject({ locked: false });
+    });
+
+    it('offers Edit this page only to members who can edit it', async () => {
+      expect((await get(slugA, a.admin)).viewer).toMatchObject({ canEditPage: true });
+      expect((await get(slugA, a.member)).viewer).toMatchObject({ canEditPage: false });
+      expect((await get(slugA, b.admin)).viewer).toMatchObject({ canEditPage: false });
+      expect((await get(slugA)).viewer).toMatchObject({ canEditPage: false });
     });
 
     it('answers NOT_FOUND for an unknown address', async () => {

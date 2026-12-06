@@ -93,10 +93,19 @@ export function HouseChurchPage() {
                   Sign out
                 </button>
               </span>
-              {viewer.hasTools ? (
-                <Link to="/" className="font-medium text-primary" style={HALO}>
-                  Open tools
-                </Link>
+              {viewer.canEditPage || viewer.hasTools ? (
+                <span className="flex gap-4" style={HALO}>
+                  {viewer.canEditPage ? (
+                    <Link to="/admin/page" className="font-medium text-primary">
+                      Edit this page
+                    </Link>
+                  ) : null}
+                  {viewer.hasTools ? (
+                    <Link to="/" className="font-medium text-primary">
+                      Open tools
+                    </Link>
+                  ) : null}
+                </span>
               ) : null}
             </>
           ) : (
