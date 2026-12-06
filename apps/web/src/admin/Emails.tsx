@@ -28,7 +28,9 @@ export function Emails() {
           ? 'Test printed to the server log (no mailbox set up)'
           : r[0]?.status === 'sent'
             ? 'Test sent to you'
-            : `Test: ${r[0]?.status ?? 'done'}`,
+            : r[0]?.status === 'failed'
+              ? `Test failed: ${r[0]?.error ?? 'unknown error'}`
+              : `Test: ${r[0]?.status ?? 'done'}`,
       ),
     onError: (e) => toast(errText(e)),
   });
@@ -155,7 +157,9 @@ function EmailSheet({ row, onClose }: { row: EmailRow | undefined; onClose: () =
           ? 'Test printed to the server log'
           : r[0]?.status === 'sent'
             ? 'Test sent to you'
-            : `Test: ${r[0]?.status ?? 'done'}`,
+            : r[0]?.status === 'failed'
+              ? `Test failed: ${r[0]?.error ?? 'unknown error'}`
+              : `Test: ${r[0]?.status ?? 'done'}`,
       ),
     onError: (e) => toast(errText(e)),
   });
