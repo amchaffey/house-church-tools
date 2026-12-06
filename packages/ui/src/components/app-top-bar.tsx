@@ -1,5 +1,6 @@
 import { ArrowLeft, House, LogOut, User, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { UiLink } from '../provider.tsx';
 import { Avatar } from './avatar.tsx';
 import {
@@ -34,7 +35,10 @@ export interface AppTopBarProps {
   profileHref?: string;
   developerHref?: string;
   /** Extra account menu items between My profile and Developer (e.g. Password and sign-in). */
-  extraItems?: { key: string; label: string; to: string; icon: LucideIcon }[];
+  /** Buttons shown just before the theme button (the shell puts the Help button here). */
+  actions?: ReactNode;
+  /** An item is a link (`to`) or an action (`onSelect`, e.g. open a dialog). */
+  extraItems?: { key: string; label: string; to?: string; onSelect?: () => void; icon: LucideIcon }[];
 }
 
 /** 56px white sticky top bar. Dashboard: logo + community. Tool page: logo, back arrow, 28px ToolIcon, tool name. */
@@ -75,13 +79,19 @@ export function AppTopBar(props: AppTopBarProps) {
                 <User /> My profile
               </UiLink>
             </DropdownMenuItem>
-            {props.extraItems?.map(({ key, label, to, icon: Icon }) => (
-              <DropdownMenuItem key={key} asChild>
-                <UiLink to={to}>
+            {props.extraItems?.map(({ key, label, to, onSelect, icon: Icon }) =>
+              to ? (
+                <DropdownMenuItem key={key} asChild>
+                  <UiLink to={to}>
+                    <Icon /> {label}
+                  </UiLink>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem key={key} onSelect={onSelect}>
                   <Icon /> {label}
-                </UiLink>
-              </DropdownMenuItem>
-            ))}
+                </DropdownMenuItem>
+              ),
+            )}
             {props.user.isDeveloper ? (
               <DropdownMenuItem asChild>
                 <UiLink to={props.developerHref ?? '/developer'}>
@@ -95,6 +105,7 @@ export function AppTopBar(props: AppTopBarProps) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {props.actions}
         <ThemeToggle />
       </div>
     </header>

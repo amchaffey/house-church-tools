@@ -31,6 +31,7 @@ function AddToPipeline({ person }: { person: { type: string; id: string } }) {
 }
 
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'indigo', icon: Layers, label: 'Leadership Pipeline', Status },
   routes: [
     { path: '/', component: Home },

@@ -19,6 +19,13 @@ export const EnvSchema = z.object({
   SMTP_PASS: opt,
   SMTP_FROM: opt,
   WAKE_SECRET: opt,
+  // Problem reports become GitHub issues through a GitHub App. All four unset = reports are saved in the app only.
+  GITHUB_APP_ID: opt,
+  GITHUB_APP_PRIVATE_KEY: opt,
+  GITHUB_APP_INSTALLATION_ID: opt,
+  GITHUB_REPO: opt,
+  /** Short git commit of this build (Docker build arg GIT_SHA). Missing shows as "dev". */
+  GIT_SHA: opt,
   NODE_ENV: z.string().default('development'),
 });
 export type Env = z.infer<typeof EnvSchema>;

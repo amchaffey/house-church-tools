@@ -18,6 +18,7 @@ function PeopleStatus() {
 }
 
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'slate', icon: Users, label: 'People', Status: PeopleStatus },
   routes: [
     { path: '/', component: Directory },

@@ -15,6 +15,7 @@ function Status() {
 }
 
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'pine', icon: ClipboardList, label: 'Agenda', Status },
   routes: [
     { path: '/', component: Home },

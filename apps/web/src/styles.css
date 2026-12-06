@@ -2,3 +2,80 @@
 @source "../../../packages/ui/src";
 @source "../../../packages/kernel-sdk/src";
 @source "../../../modules";
+
+/* Help articles (rendered from Markdown at build time). Design tokens only. */
+.help-prose {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.help-prose > * + * {
+  margin-top: 0.75rem;
+}
+.help-prose h1 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.help-prose h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.5rem;
+}
+.help-prose h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 1.25rem;
+}
+.help-prose ol,
+.help-prose ul {
+  padding-left: 1.4rem;
+}
+.help-prose ol {
+  list-style: decimal;
+}
+.help-prose ul {
+  list-style: disc;
+}
+.help-prose li + li {
+  margin-top: 0.35rem;
+}
+.help-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.help-prose strong {
+  font-weight: 600;
+}
+.help-prose code,
+.help-prose kbd {
+  border: 1px solid var(--border);
+  background: var(--muted);
+  border-radius: 6px;
+  padding: 0 0.35em;
+  font-size: 0.9em;
+}
+.help-prose img {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  max-width: 100%;
+}
+.help-prose blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.9rem;
+  color: var(--muted-foreground);
+}
+.help-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.help-prose th,
+.help-prose td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.4rem 0.5rem;
+  text-align: left;
+}

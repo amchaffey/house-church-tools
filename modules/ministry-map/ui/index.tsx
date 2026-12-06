@@ -27,6 +27,7 @@ function Status() {
 }
 
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'teal', icon: Network, label: 'Ministry Map', Status },
   routes: [
     { path: '/', component: wrap(MapPage) },

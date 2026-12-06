@@ -8,7 +8,10 @@ FROM postgres:18-bookworm
 COPY --from=build /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 COPY --from=build /app /app
-ENV NODE_ENV=production \
+# Short git commit of this build, shown in problem reports and /health. Deploy with: fly deploy --build-arg GIT_SHA=$(git rev-parse --short HEAD)
+ARG GIT_SHA=dev
+ENV GIT_SHA=$GIT_SHA \
+    NODE_ENV=production \
     PORT=8080 \
     PGDATA=/data/pgdata
 COPY deploy/entrypoint.sh /usr/local/bin/hct-entrypoint

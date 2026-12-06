@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -15,6 +16,7 @@ import {
   pgPolicy,
   pgSchema,
   primaryKey,
+  serial,
   text,
   timestamp,
   unique,
@@ -454,4 +456,43 @@ export const eventDelivery = core.table(
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.eventId, t.moduleKey] }), index('event_delivery_status_idx').on(t.status)],
+);
+
+/* ---- Feedback ---- */
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/**
+ * A report a signed-in member sent from the app (a bug, an idea or a question). The kernel saves it first, then files a GitHub
+ * issue; `status` says how far that got. Not row-level-secured: only the kernel and the Developer page read it.
+ */
+export const feedbackReport = core.table(
+  'feedback_report',
+  {
+    id: serial('id').primaryKey(),
+    communityId: uuid('community_id')
+      .notNull()
+      .references(() => community.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['bug', 'idea', 'question'] }).notNull(),
+    body: text('body').notNull(),
+    context: jsonb('context').$type<Record<string, unknown>>().notNull().default({}),
+    /** JPEG, up to 1.5 MB. Deleted 90 days after the report; `screenshotKey` is the unguessable /f/<key>.jpg address. */
+    screenshot: bytea('screenshot'),
+    screenshotKey: text('screenshot_key').unique(),
+    /** saved = not on GitHub yet (retried hourly); sent = issue created; failed = gave up after 5 tries. */
+    status: text('status', { enum: ['saved', 'sent', 'failed'] })
+      .notNull()
+      .default('saved'),
+    attempts: integer('attempts').notNull().default(0),
+    issueNumber: integer('issue_number'),
+    error: text('error'),
+    /** Set while a send is in flight (cleared when it ends), so nothing else sends the same report or counts its slot twice. */
+    attemptingAt: ts('attempting_at'),
+    createdAt: createdAt(),
+    sentAt: ts('sent_at'),
+  },
+  (t) => [index('feedback_report_person_idx').on(t.personId, t.createdAt), index('feedback_report_status_idx').on(t.status)],
 );

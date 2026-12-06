@@ -20,6 +20,7 @@ function Status() {
 }
 
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'gold', icon: HandHeart, label: 'Prayer', Status },
   routes: [
     { path: '/', component: Home },

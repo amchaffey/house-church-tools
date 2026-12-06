@@ -50,6 +50,20 @@
       "when": 1796495013607,
       "tag": "0006_meals_guests",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796588840454,
+      "tag": "0007_feedback_report",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796589965124,
+      "tag": "0008_feedback_attempting",
+      "breakpoints": true
     }
   ]
 }

@@ -55,6 +55,7 @@ import {
   sortPageItems,
 } from './page.ts';
 import { churchTimezone } from './church.ts';
+import { FeedbackSubmitInput, type FeedbackRole } from './feedback.ts';
 import { createPasswordAccount, peekInvite } from './identity.ts';
 import type { Kernel, SessionUser } from './kernel.ts';
 import { createNotify, getEmailConfig, previewEmail, sampleProps, sendTestEmail, setEmailConfig } from './notify.ts';
@@ -953,7 +954,50 @@ export const kernelRouter = {
     }),
   },
 
+  /** Problem reports, ideas and questions from signed-in members. They become GitHub issues (see feedback.ts). */
+  feedback: {
+    submit: authed.input(FeedbackSubmitInput).handler(async ({ context, input }) => {
+      const { user, kernel } = context;
+      let role: FeedbackRole = 'member';
+      if (user.isDeveloper) role = 'developer';
+      else {
+        const grants = await loadGrants(kernel.db, user.personId, user.communityId);
+        if (evaluateCan(grants, 'church.admin') || evaluateCan(grants, 'admin.manage')) role = 'admin';
+      }
+      const r = await kernel.feedback.submit(user, role, input);
+      return { id: r.id, firstName: user.name.split(' ')[0] ?? user.name };
+    }),
+  },
+
   developer: {
+    feedback: developer
+      .input(z.object({ limit: z.number().int().min(1).max(500).default(100) }).default({ limit: 100 }))
+      .handler(async ({ context, input }) => ({
+        github: context.kernel.feedback.status(),
+        reports: await context.kernel.feedback.list(input.limit),
+      })),
+    feedbackRetry: developer
+      .input(z.object({ id: z.number().int() }))
+      .handler(({ context, input }) => context.kernel.feedback.retry(input.id)),
+    /** A report from the developer to prove the whole path works (limits do not apply to the developer). */
+    feedbackTest: developer.handler(async ({ context }) => {
+      const r = await context.kernel.feedback.submit(context.user, 'developer', {
+        kind: 'question',
+        body: 'This is a test report from Developer > Feedback. You can close this issue.',
+        context: {
+          path: '/developer',
+          route: '/developer',
+          toolName: 'Developer',
+          viewport: { w: 0, h: 0 },
+          theme: 'light',
+          reducedMotion: false,
+          pwa: false,
+          userAgent: 'Developer page test',
+          errors: [],
+        },
+      });
+      return { id: r.id };
+    }),
     releases: developer.handler(async ({ context }) => {
       const modes = await context.kernel.releaseModes();
       return context.kernel.registry.ids().map((id) => ({ id, mode: effectiveMode(id, modes.get(id)), stored: modes.has(id) }));

@@ -472,6 +472,37 @@ prayer gold, hosting brick, teaching olive, songbook violet, childcare rose, mea
 Type: Inter; titles 600; numbers `tabular`; page h1 24/30. Everything works at 360px; gutters 16/24/32; content max 1200.
 Dates: "Fri, Dec 4" in lists, times "6:30 PM", in the house church's timezone. Sensitive data: show a lock icon.
 
+## 13a. Help articles
+
+Every tool ships its own help. Put short Markdown articles in `modules/<id>/ui/help/` and register them:
+
+```ts
+export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
+  // ...
+});
+```
+
+```md
+---
+
+title: Publish a song set to the house church page
+summary: Put this week's songs on the page so everyone can follow along.
+routes: ['/songbook/sets/$setId'] # screens this is the help for (include /<id>); the most specific match wins
+permission: songbook.sets # optional: hide unless the viewer holds it
+audience: members # tools are always members; only shell articles can be `anyone`
+order: 20 # lowest order is the tool's fallback article
+---
+
+1. Open **Sets** ...
+```
+
+- The `?` button and the Help center (`/help`) show an article only to people who can open the tool (and hold `permission`).
+- Link to another article with `[text](help:songbook/add-a-song)`. Images go in `help/images/` and are linked as `images/name.png`.
+- Voice: second person, verbs first, short numbered steps, buttons named exactly as in the UI, in bold. No "simply".
+- `bun run test` fails on a bad front matter key, a `help:` link or image that points at nothing, or a `routes` entry that is not a route. It warns about a tool screen with no article.
+- Articles are rendered to sanitized HTML at build time (`apps/web/help-build/`); raw HTML in an article is shown as text, except `<kbd>`.
+
 ## 14. What `ctx` gives you (ModuleContext)
 
 Passed as `context` to procedures and as `ctx` to providers, sweeps and event handlers (`user` is null in sweeps/events/link requests).

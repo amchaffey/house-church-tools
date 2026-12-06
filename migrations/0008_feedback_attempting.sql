@@ -1,0 +1,1 @@
+ALTER TABLE "core"."feedback_report" ADD COLUMN "attempting_at" timestamp with time zone;

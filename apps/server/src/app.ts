@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { type Kernel, kernelRouter } from '@hct/kernel';
 import { evaluateCan, pagePath, reservedSlugs } from '@hct/contracts';
-import { effectiveMode, loadGrants } from '@hct/kernel';
+import { appVersion, effectiveMode, loadGrants } from '@hct/kernel';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
 import type { MiddlewareHandler } from 'hono';
@@ -32,7 +32,7 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
     h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     h.set(
       'Content-Security-Policy',
-      `default-src 'self'; script-src 'self' '${THEME_SCRIPT_HASH}'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+      `default-src 'self'; script-src 'self' '${THEME_SCRIPT_HASH}'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
     );
     if (prod) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   });
@@ -40,10 +40,25 @@ export function createApp(kernel: Kernel, opts: { webDist?: string; serveStatic?
   app.get('/health', async (c) => {
     try {
       await kernel.db.execute(sql`select 1`);
-      return c.json({ ok: true });
+      return c.json({ ok: true, ...appVersion(kernel.env) });
     } catch {
       return c.json({ ok: false }, 503);
     }
+  });
+
+  /**
+   * A problem report's screenshot. The address holds a random 128-bit key and appears only inside the (private) GitHub issue.
+   * Registered before the built SPA below so the single-page fallback cannot answer it.
+   */
+  app.get('/f/:file', async (c) => {
+    const m = /^([A-Za-z0-9_-]{22})\.jpg$/.exec(c.req.param('file'));
+    const image = m ? await kernel.feedback.screenshot(m[1]!) : null;
+    if (!image) return c.text('Not found', 404, { 'X-Robots-Tag': 'noindex' });
+    return c.body(new Uint8Array(image), 200, {
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': 'private, max-age=31536000, immutable',
+      'X-Robots-Tag': 'noindex',
+    });
   });
 
   /** Hourly wake-up from the scheduled Fly machine: runs every module's idempotent sweeps. */
