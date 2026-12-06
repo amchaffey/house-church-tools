@@ -63,7 +63,7 @@ export function HouseChurchPage() {
             {community.name}
           </h1>
           {community.verse ? (
-            <p className="mx-auto mt-2.5 max-w-[380px] text-muted-foreground dark:text-foreground/80" style={HALO}>
+            <p className="mx-auto mt-2.5 max-w-[380px] text-foreground/80" style={HALO}>
               {community.verse}
             </p>
           ) : null}
@@ -74,10 +74,7 @@ export function HouseChurchPage() {
         <Section title="This week" items={week} slug={slug} viewer={pageViewer} />
         <Section title="Always" items={always} slug={slug} viewer={pageViewer} />
 
-        <footer
-          className="flex flex-col items-center gap-2 text-center text-[13.5px] text-muted-foreground dark:text-foreground/80"
-          style={HALO}
-        >
+        <footer className="flex flex-col items-center gap-2 text-center text-[13.5px] text-foreground/80" style={HALO}>
           {viewer.signedIn ? (
             <span style={HALO}>
               Signed in as {viewer.firstName ?? 'you'} ·{' '}
@@ -121,10 +118,7 @@ function Section(props: { title: string; items: Item[]; slug: string; viewer: Pa
   if (props.items.length === 0) return null;
   return (
     <section className="mb-6">
-      <h2
-        className="mx-1 mb-2 text-[12px] font-semibold tracking-[0.05em] text-muted-foreground uppercase dark:text-foreground/80"
-        style={HALO}
-      >
+      <h2 className="mx-1 mb-2 text-[12px] font-semibold tracking-[0.05em] text-foreground/80 uppercase" style={HALO}>
         {props.title}
       </h2>
       <div className="flex flex-col gap-2.5">

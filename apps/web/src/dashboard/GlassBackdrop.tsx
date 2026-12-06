@@ -8,7 +8,7 @@ const isDarkNow = () => document.documentElement.classList.contains('dark');
  * Fixed full-viewport stained glass drawn in code: glass canvas, a uniform --background veil (so the page reads as
  * plain white/black), a glow, and a light canvas redrawn only when the light moves. The light follows a mouse; after
  * 6 s of stillness, and always on touch, it eases back onto the sun's path (rise lower left, set lower right, 150 s).
- * Warm sun over a warm ivory veil in light mode; cool moon in dark mode. Off under prefers-reduced-motion (the pattern stays, the light does not move). DASHBOARD ONLY.
+ * Neutral daylight veil and soft sun in light mode; cool moon in dark mode. Off under prefers-reduced-motion (the pattern stays, the light does not move). DASHBOARD ONLY.
  */
 export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
   const img = useRef<HTMLCanvasElement>(null);

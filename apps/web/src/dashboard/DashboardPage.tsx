@@ -11,7 +11,7 @@ import { GlassBackdrop } from './GlassBackdrop.tsx';
 import { HALO } from './halo.ts';
 import { MeetingCard, fmt } from './MeetingCard.tsx';
 
-// Muted text on the glass uses foreground/80 in dark mode: the brighter backdrop drops text-muted-foreground below 4.5:1 over the palest panes.
+// Muted text on the glass uses foreground/80 in both modes: text-muted-foreground drops below 4.5:1 over deep or lit panes.
 let tilesAnimated = false; // tiles fade up with a stagger on the first load only
 
 function useCommunity() {
@@ -61,7 +61,7 @@ export function DashboardPage() {
         <h1 className="text-[28px] leading-[34px] md:text-[32px] md:leading-[38px]" style={HALO}>
           {greeting}, {first}.
         </h1>
-        <p className="text-muted-foreground dark:text-foreground/80" style={HALO}>
+        <p className="text-foreground/80" style={HALO}>
           {fmt(now, tz, { weekday: 'long', month: 'long', day: 'numeric' })}
         </p>
 
@@ -104,7 +104,7 @@ export function DashboardPage() {
                   <h2 className="text-[17px]" style={HALO}>
                     Your tools
                   </h2>
-                  <span className="text-[13px] text-muted-foreground dark:text-foreground/80" style={HALO}>
+                  <span className="text-[13px] text-foreground/80" style={HALO}>
                     {tiles.length + builtIn} available
                   </span>
                 </div>
