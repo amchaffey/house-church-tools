@@ -11,7 +11,7 @@ export const ADMIN_ITEMS: (SidebarItem & { church?: boolean })[] = [
   { key: 'groups', label: 'Groups & permissions', to: '/admin/groups', icon: Users },
   { key: 'coordinators', label: 'Coordinators', to: '/admin/coordinators', icon: CalendarClock },
   { key: 'fields', label: 'Fields & lists', to: '/admin/fields', icon: Grid3x3 },
-  { key: 'community', label: 'Community', to: '/admin/community', icon: House },
+  { key: 'community', label: 'House church', to: '/admin/community', icon: House },
   { key: 'emails', label: 'Emails', to: '/admin/emails', icon: Mail },
   { key: 'houses', label: 'House churches', to: '/admin/church/house-churches', icon: Building2, church: true },
   { key: 'church-settings', label: 'Church settings', to: '/admin/church/settings', icon: Church, church: true },

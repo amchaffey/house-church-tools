@@ -150,7 +150,7 @@ export interface Note {
   createdAt: Date;
 }
 
-/** Notes about people. Visibility is enforced here: Private = author only, Leaders = holders of `core.notes.leaders`, Community = everyone. */
+/** Notes about people. Visibility is enforced here: Private = author only, Leaders = holders of `core.notes.leaders`, House church (`community`) = everyone in the house church. */
 export interface NotesService {
   add(input: { personId: string; body: string; visibility?: NoteVisibility; source?: Ref }): Promise<Note>;
   /** Only the notes the current user may see, newest first. */

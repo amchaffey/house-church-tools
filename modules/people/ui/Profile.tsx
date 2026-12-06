@@ -30,7 +30,7 @@ const VIS_ICON = {
   leaders: <Users className="size-3.5" />,
   community: <Globe className="size-3.5" />,
 };
-const VIS_LABEL = { private: 'Private', leaders: 'Leaders', community: 'Community' } as const;
+const VIS_LABEL = { private: 'Private', leaders: 'Leaders', community: 'House church' } as const;
 
 export function ProfileRoute() {
   const { personId } = useParams();
@@ -417,7 +417,7 @@ function NoteSheet(props: { open: boolean; onOpenChange: (o: boolean) => void; p
             <Label>Who can see it</Label>
             <VisibilityPicker value={vis} onChange={setVis} icons={VIS_ICON} />
             <span className="text-[13px] text-muted-foreground">
-              Private: only you. Leaders: people who can see Leaders notes. Community: everyone who signs in.
+              Private: only you. Leaders: people who can see Leaders notes. House church: everyone in your house church.
             </span>
           </div>
         </form>

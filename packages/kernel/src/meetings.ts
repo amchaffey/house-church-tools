@@ -128,7 +128,6 @@ export function planMeetings(
     endTime: string;
     everyNWeeks: number;
     patternStart: string | null;
-    patternEnd: string | null;
   },
   now: Date,
   weeks = 8,
@@ -146,7 +145,6 @@ export function planMeetings(
       const wk = Math.round((day.getTime() - anchor.getTime()) / (7 * 86400000));
       if (wk % Math.max(1, c.everyNWeeks) !== 0) continue;
     }
-    if (c.patternEnd && day > new Date(`${c.patternEnd}T00:00:00Z`)) continue;
     const y = day.getUTCFullYear(),
       m = day.getUTCMonth() + 1,
       d = day.getUTCDate();
@@ -178,7 +176,7 @@ export async function ensureUpcomingMeetings(db: Db, communityId: string, now: D
 /** A house church's meeting pattern plus the church time zone it is read in. */
 export type MeetingPattern = Pick<
   typeof community.$inferSelect,
-  'meetingWeekday' | 'startTime' | 'endTime' | 'everyNWeeks' | 'patternStart' | 'patternEnd'
+  'meetingWeekday' | 'startTime' | 'endTime' | 'everyNWeeks' | 'patternStart'
 > & { timezone: string };
 export const patternChanged = (a: MeetingPattern, b: MeetingPattern) =>
   a.timezone !== b.timezone ||
@@ -186,8 +184,12 @@ export const patternChanged = (a: MeetingPattern, b: MeetingPattern) =>
   a.startTime !== b.startTime ||
   a.endTime !== b.endTime ||
   a.everyNWeeks !== b.everyNWeeks ||
-  a.patternStart !== b.patternStart ||
-  a.patternEnd !== b.patternEnd;
+  a.patternStart !== b.patternStart;
+
+/** The date (YYYY-MM-DD, church time zone) of the next weekly meeting that has not ended yet: the anchor for every N weeks. */
+export function nextMeetingDate(p: Omit<MeetingPattern, 'everyNWeeks' | 'patternStart'>, now: Date): string | null {
+  return planMeetings({ ...p, everyNWeeks: 1, patternStart: null }, now, 2)[0]?.patternDate ?? null;
+}
 
 /**
  * After the pattern changed: cancel the future meetings the sweep created from the OLD pattern that nobody has touched
