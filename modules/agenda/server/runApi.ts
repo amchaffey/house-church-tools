@@ -112,7 +112,7 @@ export const runApi = {
       return context.tx(async (tx) => {
         const m = await loadMeeting(context, tx, v, input.meetingId);
         if (!['in_progress', 'closed'].includes(m.status))
-          throw new ORPCError('BAD_REQUEST', { message: 'Notes open when the meeting starts' });
+          throw new ORPCError('BAD_REQUEST', { message: 'Notes become available when the meeting starts' });
         const [row] = await tx
           .insert(note)
           .values({

@@ -104,7 +104,7 @@ export function SessionsPage() {
 
   return (
     <div className="min-w-0 flex-1 px-4 pb-10 sm:px-6 lg:pl-2">
-      <PageHeader title="Sessions" description="Leaders open a session about monthly and map who is connected to whom." />
+      <PageHeader title="Sessions" description="Leaders open a session about once a month to map who is connected to whom." />
 
       <Card className="mb-6">
         <CardContent className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between sm:pt-5">

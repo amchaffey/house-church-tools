@@ -417,7 +417,7 @@ function NoteSheet(props: { open: boolean; onOpenChange: (o: boolean) => void; p
             <Label>Who can see it</Label>
             <VisibilityPicker value={vis} onChange={setVis} icons={VIS_ICON} />
             <span className="text-[13px] text-muted-foreground">
-              Private is only you. Leaders is people who can see Leaders notes. Community is everyone who signs in.
+              Private: only you. Leaders: people who can see Leaders notes. Community: everyone who signs in.
             </span>
           </div>
         </form>

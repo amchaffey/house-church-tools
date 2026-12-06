@@ -65,7 +65,7 @@ export function PageBubble() {
           <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
         ) : q.isError || !item || !viewer ? (
           <div className="grid gap-3 rounded-lg border bg-card p-5 text-center">
-            <h2 className="text-[18px]">This is not on the page any more</h2>
+            <h2 className="text-[18px]">This item is no longer on the page</h2>
             <Link to="/$slug" params={{ slug }} className="text-primary hover:underline">
               Back to the page
             </Link>

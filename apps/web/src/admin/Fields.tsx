@@ -65,7 +65,7 @@ export function Fields() {
       <div className="grid gap-4 min-[900px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card
           title="Custom fields on people"
-          description="Shown on every profile and in the edit sheet. Optionally a directory column."
+          description="Shown on every profile and in the edit form. You can also show a field as a column in the directory."
           action={
             <Button size="sm" onClick={() => setEditing('new')}>
               <Plus /> Field
@@ -81,7 +81,7 @@ export function Fields() {
               <table className="w-full border-collapse text-[14px]">
                 <thead className="bg-muted text-left">
                   <tr>
-                    {['Label', 'Type', 'Options', 'Column', 'Who sees it', ''].map((h) => (
+                    {['Label', 'Type', 'Options', 'Directory column', 'Who sees it', ''].map((h) => (
                       <th key={h} className="h-10 px-3 text-[13px] font-semibold whitespace-nowrap text-muted-foreground">
                         {h}
                       </th>
@@ -136,7 +136,7 @@ export function Fields() {
               <Badge>Adult</Badge>
               <Badge>Child</Badge>
             </div>
-            <p className="px-4 pb-4 text-[13px] text-muted-foreground sm:px-5">Fixed: Childcare reads them.</p>
+            <p className="px-4 pb-4 text-[13px] text-muted-foreground sm:px-5">These cannot be changed, because Childcare uses them.</p>
           </Card>
         </div>
       </div>
@@ -297,7 +297,7 @@ function ListSheet({ which, onClose }: { which: 'status' | 'meeting_kind' | null
     <Sheet open={which !== null} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         title={which === 'status' ? 'Statuses' : 'Meeting kinds'}
-        description="Rename, hide or add. Hidden items stay on old records."
+        description="Rename, hide or add items. Hidden items still appear on older records."
         footer={<Button onClick={onClose}>Done</Button>}
       >
         <div className="flex flex-col gap-3">

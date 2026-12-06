@@ -10,7 +10,7 @@ export const availabilityRequestEmail = defineEmail({
   trigger: 'A coordinator selects Ask for availability',
   defaultTiming: 'On click',
   subject: '{schedule}: when can you serve?',
-  opening: 'Hi {first_name}, we are planning {schedule}. Please tell us which meetings you can not make.',
+  opening: 'Hi {first_name}, we are planning {schedule}. Please tell us which meetings you cannot make.',
   variables: ['first_name', 'schedule'],
   props: z.object({ schedule: z.string(), replyBy: z.string().nullable(), dates: z.array(DateLink), url: z.string() }),
   render: ({ props, opening, community }) => (
@@ -19,7 +19,7 @@ export const availabilityRequestEmail = defineEmail({
       {props.replyBy ? <EmailText>Please reply by {props.replyBy}.</EmailText> : null}
       {props.dates.map((d) => (
         <EmailText key={d.url}>
-          {d.label} - <a href={d.url}>I can not</a>
+          {d.label} - <a href={d.url}>I cannot</a>
         </EmailText>
       ))}
       <EmailButton href={props.url}>Reply for all dates</EmailButton>
@@ -48,7 +48,7 @@ export const assignmentsEmail = defineEmail({
       {props.dates.map((d) => (
         <EmailText key={d.cantUrl}>
           {d.label}
-          {d.detail ? ` (${d.detail})` : ''} - <a href={d.cantUrl}>Can not make it</a>
+          {d.detail ? ` (${d.detail})` : ''} - <a href={d.cantUrl}>Cannot make it</a>
         </EmailText>
       ))}
       <EmailButton href={props.url}>Open My assignments</EmailButton>
@@ -58,11 +58,11 @@ export const assignmentsEmail = defineEmail({
 
 export const cantMakeItEmail = defineEmail({
   key: 'scheduling.cant_make_it',
-  name: 'Can not make it',
-  trigger: 'An assignee selects Can not make it',
+  name: 'Cannot make it',
+  trigger: "An assignee selects Can't make it",
   defaultTiming: 'Immediately',
-  subject: '{who} can not make {date}',
-  opening: '{who} can not make {schedule} on {date}. The slot is open again.',
+  subject: '{who} cannot make {date}',
+  opening: '{who} cannot make {schedule} on {date}. The slot is open again.',
   variables: ['first_name', 'who', 'schedule', 'date'],
   props: z.object({ who: z.string(), schedule: z.string(), date: z.string(), url: z.string() }),
   render: ({ props, opening, community }) => (

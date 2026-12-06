@@ -73,7 +73,7 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
     >
       <SheetContent
         title="Import people from CSV"
-        description="For the one-time move from the Directory sheet."
+        description="A one-time import from the Directory spreadsheet."
         footer={
           <>
             <Button variant="outline" onClick={() => props.onOpenChange(false)}>
@@ -90,7 +90,8 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
         <div className="flex flex-col gap-4">
           <p className="text-[15px]">
             Export the sheet as CSV with the columns <b>first, last, phone, email, address, birthday</b> in the first row. People are added
-            as members. Anyone whose email, or name and phone or address, is already in the directory is skipped and listed below.
+            as members. Anyone already in the directory is skipped and listed below. A match is the same email, or the same name with the
+            same phone or address.
           </p>
           <input
             ref={file}

@@ -70,7 +70,7 @@ export function AccountPage() {
       <section className="rounded-lg border bg-card p-4 sm:p-5">
         <h2 className="mb-1 text-[16px]">No password yet, or forgot it?</h2>
         <p className="mb-3 text-[14px] text-muted-foreground">
-          We email {me.user.email} a link that works once for 1 hour. If you sign in with Google you do not need one.
+          We will email {me.user.email} a link. It works once and expires in 1 hour. If you sign in with Google, you do not need a password.
         </p>
         <Button
           variant="outline"

@@ -81,7 +81,10 @@ export function SettingsPage() {
   const key = sel ?? types.data?.[0]?.key ?? null;
   return (
     <>
-      <PageHeader title="Schedule types" description="A new schedule is a form: its board, emails and calendar line come for free." />
+      <PageHeader
+        title="Schedule types"
+        description="Each schedule type gets its own board, emails and calendar line automatically. To add one, enter a name and select Add."
+      />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {types.data?.map((t) => (
           <Button key={t.key} variant={t.key === key ? 'default' : 'outline'} size="sm" onClick={() => setSel(t.key)}>
@@ -183,7 +186,7 @@ function Fields({
           <Input type="number" value={f.fragmentOrder} onChange={(e) => set('fragmentOrder', Number(e.target.value))} />
         </div>
         <div>
-          <Label>Colour</Label>
+          <Label>Color</Label>
           <Select value={f.hue} onValueChange={(v) => set('hue', v)} options={HUES.map((h) => ({ value: h, label: h }))} />
         </div>
         <div className="flex flex-col justify-end gap-2 text-[15px]">

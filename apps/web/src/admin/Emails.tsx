@@ -39,7 +39,7 @@ export function Emails() {
 
   return (
     <AdminFrame>
-      <PageHeader title="Emails" description="Every email the app sends. Each tool registers its emails here." />
+      <PageHeader title="Emails" description="Every email the app sends. Each tool adds its own emails to this list." />
       <div className="grid gap-4 min-[900px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card title="Every email the app sends" description="Turn one off, change when it goes out, or edit its wording.">
           <div className="mt-2">
@@ -98,7 +98,7 @@ export function Emails() {
             <p className="text-muted-foreground">
               {smtp.data?.configured
                 ? 'Emails go out through the church mailbox set on the server.'
-                : 'Emails are kept in the outbox and printed in the server log until SMTP settings are added on the server.'}
+                : 'Emails are saved in the outbox and printed in the server log until email (SMTP) settings are added on the server.'}
             </p>
             <div>
               <Button variant="outline" onClick={() => test.mutate()} disabled={test.isPending}>
@@ -181,7 +181,9 @@ function EmailSheet({ row, onClose }: { row: EmailRow | undefined; onClose: () =
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="e-timing">When it sends</Label>
               <Input id="e-timing" value={timing} onChange={(e) => setTiming(e.target.value)} placeholder={row.trigger} />
-              <span className="text-[13px] text-muted-foreground">Words shown here. The tool that sends it decides the exact time.</span>
+              <span className="text-[13px] text-muted-foreground">
+                This description appears in the list of emails. The tool that sends the email decides the exact time.
+              </span>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="e-subject">Subject</Label>
@@ -192,7 +194,7 @@ function EmailSheet({ row, onClose }: { row: EmailRow | undefined; onClose: () =
               <Textarea id="e-opening" value={opening} onChange={(e) => setOpening(e.target.value)} />
             </div>
             <p className="text-[13px] text-muted-foreground">
-              Fields in braces fill in automatically{row.variables.length ? `: ${row.variables.map((v) => `{${v}}`).join(', ')}` : ''}.
+              Items in braces are filled in automatically{row.variables.length ? `: ${row.variables.map((v) => `{${v}}`).join(', ')}` : ''}.
               Buttons, details and the footer are fixed so every email looks the same.
             </p>
             <div className="flex flex-wrap gap-2">

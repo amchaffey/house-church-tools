@@ -9,10 +9,10 @@ import { AdminFrame, Card, PersonSelect, errText, usePersonList } from './common
 import { KNOWN_SCOPES, scopeLabel } from './scopes.ts';
 
 const DESC: Record<string, string> = {
-  everyone: 'Every login in the house church. Always automatic.',
+  everyone: 'Everyone who has an account in the house church. Membership is automatic.',
   admins: 'Full access (everything in this house church).',
-  leaders: 'Leaders: see Leaders-only notes and open leadership tools.',
-  custom: 'A designation other tools can read (rosters, filters), plus any permissions you tick.',
+  leaders: 'Can see Leaders-only notes and open leadership tools.',
+  custom: 'A label that other tools can use (for rosters and filters), plus any permissions you tick.',
 };
 
 const useGroups = () => useQuery({ queryKey: ['admin', 'groups'], queryFn: () => kernel.groups.list() });
@@ -36,7 +36,7 @@ export function Groups() {
     <AdminFrame>
       <PageHeader
         title="Groups and permissions"
-        description="Groups bundle permissions. A group with no permissions is a designation other tools can read."
+        description="Groups bundle permissions. A group with no permissions is just a label that other tools can use."
         action={
           <Button onClick={() => setAdding(true)}>
             <Plus /> New group
@@ -179,7 +179,7 @@ export function GroupPage() {
           description={
             isAdmins
               ? 'Admins hold everything. This cannot be changed.'
-              : 'Each tool declares its own. Ticked means members of this group hold it. Changes apply on the next request.'
+              : 'Each tool lists its own permissions. A ticked box means members of this group have that permission. Changes apply on the next request.'
           }
         >
           <div className="mt-2">

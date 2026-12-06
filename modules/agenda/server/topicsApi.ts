@@ -120,7 +120,7 @@ export const topicApi = {
       const v = await viewerOf(context);
       await context.tx(async (tx) => {
         const m = await loadMeeting(context, tx, v, input.meetingId);
-        if (m.status !== 'scheduled') throw new ORPCError('BAD_REQUEST', { message: 'Top three is closed' });
+        if (m.status !== 'scheduled') throw new ORPCError('BAD_REQUEST', { message: 'Top-three picks are closed for this meeting' });
         const ids = [...new Set(input.topicIds)];
         if (ids.length) {
           const ok = await tx

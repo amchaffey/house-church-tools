@@ -186,7 +186,7 @@ export const dinner = {
       const mine = viewer.personId
         ? !!it.claimedBy && (await memberIds(context, viewer.personId)).has(it.claimedBy)
         : !!input.name && same(it.guestName, input.name);
-      if (!mine) throw new ORPCError('FORBIDDEN', { message: 'Not your claim' });
+      if (!mine) throw new ORPCError('FORBIDDEN', { message: 'You can only change your own claim' });
       await context.tx((tx) => tx.update(t.item).set({ claimedBy: null, guestName: null }).where(eq(t.item.id, it.id)));
     }),
 

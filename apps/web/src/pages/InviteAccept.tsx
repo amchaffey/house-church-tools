@@ -31,7 +31,9 @@ export function InviteAccept() {
       <Button variant="outline" className="w-full" onClick={() => authClient.signIn.social({ provider: 'google', callbackURL: '/' })}>
         Continue with Google
       </Button>
-      <p className="my-3 text-center text-[13px] text-muted-foreground">Google works when it is the address above. Or choose a password:</p>
+      <p className="my-3 text-center text-[13px] text-muted-foreground">
+        Google sign-in works only with the email address above. Or choose a password:
+      </p>
       <form
         className="flex flex-col gap-3"
         onSubmit={async (e) => {

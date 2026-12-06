@@ -292,7 +292,7 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         title="Add house church"
-        description="Its first admins get the welcome invite."
+        description="The first admins you add will receive a welcome invite."
         footer={
           <>
             <Button variant="outline" onClick={onClose}>
@@ -465,7 +465,9 @@ export function ChurchSettings() {
                 onValueChange={setTz}
                 options={[...new Set([tz, ...zones()])].map((z) => ({ value: z, label: z }))}
               />
-              <span className="text-[13px] text-muted-foreground">Every house church's meeting times, dates and emails use it.</span>
+              <span className="text-[13px] text-muted-foreground">
+                Meeting times, dates and emails in every house church use this time zone.
+              </span>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="ch-ccli">CCLI license number</Label>

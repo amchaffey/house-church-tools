@@ -134,7 +134,7 @@ async function mutateSong(
   if (!s) throw new ORPCError('NOT_FOUND', { message: 'Song not found' });
   const own = s.communityId === cid;
   const ok = kind === 'edit' || own ? await canEditSong(ctx, s) : isAdmin;
-  if (!ok) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+  if (!ok) throw new ORPCError('FORBIDDEN', { message: "You don't have permission to do that" });
   const patch = { ...patchFor(own, isAdmin), updatedBy: ctx.user.personId, updatedAt: new Date() };
   const where = [eq(song.id, id), own ? eq(song.communityId, cid) : eq(song.shared, true)];
   if (expectedUpdatedAt) where.push(sql`date_trunc('milliseconds', ${song.updatedAt}) = ${expectedUpdatedAt.toISOString()}::timestamptz`);
@@ -150,7 +150,7 @@ async function mutateSong(
   );
   if (rows.length === 0) {
     throw new ORPCError('CONFLICT', {
-      message: expectedUpdatedAt ? 'Someone else changed this song. Reload it and try again.' : 'Song not found',
+      message: expectedUpdatedAt ? 'Someone else changed this song while you were editing. Reload it and try again.' : 'Song not found',
     });
   }
   return { id };
@@ -530,7 +530,7 @@ const sets = {
   update: api.authed.input(SetPatch.extend({ id: z.string() })).handler(async ({ context, input }) => {
     const out = await context.tx(async (tx) => {
       const s = await loadSet(context, tx, input.id);
-      if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+      if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: "You don't have permission to do that" });
       const patch: Partial<typeof songSet.$inferInsert> = { updatedBy: context.user.personId, updatedAt: new Date() };
       if (input.title !== undefined) patch.title = input.title;
       if (input.forDate !== undefined) patch.forDate = input.forDate ?? null;
@@ -561,7 +561,7 @@ const sets = {
     .handler(async ({ context, input }) => {
       const out = await context.tx(async (tx) => {
         const s = await loadSet(context, tx, input.id);
-        if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+        if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: "You don't have permission to do that" });
         // only songs newly added need to be available: a song already in the set may have been archived since
         const current = new Set(
           (
@@ -602,7 +602,7 @@ const sets = {
   delete: api.authed.input(z.object({ id: z.string() })).handler(async ({ context, input }) => {
     await context.tx(async (tx) => {
       const s = await loadSet(context, tx, input.id);
-      if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: 'Not available to you' });
+      if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: "You don't have permission to do that" });
       await tx.delete(songSet).where(eq(songSet.id, s.id));
     });
     await context.page.unpublish(`set:${input.id}`);

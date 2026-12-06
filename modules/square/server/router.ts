@@ -181,7 +181,7 @@ export const router = {
             .from(track)
             .where(and(eq(track.makerId, me(context)), eq(track.discipleId, input.discipleId), eq(track.status, 'active')));
           const dup = existing.find((r) => r.skillRef?.type === input.skillRef?.type && r.skillRef?.id === input.skillRef?.id);
-          if (!dup) throw new ORPCError('CONFLICT', { message: 'Could not start this track' });
+          if (!dup) throw new ORPCError('CONFLICT', { message: 'Could not start this track. Try again.' });
           return { id: dup.id, existing: true };
         }
         await tx.insert(stageChange).values({
@@ -215,9 +215,9 @@ export const router = {
           throw new ORPCError('CONFLICT', { message: 'This track just changed. Reload and try again.' });
         }
         const next = input.direction === 'advance' ? t.stage + 1 : t.stage - 1;
-        if (next < 1) throw new ORPCError('BAD_REQUEST', { message: 'Already at D1' });
+        if (next < 1) throw new ORPCError('BAD_REQUEST', { message: 'This track is already at stage D1' });
         const launching = next > 4;
-        if (launching && !input.launched) throw new ORPCError('BAD_REQUEST', { message: 'Confirm that they launched' });
+        if (launching && !input.launched) throw new ORPCError('BAD_REQUEST', { message: 'Confirm that the disciple has launched' });
         const to = launching ? 4 : next;
         // Compare-and-set on the stage we read: a concurrent move makes this match no row.
         const updated = await tx

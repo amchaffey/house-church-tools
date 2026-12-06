@@ -142,7 +142,7 @@ export { inArray };
 export async function assertPeople(ctx: ModuleContext, ids: string[]) {
   const uniq = [...new Set(ids)];
   const found = (await ctx.directory.getPeople(uniq)).filter((p) => !p.archivedAt);
-  if (found.length !== uniq.length) throw new ORPCError('BAD_REQUEST', { message: 'Unknown person' });
+  if (found.length !== uniq.length) throw new ORPCError('BAD_REQUEST', { message: 'That person was not found' });
   return found;
 }
 

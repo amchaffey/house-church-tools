@@ -348,7 +348,7 @@ function AskDialog(p: { open: boolean; onClose: () => void; input: { scheduleKey
     <Dialog open={p.open} onOpenChange={(o) => !o && p.onClose()}>
       <DialogContent
         title="Ask for availability"
-        description="Everyone on the roster gets one email listing the dates in range, each with an 'I can not' link."
+        description="Everyone on the roster gets one email listing the dates in range, each with an 'I cannot' link."
       >
         <label className="mb-3 block text-[14px]">
           Reply by
