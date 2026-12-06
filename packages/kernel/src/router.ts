@@ -259,7 +259,7 @@ export const kernelRouter = {
       const member = !!user && user.communityId === c.id;
       const isDeveloper = user?.isDeveloper ?? false;
       const vis = c.pageVisibility;
-      const [live, firstName, hasTools] = await Promise.all([
+      const [live, firstName] = await Promise.all([
         liveItems(k, c.id, { isDeveloper }),
         user
           ? k.db
@@ -268,7 +268,6 @@ export const kernelRouter = {
               .where(eq(person.id, user.personId))
               .then((r) => r[0]?.f)
           : undefined,
-        user ? hasToolPermissions(k.db, user.personId, user.communityId) : false,
       ]);
       // Members who may edit this page get a link straight to its settings.
       const canEditPage = member ? evaluateCan(await loadGrants(k.db, user!.personId, c.id), 'core.page') : false;
@@ -325,7 +324,7 @@ export const kernelRouter = {
           glassEnabled: c.glassEnabled,
           timezone: await churchTimezone(k.db),
         },
-        viewer: { signedIn: !!user, member, personId: member ? user!.personId : null, firstName, hasTools, canEditPage },
+        viewer: { signedIn: !!user, member, personId: member ? user!.personId : null, firstName, canEditPage },
         meeting: meetingCard,
         items,
       };
