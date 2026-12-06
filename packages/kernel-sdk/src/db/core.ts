@@ -51,8 +51,8 @@ export const community = core.table('community', {
   startTime: text('start_time').notNull().default('18:30'),
   endTime: text('end_time').notNull().default('21:30'),
   everyNWeeks: integer('every_n_weeks').notNull().default(1),
+  /** First meeting of an every-N-weeks pattern; the server sets it to the next meeting date when the pattern changes. Not shown in the UI. */
   patternStart: date('pattern_start', { mode: 'string' }),
-  patternEnd: date('pattern_end', { mode: 'string' }),
   glassSeed: integer('glass_seed').notNull().default(1),
   glassEnabled: boolean('glass_enabled').notNull().default(true),
   /** The house church page lives at /<pageSlug>. Set when the house church is created; a church admin can change it later. */
