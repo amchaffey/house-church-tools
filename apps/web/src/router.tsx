@@ -17,6 +17,9 @@ import { PageBubble } from './page/PageBubble.tsx';
 import { LinkPage } from './pages/LinkPage.tsx';
 import { NotAvailable } from './pages/NotAvailable.tsx';
 import { SignIn } from './pages/SignIn.tsx';
+import { HelpButton } from './help-ui/HelpButton.tsx';
+import { HelpProvider } from './help-ui/HelpProvider.tsx';
+import { HelpArticlePage, HelpCenter } from './help-ui/HelpCenter.tsx';
 import { safeNext } from './page/util.ts';
 import { PAGE_TOOL } from './page/PageTool.tsx';
 
@@ -32,7 +35,9 @@ function Root() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <UiProvider Link={RouterLink} currentPath={path}>
-      <Outlet />
+      <HelpProvider>
+        <Outlet />
+      </HelpProvider>
       <Toaster />
     </UiProvider>
   );
@@ -60,6 +65,9 @@ const publicRoutes = [
       answer: typeof s.answer === 'string' ? s.answer : undefined,
     }),
   }),
+  // Help center: open to visitors too (they see only the articles marked for anyone).
+  createRoute({ getParentRoute: () => rootRoute, path: '/help', component: HelpCenter }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/help/$module/$slug', component: HelpArticlePage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/forgot-password', component: ForgotPassword }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reset-password', component: ResetPassword }),
   createRoute({ getParentRoute: () => rootRoute, path: '/invite/$token', component: InviteAccept }),
@@ -100,6 +108,7 @@ function Shell() {
               : []),
             { key: 'account', label: 'Password and sign-in', to: '/account', icon: KeyRound },
           ]}
+          actions={<HelpButton />}
           user={{ id: me.user.id, name: me.user.name, email: me.user.email, isDeveloper: me.user.isDeveloper }}
           onSignOut={async () => {
             await authClient.signOut();

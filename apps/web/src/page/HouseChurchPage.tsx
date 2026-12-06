@@ -99,6 +99,9 @@ export function HouseChurchPage() {
               <span style={HALO}>New here? Ask the person who invited you for an account.</span>
             </>
           )}
+          <Link to="/help" className="text-[13px] text-foreground/70 hover:underline" style={HALO}>
+            Help
+          </Link>
         </footer>
       </Frame>
     </>

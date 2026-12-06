@@ -94,6 +94,7 @@ function StartForPerson({ person }: { person: { type: string; id: string } }) {
 }
 
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'plum', icon: Square, label: 'Discipleship Square', Status },
   routes: [
     { path: '/', component: Home },

@@ -1,5 +1,6 @@
 import { ArrowLeft, House, LogOut, User, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { UiLink } from '../provider.tsx';
 import { Avatar } from './avatar.tsx';
 import {
@@ -34,6 +35,8 @@ export interface AppTopBarProps {
   profileHref?: string;
   developerHref?: string;
   /** Extra account menu items between My profile and Developer (e.g. Password and sign-in). */
+  /** Buttons shown just before the theme button (the shell puts the Help button here). */
+  actions?: ReactNode;
   extraItems?: { key: string; label: string; to: string; icon: LucideIcon }[];
 }
 
@@ -95,6 +98,7 @@ export function AppTopBar(props: AppTopBarProps) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {props.actions}
         <ThemeToggle />
       </div>
     </header>

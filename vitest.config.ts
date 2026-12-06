@@ -1,6 +1,9 @@
 import { defineConfig, loadEnv } from 'vite';
+import { helpPlugin } from './apps/web/help-build/plugin.ts';
 
 export default defineConfig(({ mode }) => ({
+  // Resolves `virtual:help-index` and renders help `.md` files, so tests can import the web app's router.
+  plugins: [helpPlugin()],
   test: {
     include: [
       'packages/*/tests/**/*.test.{ts,tsx}',

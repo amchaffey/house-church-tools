@@ -7,6 +7,7 @@ import { ArrowLeft, Link2 } from 'lucide-react';
 import { useEffect } from 'react';
 import { kernel } from '../lib.ts';
 import { moduleUis } from '../modules.ts';
+import { HelpButton } from '../help-ui/HelpButton.tsx';
 import { usePageHead } from './usePageHead.ts';
 import { recallLinkToken, rememberLinkToken } from './util.ts';
 
@@ -58,6 +59,7 @@ export function PageBubble() {
         </Link>
         <ToolIcon hue={ui?.tile.hue ?? 'slate'} icon={Icon} size={32} />
         <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{q.data?.item.title ?? ''}</h1>
+        <HelpButton />
         <ThemeToggle />
       </header>
       <main className="mx-auto w-full max-w-[560px] px-4 py-4">

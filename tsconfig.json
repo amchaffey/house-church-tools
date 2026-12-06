@@ -3,6 +3,8 @@
   "include": [
     "apps/*/src",
     "apps/*/*.ts",
+    "apps/*/help-build",
+    "apps/web/tests",
     "packages/*/src",
     "packages/*/*.ts",
     "modules/*/**/*.ts",

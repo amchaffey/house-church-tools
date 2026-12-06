@@ -26,6 +26,7 @@ function useSidebar(): SidebarItem[] {
 }
 
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'tomato', icon: Utensils, label: 'Meals', Status },
   routes: [
     { path: '/', component: MealsHome },

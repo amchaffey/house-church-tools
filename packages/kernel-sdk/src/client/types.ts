@@ -60,6 +60,12 @@ export interface ModuleUi {
    * Bubbles call your `api.page(kind)` procedures through `createModuleApi`, passing `{ slug, itemId }`.
    */
   pageItems?: Record<string, { Page: ComponentType<PageItemProps>; Status?: ComponentType<PageItemProps> }>;
+  /**
+   * Help articles for this tool: `help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' })`. Each article is a Markdown file
+   * (front matter: title, summary, routes, permission, audience, order) that the web build renders to HTML and indexes.
+   * The shell shows them in the Help sheet and help center only to people who can open the tool. See docs/MODULE_GUIDE.md.
+   */
+  help?: Record<string, () => Promise<{ html: string }>>;
   /** Reserved for client-side contributions. Unused in the first pass. */
   provides?: Record<string, unknown>;
 }

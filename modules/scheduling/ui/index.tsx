@@ -34,6 +34,7 @@ function useSidebar(): SidebarItem[] {
 
 /** One Scheduling tile (the kernel supports one tile per module): its status line shows "My assignments". */
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'brick', icon: CalendarDays, label: 'Scheduling', Status },
   routes: [
     { path: '/', component: MeetingsPage },

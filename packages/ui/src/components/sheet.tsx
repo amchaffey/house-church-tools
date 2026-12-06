@@ -8,13 +8,23 @@ export const Sheet = D.Root;
 export const SheetTrigger = D.Trigger;
 export const SheetClose = D.Close;
 
-export function SheetContent(props: { title: string; description?: string; children: ReactNode; footer?: ReactNode; className?: string }) {
+export function SheetContent(props: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+  /** Under 700px wide, slide up from the bottom (85% tall, rounded top) instead of filling the screen. */
+  bottomOnPhone?: boolean;
+}) {
   return (
     <D.Portal>
       <D.Overlay className="fixed inset-0 z-50 bg-black/40 [animation:hct-fade-in_180ms_var(--ease)]" />
       <D.Content
         className={cn(
           'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l bg-card shadow-overlay sm:max-w-[480px] [animation:hct-sheet-in_260ms_var(--ease)]',
+          props.bottomOnPhone &&
+            'max-[699px]:inset-x-0 max-[699px]:top-auto max-[699px]:bottom-0 max-[699px]:h-[85dvh] max-[699px]:rounded-t-xl max-[699px]:border-t max-[699px]:border-l-0 max-[699px]:[animation:hct-rise-in_220ms_var(--ease)]',
           props.className,
         )}
       >

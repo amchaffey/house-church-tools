@@ -282,6 +282,7 @@ function OAuthPage() {
 }
 
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'blue', icon: Calendar, label: 'Calendar' },
   routes: [
     { path: '/', component: CalendarPage, permission: 'calendar.manage' },

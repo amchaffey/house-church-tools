@@ -17,6 +17,7 @@ export const PAGE_SLUG_RESERVED = [
   'forgot-password',
   'h',
   'health',
+  'help',
   'identity',
   'internal',
   'invite',

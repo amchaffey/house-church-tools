@@ -28,6 +28,7 @@ function useSidebar() {
 }
 
 export default defineModuleUi({
+  help: import.meta.glob<{ html: string }>('./help/*.md', { import: 'default' }),
   tile: { hue: 'violet', icon: BookOpen, label: 'Songbook', Status },
   routes: [
     { path: '/', component: Library },
