@@ -71,7 +71,7 @@ function PageLinks({ slug }: { slug: string }) {
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
       <UiLink to={pagePath(slug)} className="text-primary hover:underline">
-        Open the house church page
+        Open the landing page
       </UiLink>
       <Button
         variant="ghost"

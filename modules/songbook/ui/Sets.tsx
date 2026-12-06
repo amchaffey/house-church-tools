@@ -161,7 +161,7 @@ function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boole
             <div>
               <Label htmlFor="set-date">Date (optional)</Label>
               <Input id="set-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-              <p className="mt-1 text-[13px] text-muted-foreground">A published set leaves the house church page the day after its date.</p>
+              <p className="mt-1 text-[13px] text-muted-foreground">A published set leaves the landing page the day after its date.</p>
             </div>
           ) : null}
           <div className="flex justify-end gap-2">
@@ -381,10 +381,10 @@ export function SetPage() {
             <Switch
               checked={set.published}
               onCheckedChange={(v) => patch.mutate({ published: v })}
-              aria-label="Publish to the house church page"
+              aria-label="Publish to the landing page"
             />
             <span>
-              <span className="block font-medium">Publish to the house church page</span>
+              <span className="block font-medium">Publish to the landing page</span>
               <span className="text-[13px] text-muted-foreground">
                 Adds a Songs button to this week on the page.{' '}
                 {set.meetingId

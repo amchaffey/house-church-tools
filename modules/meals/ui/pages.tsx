@@ -99,7 +99,7 @@ export function MealPage() {
             .
           </>
         ) : (
-          'The Dinner page opens on the house church page when the RSVP email goes out.'
+          'The Dinner page opens on the landing page when the RSVP email goes out.'
         )}
       </p>
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">

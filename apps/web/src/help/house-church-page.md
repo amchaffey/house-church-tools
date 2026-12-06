@@ -1,6 +1,6 @@
 ---
 
-title: What is the house church page?
+title: What is the landing page?
 summary: The page your house church shares with members and guests.
 routes: ['/$slug']
 section: getting-started
@@ -8,7 +8,7 @@ audience: anyone
 order: 20
 ---
 
-The house church page is one web address that shows what is happening this week. You do not need an account to open it, but guests see only what your house church has chosen to share.
+The landing page is one web address that shows what is happening this week. You do not need an account to open it, but guests see only what your house church has chosen to share.
 
 ## What you will find
 

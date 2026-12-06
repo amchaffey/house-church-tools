@@ -17,7 +17,7 @@ Meals helps your house church share dinner. The next meal shows who is hosting, 
 
 You see "RSVP saved". You can change your answer until the meeting has started. If you are not in a household yet, you will not see these buttons. Ask a leader to add you in People.
 
-Members and guests can also answer on the **Dinner page** on the house church page. [Answer as a guest](help:shell/rsvp)
+Members and guests can also answer on the **Dinner page** on the landing page. [Answer as a guest](help:shell/rsvp)
 
 ## Bring something
 

@@ -341,7 +341,7 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
             </div>
             <span className={slugProblem ? 'text-[13px] text-destructive' : 'text-[13px] text-muted-foreground'}>
               {slugProblem ??
-                'The link people use to open your house church page. Changing it later breaks old links and printed QR codes, so choose it with care.'}
+                'The link people use to open your house church landing page. Changing it later breaks old links and printed QR codes, so choose it with care.'}
             </span>
           </div>
           <fieldset className="flex flex-col gap-2">

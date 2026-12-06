@@ -26,7 +26,7 @@ export function NoPage() {
   return (
     <Frame>
       <div className={cn(card, 'mt-24 grid gap-3 p-5 text-center')}>
-        <h1 className="text-[20px]">No house church page at this address</h1>
+        <h1 className="text-[20px]">No landing page at this address</h1>
         <p className="text-muted-foreground">Check the address, or ask the person who shared it with you.</p>
         <Link to="/" className="text-primary hover:underline">
           Go to the app

@@ -14,7 +14,7 @@ export default defineModule({
     'songbook.access': { label: 'Read songs and sets' },
     'songbook.add': { label: 'Add songs (and edit your own)' },
     'songbook.edit': { label: "Edit or archive your house church's songs, and edit shared songs" },
-    'songbook.sets': { label: 'Build and edit sets, and see chords on the house church page' },
+    'songbook.sets': { label: 'Build and edit sets, and see chords on the landing page' },
   },
   db: tables,
   tenancy: { kind: 'community', crossCommunityRead: true, crossCommunityUpdate: true },

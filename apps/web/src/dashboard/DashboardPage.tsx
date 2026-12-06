@@ -134,7 +134,7 @@ export function DashboardPage() {
                         icon={PAGE_TOOL.icon}
                         label={PAGE_TOOL.label}
                         mode="live"
-                        status="Your house church's link page"
+                        status="Who sees what, verse, links"
                       />
                     ) : null}
                     {showAdmin ? (

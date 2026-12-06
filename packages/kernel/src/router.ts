@@ -356,7 +356,7 @@ export const kernelRouter = {
       }),
   },
 
-  /** The Page tool: who sees what, the verse, the admin's own links. Needs `core.page`. */
+  /** The Landing Page tool: who sees what, the verse, the admin's own links. Needs `core.page`. */
   pageAdmin: {
     get: pageAdmin.handler(async ({ context }) => {
       const k = context.kernel;
