@@ -1,7 +1,7 @@
 import { useQueryClient } from '@hct/kernel-sdk/client';
 import { Badge, Button, Input, useFuzzySearch } from '@hct/ui';
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { client } from './api.ts';
 
 export const fmtDate = (d: Date, tz: string) =>
@@ -71,9 +71,12 @@ export function Picker(props: {
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Picked[]>([]);
   const searchGroups = useFuzzySearch(props.groups, { fields: { name: (g) => g.name } });
+  const latest = useRef('');
   const search = async (text: string) => {
     setQ(text);
+    latest.current = text;
     const people = text.trim() ? await client.meeting.people({ q: text }) : [];
+    if (latest.current !== text) return; // a newer keystroke already started its own search
     const gs = text.trim() ? searchGroups(text) : [];
     setFound([
       ...gs.map((g) => ({ kind: 'group' as const, id: g.id, name: g.name })),

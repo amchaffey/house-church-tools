@@ -26,9 +26,10 @@ export function useSongSearch(query: string, scope: Scope, enabled = true) {
   const songs = useMemo(() => {
     if (!all.data) return undefined;
     const hits = search(query);
-    if (!query.trim() || !lyricsOn || !lyrics.data) return hits;
+    // lyricQ trails the input by 250ms: only add lyric matches for the query on screen.
+    if (!query.trim() || !lyricsOn || lyricQ !== query.trim() || !lyrics.data) return hits;
     const seen = new Set(hits.map((s) => s.id));
     return [...hits, ...lyrics.data.filter((s) => !seen.has(s.id))];
-  }, [all.data, search, query, lyricsOn, lyrics.data]);
-  return { songs, isPending: all.isPending, searching: query.trim().length > 0 };
+  }, [all.data, search, query, lyricQ, lyricsOn, lyrics.data]);
+  return { all: all.data, songs, isPending: all.isPending, searching: query.trim().length > 0 };
 }

@@ -30,7 +30,9 @@ export function OutboxPage() {
     fields: { title: (i) => i.title, people: (i) => i.people.map((p) => p.name).join(' ') },
     boost: { title: 2 },
   });
-  const items = list.data ? search(q) : undefined;
+  // Keep the server's due-date order while searching.
+  const hits = q.trim() ? new Set(search(q)) : null;
+  const items = list.data?.filter((i) => !hits || hits.has(i));
   return (
     <>
       <PageHeader title="Outbox" description="Action, communication and deferred items. Open items roll forward until done." />

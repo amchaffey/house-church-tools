@@ -184,7 +184,8 @@ const songs = {
           .from(song)
           .where(and(...filters))
           .orderBy(...(q ? [desc(sql`rank`)] : []), asc(sql`lower(${song.title})`))
-          .limit(500);
+          // Unfiltered, this is the whole list the browser searches (titles and artists), so allow plenty.
+          .limit(q ? 500 : 5000);
         const u = await usage(tx, cid, localDate(ch.timezone, context.now()));
         return rows.map(({ rank: _r, communityId, ...r }) => ({
           ...r,

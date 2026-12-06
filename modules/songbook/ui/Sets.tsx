@@ -572,7 +572,8 @@ function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; in
   const add = async () => {
     const rows: Row[] = [];
     for (const id of picked) {
-      const s = list.songs?.find((x) => x.id === id);
+      // Look in every song, not the current results: a pick made under an earlier search must still be added.
+      const s = list.all?.find((x) => x.id === id);
       if (!s) continue;
       const full = await client.songs.get({ id });
       rows.push({
