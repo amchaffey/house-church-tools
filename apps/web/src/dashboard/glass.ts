@@ -262,7 +262,10 @@ export function drawGlass(cv: HTMLCanvasElement, seed: number, W = window.innerW
   return out;
 }
 
-/** Light through the glass: each piece near the light glows whole in its own color; lead lines stay dark. */
+/**
+ * Light through the glass: each piece near the light glows a little brighter, whole and in its own color, like sun
+ * (light) or moon (dark) on a real window: noticeable up close, never a spotlight.
+ */
 export function drawLight(cv: HTMLCanvasElement, GL: Glass, x: number, y: number, R: number, dark: boolean) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = window.innerWidth;
@@ -291,18 +294,16 @@ export function drawLight(cv: HTMLCanvasElement, GL: Glass, x: number, y: number
     if (d > R) continue;
     const k = (1 - Math.max(0, d) / R) ** 1.6;
     lit.push([p, k]);
-    // moonlight washes the color toward pale blue; sunlight makes it more vivid (saturate 1.25 around its luma)
-    const c = mixHex(p.col, '#CFE0FF', dark ? 0.2 : 0);
-    const L = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
-    const [r, gg, b] = dark ? c : c.map((v) => Math.round(Math.max(0, Math.min(255, L + (v - L) * 1.25))));
+    // moonlight washes the color toward pale blue; daylight keeps it true
+    const [r, gg, b] = mixHex(p.col, '#CFE0FF', dark ? 0.2 : 0);
     path(p.P);
-    g.fillStyle = `rgb(${r} ${gg} ${b} / ${(dark ? 0.8 : 0.95) * Math.min(1, k * 1.25)})`;
+    g.fillStyle = `rgb(${r} ${gg} ${b} / ${(dark ? 0.35 : 0.4) * Math.min(1, k * 1.25)})`;
     g.fill();
     const hx = p.cx + (x - p.cx) * 0.35;
     const hy = p.cy + (y - p.cy) * 0.35;
     const hot = g.createRadialGradient(hx, hy, 0, hx, hy, p.rad * 1.4);
-    hot.addColorStop(0, dark ? `rgb(235 242 255 / ${0.3 * k * k})` : `rgb(255 236 190 / ${0.6 * k * k})`);
-    hot.addColorStop(1, dark ? 'rgb(255 255 255 / 0)' : 'rgb(255 214 140 / 0)');
+    hot.addColorStop(0, dark ? `rgb(235 242 255 / ${0.14 * k * k})` : `rgb(255 253 246 / ${0.3 * k * k})`);
+    hot.addColorStop(1, 'rgb(255 255 255 / 0)');
     path(p.P);
     g.fillStyle = hot;
     g.fill();
@@ -311,15 +312,15 @@ export function drawLight(cv: HTMLCanvasElement, GL: Glass, x: number, y: number
   g.lineWidth = 2.6;
   for (const [p, k] of lit) {
     path(p.P);
-    g.strokeStyle = `rgb(20 21 25 / ${Math.min(1, k * 1.8)})`;
+    g.strokeStyle = `rgb(20 21 25 / ${0.2 * Math.min(1, k * 1.8)})`;
     g.stroke();
   }
   const { ox, oy, pw, ph } = GL;
   if (!pw) return;
   const bar = (bx: number, by: number, bw: number, bh: number) => {
     const gr = g.createRadialGradient(x, y, 0, x, y, R * 0.95);
-    gr.addColorStop(0, 'rgb(13 14 18 / 1)');
-    gr.addColorStop(0.5, 'rgb(13 14 18 / .8)');
+    gr.addColorStop(0, 'rgb(13 14 18 / .2)');
+    gr.addColorStop(0.5, 'rgb(13 14 18 / .15)');
     gr.addColorStop(1, 'rgb(13 14 18 / 0)');
     g.fillStyle = gr;
     g.fillRect(bx, by, bw, bh);
