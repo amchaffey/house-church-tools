@@ -6,7 +6,7 @@ export type FeedbackKind = 'bug' | 'idea' | 'question';
 
 const CORE_NAMES: Record<string, string> = {
   admin: 'Admin',
-  page: 'House church page tool',
+  page: 'Landing Page tool',
   developer: 'Developer',
   account: 'Account',
   help: 'Help',
@@ -20,7 +20,7 @@ export function collectContext(pathname: string, pattern: string) {
     ? mod.ui.tile.label
     : seg === ''
       ? 'Dashboard'
-      : (CORE_NAMES[seg] ?? (pattern.startsWith('/$slug') ? 'House church page' : 'App'));
+      : (CORE_NAMES[seg] ?? (pattern.startsWith('/$slug') ? 'Landing page' : 'App'));
   const mq = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches;
   return {
     path: pathname,

@@ -329,7 +329,7 @@ const mine = await ctx.page.list(); // this tool's items in this house church
 ```
 
 - `section` is `'week'` (this week) or `'always'`. `meetingId` ends the item when that meeting ends; `until` ends it at a time. The kernel sweeps expired items.
-- There is no visibility argument. **Everything is members only** until a house church admin switches the tool to Anyone (the built-in Page tool on the dashboard; one switch per tool id). An item is live only while the tool is switched on for the house church and Live (the developer also sees Develop and Test). Members = signed in AND in this house church.
+- There is no visibility argument. **Everything is members only** until a house church admin switches the tool to Anyone (the built-in Landing Page tool on the dashboard; one switch per tool id). An item is live only while the tool is switched on for the house church and Live (the developer also sees Develop and Test). Members = signed in AND in this house church.
 - A button opens the bubble `/<slug>/<itemId>`, your `pageItems[kind].Page`. Its server calls use `api.page(kind, opts)`:
 
 ```ts

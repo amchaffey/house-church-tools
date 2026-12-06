@@ -29,4 +29,4 @@ Select the **More** button for **Copy text** and **Share as image**.
 
 Open a set and select **Open songs**. Select **Next** and **Previous** to move through the songs. The key you choose here is for you only.
 
-[Add a song](help:songbook/add-a-song) · [Publish a song set to the house church page](help:songbook/publish-a-set)
+[Add a song](help:songbook/add-a-song) · [Publish a song set to the landing page](help:songbook/publish-a-set)

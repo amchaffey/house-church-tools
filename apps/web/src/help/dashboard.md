@@ -24,9 +24,9 @@ The dashboard is the first screen you see after you sign in. It shows what is co
 
 If a tool you expect is missing, ask a church admin to give you access to it.
 
-## Share the house church page
+## Share the landing page
 
-In the **Next meeting** card, select **Copy link** and send the link to anyone you want to invite. They do not need an account. [Read about the house church page](help:shell/house-church-page).
+In the **Next meeting** card, select **Copy link** and send the link to anyone you want to invite. They do not need an account. [Read about the landing page](help:shell/house-church-page).
 
 ## Get help
 

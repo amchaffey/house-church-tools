@@ -38,8 +38,8 @@ function Who(props: { value: Value; onChange: (v: Value) => void; label: string 
 
 const useAdminPage = () => useQuery({ queryKey: ['page-admin'], queryFn: () => kernel.pageAdmin.get() });
 
-/** The Page tool's dashboard tile and top-bar identity. */
-export const PAGE_TOOL = { hue: 'cyan', icon: Globe, label: 'Page' } as const;
+/** The Landing Page tool's dashboard tile and top-bar identity. */
+export const PAGE_TOOL = { hue: 'cyan', icon: Globe, label: 'Landing Page' } as const;
 
 /** Holds `core.page`: house church admins through `*`, plus anyone granted it in Groups & permissions. */
 export const useCanEditPage = () => {
@@ -56,7 +56,7 @@ function PageFrame(props: { children: ReactNode }) {
   );
 }
 
-/** The Page tool: who sees what, the verse, the admin's own links, and the share card. */
+/** The Landing Page tool: who sees what, the verse, the admin's own links, and the share card. */
 export function PageTool() {
   const qc = useQueryClient();
   const q = useAdminPage();
@@ -80,7 +80,7 @@ export function PageTool() {
   return (
     <PageFrame>
       <PageHeader
-        title="House church page"
+        title="Landing page"
         description="Tools put their own buttons on the page. Everything is members only until you switch it to Anyone."
         action={
           <Button variant="outline" asChild>

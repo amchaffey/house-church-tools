@@ -10,7 +10,7 @@ order: 10
 
 ## Sign in
 
-1. Open your house church page, then select **Sign in** at the bottom. You can also go straight to the sign-in screen.
+1. Open your house church's landing page, then select **Sign in** at the bottom. You can also go straight to the sign-in screen.
 2. Select **Continue with Google**, or type your **Email** and **Password**.
 3. Select **Sign in**.
 

@@ -221,7 +221,7 @@ const BASE_LABELS = [
   { name: 'bug', color: 'b32a2a', description: 'Something is broken' },
   { name: 'idea', color: '1f5fbf', description: 'A suggestion' },
   { name: 'question', color: '7a3a8c', description: 'Someone asked a question' },
-  { name: 'tool:shell', color: '6b6258', description: 'Not inside a tool (dashboard, account, house church page)' },
+  { name: 'tool:shell', color: '6b6258', description: 'Not inside a tool (dashboard, account, landing page)' },
 ];
 
 /* ---------- the service ---------- */

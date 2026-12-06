@@ -9,7 +9,7 @@ import { CORE_MODULES } from './release.ts';
 export const KERNEL_PERMISSIONS: Record<string, PermissionDef & { module: string }> = {
   'church.admin': { label: 'Administer the church (all house churches, install-wide)', module: 'core' },
   'admin.manage': { label: 'Manage this house church (accounts, groups, fields, emails)', module: 'core' },
-  'core.page': { label: 'Edit the house church page', module: 'core' },
+  'core.page': { label: 'Edit the landing page', module: 'core' },
   'core.notes.leaders': { label: 'See notes marked Leaders', module: 'core' },
 };
 

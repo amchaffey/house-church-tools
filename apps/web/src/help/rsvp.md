@@ -8,11 +8,11 @@ audience: anyone
 order: 30
 ---
 
-Some buttons on the house church page open a dinner screen. There you say whether you are coming and how many people to expect.
+Some buttons on the landing page open a dinner screen. There you say whether you are coming and how many people to expect.
 
 ## Answer as a guest
 
-1. Select the dinner button on the house church page.
+1. Select the dinner button on the landing page.
 2. Type your name under **Your name**.
 3. Select **I'm coming**, or **Can't make it**.
 4. If you are coming, use the **More** and **Fewer** buttons to set how many adults and kids are with you.
