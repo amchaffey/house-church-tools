@@ -42,4 +42,11 @@ describe('csv', () => {
     expect(parseBirthday('')).toBeNull();
     expect(parseBirthday('Mar 14')).toBeUndefined();
   });
+  it('understands month/day birthdays with no year', () => {
+    expect(parseBirthday('3/14')).toBe('1604-03-14');
+    expect(parseBirthday('12/2')).toBe('1604-12-02');
+    expect(parseBirthday('2/29')).toBe('1604-02-29');
+    expect(parseBirthday('13/1')).toBeUndefined();
+    expect(parseBirthday('2/30')).toBeUndefined();
+  });
 });

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@hct/kernel-sdk/client';
 import { Button, Input, Label, Select, Sheet, SheetContent, toast } from '@hct/ui';
 import { useEffect, useState } from 'react';
+import { BIRTHDAY_NO_YEAR } from '../shared/index.ts';
 import { client, orpc } from './api.ts';
 import { type PersonRow, useMeta } from './common.tsx';
 import { FieldInput } from './fields.tsx';
@@ -223,6 +224,9 @@ export function PersonSheet(props: {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="p-birthday">Birthday</Label>
             <Input id="p-birthday" type="date" value={f.birthday} onChange={(e) => set('birthday', e.target.value)} />
+            {f.birthday.startsWith(`${BIRTHDAY_NO_YEAR}-`) ? (
+              <p className="text-[13px] text-muted-foreground">Year unknown. Change {BIRTHDAY_NO_YEAR} to the real year if you know it.</p>
+            ) : null}
           </div>
           {(meta.data?.fields.length ?? 0) > 0 ? (
             <>
