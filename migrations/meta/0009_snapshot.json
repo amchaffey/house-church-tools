@@ -1,5 +1,5 @@
 {
-  "id": "5dc98319-5aff-4da6-8a34-79ad4ef4e808",
+  "id": "47ef7660-383c-446c-a2fc-69b9f30030ac",
   "prevId": "bf600daf-eabb-440f-8194-91752a308638",
   "version": "7",
   "dialect": "postgresql",
@@ -447,6 +447,12 @@
         },
         "pattern_start": {
           "name": "pattern_start",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pattern_end": {
+          "name": "pattern_end",
           "type": "date",
           "primaryKey": false,
           "notNull": false
@@ -8440,12 +8446,6 @@
         "community_id": {
           "name": "community_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
           "primaryKey": false,
           "notNull": true
         },

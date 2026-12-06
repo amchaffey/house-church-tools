@@ -1,6 +1,7 @@
 import type { ModuleContext } from '@hct/kernel-sdk';
 import { ref } from '@hct/contracts';
 import { asc, eq, and } from '@hct/kernel-sdk/db';
+import { setName } from '../shared/index.ts';
 import { setItem, song, songSet } from './schema.ts';
 
 /** The instant a local calendar day starts in a time zone (`day` is YYYY-MM-DD). */
@@ -86,7 +87,7 @@ export async function syncSetPage(ctx: ModuleContext, setId: string): Promise<vo
     key,
     kind: 'set',
     ref: ref('songbook.set', s.id),
-    title: s.title,
+    title: setName({ meeting: m, forDate: s.forDate, createdAt: s.createdAt }, tz),
     subtitle: setSubtitle(titles),
     section: 'week',
     ...(s.meetingId ? { meetingId: s.meetingId } : until ? { until } : {}),

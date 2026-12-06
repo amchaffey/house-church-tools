@@ -1,0 +1,1 @@
+ALTER TABLE "songbook"."song_set" DROP COLUMN "title";

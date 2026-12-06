@@ -59,7 +59,7 @@ describe.skipIf(!ready)('songbook isolation as a non-superuser', () => {
 
   it('keeps sets private to their house church', async () => {
     const ca = ctxFor(a, leader);
-    const { id } = await call(router.sets.create, { title: 'A set' }, { context: ca });
+    const { id } = await call(router.sets.create, {}, { context: ca });
     await call(router.sets.setItems, { id, items: [{ songId: ids.shared }] }, { context: ca });
     const cb = ctxFor(b, leader);
     expect(await call(router.sets.list, undefined, { context: cb })).toEqual([]);
@@ -125,7 +125,7 @@ describe.skipIf(!ready)('songbook isolation as a non-superuser', () => {
   it('keeps an archived song in a set editable', async () => {
     const ca = ctxFor(a, leader);
     const s = (await call(router.songs.create, body('Soon archived'), { context: ca })).id;
-    const { id } = await call(router.sets.create, { title: 'Keep' }, { context: ca });
+    const { id } = await call(router.sets.create, {}, { context: ca });
     await call(router.sets.setItems, { id, items: [{ songId: s }] }, { context: ca });
     await call(router.songs.archive, { id: s, archived: true }, { context: ca });
     await call(router.sets.setItems, { id, items: [{ songId: s, note: 'still here' }] }, { context: ca });

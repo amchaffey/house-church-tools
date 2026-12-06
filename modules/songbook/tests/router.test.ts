@@ -10,7 +10,7 @@ describe('songbook permissions', () => {
     await expect(call(router.songs.create, body, { context: viewer() })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
   it('only holders of songbook.sets can create sets', async () => {
-    await expect(call(router.sets.create, { title: 'S' }, { context: viewer() })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(call(router.sets.create, {}, { context: viewer() })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
   it('reading needs songbook.access', async () => {
     const ctx = fakeContext({ permissions: [], moduleId: 'songbook' });

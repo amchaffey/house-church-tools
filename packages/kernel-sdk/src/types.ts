@@ -191,6 +191,8 @@ export interface SendResult {
   to: string;
   /** sent | held (Develop mode) | console (no SMTP) | disabled (switched off in Admin) | skipped (no email) | failed */
   status: 'sent' | 'held' | 'console' | 'disabled' | 'skipped' | 'failed';
+  /** For `failed`: the mail server's error message. */
+  error?: string;
 }
 
 export interface NotifyService {

@@ -68,8 +68,15 @@
     {
       "idx": 9,
       "version": "7",
-      "when": 1796594543397,
-      "tag": "0009_drop_pattern_end",
+      "when": 1796594439480,
+      "tag": "0009_songbook_set_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796594775994,
+      "tag": "0010_drop_pattern_end",
       "breakpoints": true
     }
   ]

@@ -1,9 +1,9 @@
 import { ORPCError, PageInput, api } from '@hct/kernel-sdk';
 import type { AuthedContext, Db, ModuleContext } from '@hct/kernel-sdk';
-import { and, asc, church, desc, eq, ilike, inArray, isNull, or, sql, uuidv7 } from '@hct/kernel-sdk/db';
+import { and, asc, church, desc, eq, ilike, inArray, isNull, meeting, or, sql, uuidv7 } from '@hct/kernel-sdk/db';
 import type { SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { SongInput, normTitle } from '../shared/index.ts';
+import { SongInput, meetingLabel, normTitle, setName } from '../shared/index.ts';
 import { syncSetPage } from './publish.ts';
 import { setItem, song, songSet } from './schema.ts';
 
@@ -354,7 +354,14 @@ export const isPublicDomain = (copyright: string | null | undefined) => /^\s*pub
 
 type SetRow = typeof songSet.$inferSelect;
 
-async function setView(tx: Db, s: SetRow) {
+/** The meeting a set is named after, if it has one. */
+async function setMeeting(tx: Db, s: Pick<SetRow, 'meetingId'>) {
+  if (!s.meetingId) return null;
+  const [m] = await tx.select({ title: meeting.title, startsAt: meeting.startsAt }).from(meeting).where(eq(meeting.id, s.meetingId));
+  return m ?? null;
+}
+
+async function setView(tx: Db, s: SetRow, tz: string) {
   const items = await tx
     .select({
       id: setItem.id,
@@ -377,7 +384,7 @@ async function setView(tx: Db, s: SetRow) {
     .orderBy(asc(setItem.position));
   return {
     id: s.id,
-    title: s.title,
+    title: setName({ meeting: await setMeeting(tx, s), forDate: s.forDate, createdAt: s.createdAt }, tz),
     forDate: s.forDate,
     meetingId: s.meetingId,
     published: s.published,
@@ -406,7 +413,6 @@ async function loadSet(ctx: ModuleContext, tx: Db, id: string) {
 }
 
 const SetPatch = z.object({
-  title: z.string().trim().min(1).max(200).optional(),
   forDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -419,17 +425,20 @@ async function applyMeetingLink(ctx: ModuleContext, tx: Db, meetingId: string | 
   if (!meetingId) return;
   const m = await ctx.meetings.get(meetingId);
   if (!m) throw new ORPCError('BAD_REQUEST', { message: 'Meeting not found' });
-  const [other] = await tx.select({ id: songSet.id, title: songSet.title }).from(songSet).where(eq(songSet.meetingId, meetingId));
-  if (other && other.id !== selfId) throw new ORPCError('BAD_REQUEST', { message: `That meeting already has a set: ${other.title}` });
+  const [other] = await tx.select({ id: songSet.id }).from(songSet).where(eq(songSet.meetingId, meetingId));
+  if (other && other.id !== selfId) throw new ORPCError('BAD_REQUEST', { message: 'That meeting already has a set.' });
 }
 
 const sets = {
   list: api.can('songbook.access').handler(async ({ context }) => {
+    const tz = (await context.community()).timezone;
     return context.tx(async (tx) => {
       const rows = await tx
         .select({
           id: songSet.id,
-          title: songSet.title,
+          createdAt: songSet.createdAt,
+          meetingTitle: meeting.title,
+          meetingStartsAt: meeting.startsAt,
           forDate: songSet.forDate,
           meetingId: songSet.meetingId,
           published: songSet.published,
@@ -440,9 +449,16 @@ const sets = {
           >`coalesce((select array_agg(s.title order by i.position) from songbook.set_item i join songbook.song s on s.id = i.song_id where i.set_id = songbook.song_set.id), '{}')`,
         })
         .from(songSet)
+        .leftJoin(meeting, eq(meeting.id, songSet.meetingId))
         .where(eq(songSet.communityId, context.communityId))
         .orderBy(desc(sql`coalesce(${songSet.forDate}::timestamptz, ${songSet.updatedAt})`));
-      return rows;
+      return rows.map(({ createdAt, meetingTitle, meetingStartsAt, ...r }) => ({
+        ...r,
+        title: setName(
+          { meeting: meetingStartsAt ? { title: meetingTitle, startsAt: meetingStartsAt } : null, forDate: r.forDate, createdAt },
+          tz,
+        ),
+      }));
     }, CROSS);
   }),
 
@@ -450,9 +466,10 @@ const sets = {
     .can('songbook.access')
     .input(z.object({ id: z.string() }))
     .handler(async ({ context, input }) => {
+      const tz = (await context.community()).timezone;
       const res = await context.tx(async (tx) => {
         const s = await loadSet(context, tx, input.id);
-        return { s, view: await setView(tx, s) };
+        return { s, view: await setView(tx, s, tz) };
       }, CROSS);
       return { ...res.view, canEdit: await canEditSet(context, res.s) };
     }),
@@ -474,7 +491,8 @@ const sets = {
           .from(songSet)
           .where(and(eq(songSet.id, setId), eq(songSet.communityId, context.communityId)));
         if (!s || !s.published) return null;
-        return { view: await setView(tx, s), church: await readChurch(tx, context) };
+        const church = await readChurch(tx, context);
+        return { view: await setView(tx, s, church.timezone), church };
       }, CROSS);
       if (!res) throw new ORPCError('NOT_FOUND', { message: 'Not found' });
       const { view, church } = res;
@@ -497,7 +515,6 @@ const sets = {
     .can('songbook.sets')
     .input(
       z.object({
-        title: z.string().trim().min(1).max(200),
         forDate: z
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -517,7 +534,6 @@ const sets = {
           .insert(songSet)
           .values({
             communityId: context.communityId,
-            title: input.title,
             forDate,
             meetingId: input.meetingId ?? null,
             updatedBy: context.user.personId,
@@ -532,7 +548,6 @@ const sets = {
       const s = await loadSet(context, tx, input.id);
       if (!(await canEditSet(context, s))) throw new ORPCError('FORBIDDEN', { message: "You don't have permission to do that" });
       const patch: Partial<typeof songSet.$inferInsert> = { updatedBy: context.user.personId, updatedAt: new Date() };
-      if (input.title !== undefined) patch.title = input.title;
       if (input.forDate !== undefined) patch.forDate = input.forDate ?? null;
       if (input.meetingId !== undefined) {
         await applyMeetingLink(context, tx, input.meetingId, s.id);
@@ -546,7 +561,7 @@ const sets = {
       await tx.update(songSet).set(patch).where(eq(songSet.id, s.id));
       return { id: s.id };
     });
-    await syncSetPage(context, out.id); // publish, republish (title, date, meeting) or unpublish
+    await syncSetPage(context, out.id); // publish, republish (name, date, meeting) or unpublish
     return out;
   }),
 
@@ -615,7 +630,7 @@ const sets = {
     if (list.length === 0) return [];
     const linked = await context.tx((tx) =>
       tx
-        .select({ id: songSet.id, meetingId: songSet.meetingId, title: songSet.title })
+        .select({ id: songSet.id, meetingId: songSet.meetingId })
         .from(songSet)
         .where(
           and(
@@ -627,10 +642,14 @@ const sets = {
           ),
         ),
     );
+    const tz = (await context.community()).timezone;
     return list.map((m) => ({
       id: m.id,
       title: m.title,
+      /** The meeting's name in the church time zone, the same as a set linked to it is named. */
+      label: meetingLabel(m, tz),
       startsAt: m.startsAt,
+      endsAt: m.endsAt,
       setId: linked.find((l) => l.meetingId === m.id)?.id ?? null,
     }));
   }),
