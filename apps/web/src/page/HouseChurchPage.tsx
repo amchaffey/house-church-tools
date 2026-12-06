@@ -226,7 +226,7 @@ function NextMeeting(props: { meeting: NonNullable<PageData['meeting']>; slug: s
           {fmt(m.startsAt, tz, { hour: 'numeric', minute: '2-digit' })}
         </h2>
         {m.cancelled ? (
-          <p className="mt-1 text-[14px] font-medium text-warning">Cancelled{m.note ? `: ${m.note}` : '.'}</p>
+          <p className="mt-1 text-[14px] font-medium text-warning">Canceled{m.note ? `: ${m.note}` : '.'}</p>
         ) : (
           <>
             {m.title ? <p className="mt-0.5 text-[14px] text-muted-foreground">{m.title}</p> : null}

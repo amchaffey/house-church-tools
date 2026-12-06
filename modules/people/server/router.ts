@@ -427,7 +427,8 @@ export const router = {
           continue;
         }
         const birthday = parseBirthday(row.birthday);
-        if (birthday === undefined) report.warnings.push({ line, name, message: `Birthday "${row.birthday}" not understood; left blank` });
+        if (birthday === undefined)
+          report.warnings.push({ line, name, message: `Birthday "${row.birthday}" could not be read, so it was left blank` });
         if (!input.dryRun) {
           try {
             await context.directory.createPerson({

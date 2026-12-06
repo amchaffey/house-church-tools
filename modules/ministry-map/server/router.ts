@@ -75,12 +75,12 @@ export const router = {
           for (const it of input.set) {
             const t = tiers.get(it.tierId);
             const p = persons.get(it.personId);
-            if (!t) throw new ORPCError('BAD_REQUEST', { message: 'Unknown tier' });
-            if (!p || p.archivedAt) throw new ORPCError('BAD_REQUEST', { message: 'Unknown person' });
+            if (!t) throw new ORPCError('BAD_REQUEST', { message: 'That tier no longer exists' });
+            if (!p || p.archivedAt) throw new ORPCError('BAD_REQUEST', { message: 'That person was not found' });
             let dgroupId = t.holdsGroups ? it.dgroupId : null;
             if (dgroupId) {
               const g = groups.get(dgroupId);
-              if (!g) throw new ORPCError('BAD_REQUEST', { message: 'Unknown D-Group' });
+              if (!g) throw new ORPCError('BAD_REQUEST', { message: 'That D-Group no longer exists' });
               if (g.splitValue !== splitValueOf(p, settings.split.field)) {
                 throw new ORPCError('BAD_REQUEST', { message: `${g.name} is for ${settings.split.labels[g.splitValue] ?? g.splitValue}` });
               }
@@ -226,7 +226,7 @@ export const router = {
           });
         } catch (e) {
           if (String((e as { cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code) === '23505') {
-            throw new ORPCError('CONFLICT', { message: 'A session is already open' });
+            throw new ORPCError('CONFLICT', { message: 'A session is already open. Close it before starting another.' });
           }
           throw e;
         }
@@ -314,7 +314,7 @@ export const router = {
           async (tx) => [await loadTiers(tx, context.communityId), await loadGroups(tx, context.communityId)] as const,
         );
         const tierRow = tiers.find((t) => t.id === input.tierId);
-        if (!tierRow) throw new ORPCError('BAD_REQUEST', { message: 'Unknown tier' });
+        if (!tierRow) throw new ORPCError('BAD_REQUEST', { message: 'That tier no longer exists' });
         const dgroupId = tierRow.holdsGroups ? input.dgroupId : null;
         if (dgroupId) {
           const g = allGroups.find((x) => x.id === dgroupId);
@@ -400,7 +400,7 @@ export const router = {
             .select({ id: tier.id })
             .from(tier)
             .where(and(eq(tier.communityId, context.communityId), eq(tier.name, input.name)));
-          if (dup.some((d) => d.id !== input.id)) throw new ORPCError('CONFLICT', { message: 'A tier with that name exists' });
+          if (dup.some((d) => d.id !== input.id)) throw new ORPCError('CONFLICT', { message: 'A tier with that name already exists' });
           if (input.id) {
             const [r] = await tx
               .update(tier)

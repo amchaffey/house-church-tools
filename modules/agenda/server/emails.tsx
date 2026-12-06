@@ -20,7 +20,7 @@ export const inboxOpenEmail = defineEmail({
   trigger: 'When a meeting is scheduled',
   defaultTiming: 'When the meeting is scheduled',
   subject: 'Add your topics for {meeting_title}',
-  opening: 'Hi {first_name}, the inbox is open for {meeting_title}. Add anything you want the team to talk about.',
+  opening: 'Hi {first_name}, the topic inbox is open for {meeting_title}. Add anything you would like the team to talk about.',
   variables: ['first_name', 'meeting_title'],
   props: z.object({ ...meetingProps, picksDue: z.string() }),
   render: ({ opening, props, community, appUrl }) => (
@@ -59,7 +59,7 @@ export const finalizeEmail = defineEmail({
   trigger: 'At the top-three deadline, 9 AM, to shepherds',
   defaultTiming: 'Top-three deadline, 9 AM',
   subject: 'Finalize the agenda for {meeting_title}',
-  opening: 'Hi {first_name}, top three is closed. It is time to set the agenda for {meeting_title}.',
+  opening: 'Hi {first_name}, the top-three deadline has arrived. It is time to set the agenda for {meeting_title}.',
   variables: ['first_name', 'meeting_title'],
   props: z.object({ ...meetingProps, picked: z.number(), invited: z.number() }),
   render: ({ opening, props, community, appUrl }) => (
@@ -164,7 +164,7 @@ export const outboxEmail = defineEmail({
   trigger: '3 days before an item is due, the day after it is overdue, and 5 days before the next meeting; at most one a week per person',
   defaultTiming: 'At most weekly, 9 AM',
   subject: '{count} outbox items need you',
-  opening: 'Hi {first_name}, here is your outbox. Be ready to give a quick update.',
+  opening: 'Hi {first_name}, here are your open outbox items. Be ready to give a quick update.',
   variables: ['first_name', 'count'],
   props: z.object({
     count: z.number(),
@@ -195,7 +195,12 @@ export const outboxEmail = defineEmail({
           </div>
         </div>
       ))}
-      {props.othersCount ? <Muted>Plus {props.othersCount} more item(s) shared with others. Open the outbox to see them.</Muted> : null}
+      {props.othersCount ? (
+        <Muted>
+          Plus {props.othersCount} more outbox {props.othersCount === 1 ? 'item' : 'items'} shared with others. Open the outbox to see{' '}
+          {props.othersCount === 1 ? 'it' : 'them'}.
+        </Muted>
+      ) : null}
       <EmailButton href={`${appUrl}/agenda/outbox`}>Open your outbox</EmailButton>
     </EmailShell>
   ),

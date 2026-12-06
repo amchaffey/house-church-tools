@@ -47,7 +47,7 @@ export function AvailabilityLinkPage(_: LinkPageProps) {
   if (save.isSuccess) return <Shell title="Thank you">Your answer is saved. You can reopen the email link to change it.</Shell>;
   return (
     <Shell title={`${q.data.schedule}: when can you serve?`}>
-      <p className="mb-3 text-[14px] text-muted-foreground">Select the nights you can not do.</p>
+      <p className="mb-3 text-[14px] text-muted-foreground">Select the nights you cannot serve.</p>
       <div className="mb-4 flex flex-col gap-2">
         {q.data.meetings.map((m) => (
           <label key={m.id} className="flex items-center gap-3 rounded-md border px-3 py-2">

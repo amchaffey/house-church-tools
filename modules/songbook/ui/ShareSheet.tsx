@@ -150,7 +150,7 @@ export function ShareSheet(props: {
         }
       >
         <div className="mb-4 flex items-center gap-3">
-          <span className="text-[13px] font-medium text-muted-foreground">What</span>
+          <span className="text-[13px] font-medium text-muted-foreground">Show</span>
           <Tabs value={mode} onValueChange={(v) => setMode(v as 'lyrics' | 'chords')}>
             <TabsList>
               <TabsTrigger value="lyrics">Lyrics</TabsTrigger>

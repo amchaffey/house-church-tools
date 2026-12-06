@@ -254,7 +254,7 @@ export const router = {
         const hh = await myHousehold(context, context.user.personId);
         const sameHousehold = !!hh?.members.some((x) => x.personId === it.claimedBy);
         if (it.claimedBy !== context.user.personId && !sameHousehold && !(await context.can('meals.manage')))
-          throw new ORPCError('FORBIDDEN', { message: 'Not your claim' });
+          throw new ORPCError('FORBIDDEN', { message: 'You can only change your own claim' });
         await context.tx((tx) => tx.update(t.item).set({ claimedBy: null }).where(eq(t.item.id, input.itemId)));
       }),
     add: api

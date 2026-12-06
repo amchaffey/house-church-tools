@@ -82,7 +82,7 @@ export function DashboardPage() {
                   role="status"
                   className="mb-3 rounded-md border border-warning/40 bg-warning-bg text-warning px-4 py-2.5 text-[15px]"
                 >
-                  <b>{fmt(m.startsAt, tz, { weekday: 'long' })} is cancelled</b>
+                  <b>{fmt(m.startsAt, tz, { weekday: 'long' })} is canceled</b>
                   {m.note ? `: ${m.note}` : '.'}
                 </p>
               ))}

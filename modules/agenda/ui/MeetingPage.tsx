@@ -102,7 +102,7 @@ export function MeetingPage() {
               onClick={async () => {
                 if (confirm('Cancel this meeting? Open topics move to the next meeting’s inbox.')) {
                   await client.meeting.cancel({ id });
-                  toast('Meeting cancelled');
+                  toast('Meeting canceled');
                   refresh();
                 }
               }}

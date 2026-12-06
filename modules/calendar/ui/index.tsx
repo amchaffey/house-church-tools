@@ -60,7 +60,7 @@ function CalendarPage() {
     <>
       <PageHeader
         title="Calendar"
-        description="One Google event per meeting, rebuilt from the app."
+        description="The app keeps one Google Calendar event for each meeting."
         action={
           <Button onClick={() => sync.mutate()} disabled={sync.isPending}>
             Sync now
@@ -69,7 +69,11 @@ function CalendarPage() {
       />
       <div className="mb-4 flex flex-wrap items-center gap-2 text-[14px] text-muted-foreground">
         <Badge variant={d.mode === 'develop' ? 'default' : d.mode === 'test' ? 'warning' : 'success'}>
-          {d.mode === 'develop' ? 'Develop: writes are held' : d.mode === 'test' ? 'Test: trial calendar only' : 'Live'}
+          {d.mode === 'develop'
+            ? 'Develop: changes to Google are held, not sent'
+            : d.mode === 'test'
+              ? 'Test: trial calendar only'
+              : 'Live'}
         </Badge>
         {last ? (
           <span>
@@ -95,8 +99,8 @@ function CalendarPage() {
             ) : d.configured ? (
               <div>
                 <p className="mb-2 text-[14px] text-muted-foreground">
-                  Sign in as the church Google account once. You will see an "unverified app" warning; that is expected. The Google Cloud
-                  app must be set to In production or the connection lapses after 7 days.
+                  Sign in with the church Google account once. Google will show an "unverified app" warning, which is expected. Set the
+                  Google Cloud app to In production, or the connection stops working after 7 days.
                 </p>
                 <Button onClick={() => connect.mutate()}>Connect Google account</Button>
               </div>
@@ -236,7 +240,7 @@ function SettingsForm({
           ))}
         </fieldset>
         <div>
-          <Label>Trial address list (Test mode invites only these, one per line)</Label>
+          <Label>Trial address list (in Test mode, only these addresses are invited; one per line)</Label>
           <Textarea
             value={s.trialAddresses.join('\n')}
             onChange={(e) => setS({ ...s, trialAddresses: e.target.value.split(/\s+/).filter(Boolean) })}

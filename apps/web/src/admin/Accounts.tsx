@@ -56,7 +56,7 @@ export function Accounts() {
   const pending = (q.data ?? []).filter((p) => p.status === 'not_invited' && isBulkInvitable(p)).length;
   return (
     <AdminFrame>
-      <PageHeader title="Accounts" description="Who can sign in. Everyone has their own email, and that email is their account." />
+      <PageHeader title="Accounts" description="Who can sign in. Each person signs in with their own email address." />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="relative min-w-[220px] flex-1 basis-60">
           <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
@@ -64,7 +64,7 @@ export function Accounts() {
           <Input className="pl-9" type="search" placeholder="Search email or name" value={s} onChange={(e) => setS(e.target.value)} />
         </label>
         <Button variant="outline" disabled={pending === 0 || inviteAll.isPending} onClick={() => inviteAll.mutate()}>
-          <MailPlus /> Invite all not invited ({pending})
+          <MailPlus /> Invite everyone not yet invited ({pending})
         </Button>
       </div>
       {q.isPending ? (
@@ -77,7 +77,7 @@ export function Accounts() {
             <table className="w-full border-collapse text-[14px]">
               <thead className="bg-muted text-left">
                 <tr>
-                  {['Person', 'Email (login)', 'Status', 'Last sign-in', ''].map((h) => (
+                  {['Person', 'Email (used to sign in)', 'Status', 'Last sign-in', ''].map((h) => (
                     <th key={h} className="h-10 px-3 text-[13px] font-semibold text-muted-foreground">
                       {h}
                     </th>

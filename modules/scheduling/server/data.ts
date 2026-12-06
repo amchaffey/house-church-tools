@@ -51,7 +51,7 @@ export const assigneeIdOf = (r: Pick<AssignmentRow, 'personId' | 'householdId'>)
 export type Need = { needed: true } | { needed: false; reason: string };
 
 export function needFor(type: TypeRow, m: MeetingSummary, overrides: Map<string, boolean>): Need {
-  if (m.status === 'cancelled') return { needed: false, reason: 'Cancelled' };
+  if (m.status === 'cancelled') return { needed: false, reason: 'Canceled' };
   const o = overrides.get(`${m.id}|${type.id}`);
   if (o !== undefined) return o ? { needed: true } : { needed: false, reason: 'Not needed' };
   if (type.skipKinds.includes(m.kind)) return { needed: false, reason: 'Skipped for this kind' };

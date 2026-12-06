@@ -44,7 +44,7 @@ export const PHASE_LABEL: Record<string, string> = {
   published: 'Agenda published',
   in_progress: 'In progress',
   closed: 'Closed',
-  cancelled: 'Cancelled',
+  cancelled: 'Canceled',
 };
 export const PhaseBadge = ({ phase }: { phase: string }) => (
   <Badge hue={phase === 'cancelled' ? undefined : 'pine'}>{PHASE_LABEL[phase] ?? phase}</Badge>

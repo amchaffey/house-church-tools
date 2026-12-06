@@ -49,7 +49,7 @@ export function MeetingsPage() {
                     </td>
                     {cancelled ? (
                       <td colSpan={data.columns.length} className="px-3 py-2">
-                        No House Church{m.note ? `: ${m.note}` : ''}
+                        No house church{m.note ? `: ${m.note}` : ''}
                       </td>
                     ) : (
                       data.columns.map((c) => {
@@ -90,7 +90,7 @@ export function MeetingsPage() {
       ) : null}
       {editing ? <MeetingEditor meetingId={editing} onClose={() => setEditing(null)} /> : null}
       <p className="mt-3 text-[13px] text-muted-foreground">
-        Your own assignments are highlighted. <Badge variant="outline">Cancelled</Badge> nights stay in the list.
+        Your own assignments are highlighted. <Badge variant="outline">Canceled</Badge> nights stay in the list.
       </p>
     </>
   );
@@ -197,7 +197,7 @@ function EditorForm({
       </div>
       <div className="flex items-center gap-2">
         <Checkbox disabled={!data.admin} checked={f.cancelled} onCheckedChange={(v) => set('cancelled', v === true)} id="cancelled" />
-        <Label htmlFor="cancelled">Cancelled</Label>
+        <Label htmlFor="cancelled">Canceled</Label>
       </div>
       <div>
         <Label>{f.cancelled ? 'Reason (shown on the calendar)' : 'Note'}</Label>

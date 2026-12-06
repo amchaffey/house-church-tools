@@ -603,7 +603,7 @@ export const kernelRouter = {
         .select()
         .from(group)
         .where(and(eq(group.id, input.id), eq(group.communityId, context.communityId)));
-      if (!g || g.kind === 'everyone') throw new ORPCError('BAD_REQUEST', { message: 'Everyone is automatic' });
+      if (!g || g.kind === 'everyone') throw new ORPCError('BAD_REQUEST', { message: 'Membership in the Everyone group is automatic' });
       const ids = [...new Set(input.personIds)];
       if (ids.length) {
         const found = await db

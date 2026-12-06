@@ -193,7 +193,7 @@ export const meetingApi = {
     .handler(async ({ context, input }) => {
       const { timezone: tz } = await context.community();
       if (input.picksDueOn > input.finalizeDueOn)
-        throw new ORPCError('BAD_REQUEST', { message: 'Top three must be due before the agenda is finalized' });
+        throw new ORPCError('BAD_REQUEST', { message: 'The top-three due date cannot be later than the date the agenda is finalized' });
       const m = await context.tx(async (tx) => {
         const [prev] = input.fromMeetingId
           ? await tx.select().from(meeting).where(eq(meeting.id, input.fromMeetingId))
@@ -264,7 +264,7 @@ export const meetingApi = {
         const [m] = await tx.select().from(meeting).where(eq(meeting.id, input.id));
         if (!m) throw new ORPCError('NOT_FOUND', { message: 'Meeting not found' });
         if (!['scheduled', 'published'].includes(m.status))
-          throw new ORPCError('BAD_REQUEST', { message: 'Only a meeting that has not started can be cancelled' });
+          throw new ORPCError('BAD_REQUEST', { message: 'Only a meeting that has not started can be canceled' });
         await tx
           .update(topic)
           .set({ status: 'next', agendaOrder: null })

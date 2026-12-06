@@ -62,7 +62,7 @@ export const StartInput = z
     skillLabel: z.string().trim().max(200).optional(),
     stage: z.number().int().min(1).max(4).default(1),
   })
-  .refine((v) => !!v.skillRef !== !!v.skillText, { message: 'Give a skill Ref or free text, not both' });
+  .refine((v) => !!v.skillRef !== !!v.skillText, { message: 'Use a Leadership Pipeline skill or type your own, not both' });
 
 export const MoveInput = z.object({
   id,

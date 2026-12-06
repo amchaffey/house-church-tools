@@ -257,7 +257,7 @@ function Notes(props: { d: RunData; step: Step; live: boolean; meetingId: string
           onKeyDown={(e) => e.key === 'Enter' && add()}
         />
       ) : (
-        <p className="text-[13px] text-muted-foreground">Notes open when the meeting starts.</p>
+        <p className="text-[13px] text-muted-foreground">Notes become available when the meeting starts.</p>
       )}
     </div>
   );
@@ -275,7 +275,7 @@ function ReviewRow({ i, d }: { i: RunData['review'][number]; d: RunData }) {
       setVal('');
       refresh();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Failed');
+      toast(e instanceof Error ? e.message : 'Something went wrong');
     }
   };
   const dt = itemDate(i);

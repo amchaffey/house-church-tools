@@ -35,7 +35,7 @@ export function Coordinators() {
     <AdminFrame>
       <PageHeader
         title="Coordinators"
-        description="Who runs what. Each row is a permission grant (for schedules, limited to one schedule type), so changing it here changes the grant."
+        description="Who runs what. Each row is a permission (for schedules, limited to one schedule type). Adding or removing a coordinator here grants or removes that permission."
       />
       {perms.isPending ? (
         <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />

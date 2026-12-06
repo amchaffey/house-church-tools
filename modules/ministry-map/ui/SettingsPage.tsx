@@ -313,10 +313,9 @@ function General({ settings }: { settings: MinistryMapSettings }) {
           </div>
         </div>
         <div>
-          <Label>Heat colours</Label>
+          <Label>Heat colors</Label>
           <p className="mb-1 text-[13px] text-muted-foreground">
-            A person gets the colour of the highest step their link count reaches. Counts are disciple links plus this session's
-            connections.
+            A person gets the color of the highest step their link count reaches. Counts are disciple links plus this session's connections.
           </p>
           <div className="flex flex-col gap-2">
             {s.heat.map((h, i) => (
@@ -335,7 +334,7 @@ function General({ settings }: { settings: MinistryMapSettings }) {
                 />
                 <div className="w-44">
                   <Select
-                    aria-label="Colour"
+                    aria-label="Color"
                     value={h.color}
                     onValueChange={(v) => setS({ ...s, heat: s.heat.map((x, j) => (j === i ? { ...x, color: v as HeatColor } : x)) })}
                     options={HEAT_COLORS.map((c) => ({ value: c, label: c.replace('-', ' ') }))}

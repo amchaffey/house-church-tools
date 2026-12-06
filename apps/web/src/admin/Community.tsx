@@ -127,7 +127,7 @@ export function Community() {
           <div className="grid gap-4 p-4 pt-2 sm:p-5 sm:pt-2">
             <div className="flex flex-wrap items-center gap-3">
               <span className="min-w-[180px] flex-1 text-[13px] text-muted-foreground">
-                The dashboard background is stained glass drawn in code from the tool colors, in the style of our church's windows. Pattern{' '}
+                The dashboard background is stained glass drawn from the tool colors, in the style of our church's windows. Pattern{' '}
                 {c.glassSeed}.
               </span>
               <Button variant="outline" size="sm" onClick={() => update.mutate({ glassSeed: Math.floor(Math.random() * 99991) + 1 })}>
@@ -144,8 +144,8 @@ export function Community() {
               <span>
                 Show the stained-glass background
                 <span className="block text-[13px] text-muted-foreground">
-                  Light shines through it: it follows your mouse, otherwise crosses the screen like the sun (moon in dark mode). Off
-                  automatically for people who ask their device for reduced motion.
+                  Light shines through the glass. It follows your mouse, or otherwise crosses the screen like the sun (moon in dark mode).
+                  The light turns off automatically for people whose devices ask for reduced motion.
                 </span>
               </span>
             </label>
