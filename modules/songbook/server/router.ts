@@ -3,7 +3,7 @@ import type { AuthedContext, Db, ModuleContext } from '@hct/kernel-sdk';
 import { and, asc, church, desc, eq, ilike, inArray, isNull, meeting, or, sql, uuidv7 } from '@hct/kernel-sdk/db';
 import type { SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { SongInput, normTitle, setName } from '../shared/index.ts';
+import { SongInput, meetingLabel, normTitle, setName } from '../shared/index.ts';
 import { syncSetPage } from './publish.ts';
 import { setItem, song, songSet } from './schema.ts';
 
@@ -642,10 +642,14 @@ const sets = {
           ),
         ),
     );
+    const tz = (await context.community()).timezone;
     return list.map((m) => ({
       id: m.id,
       title: m.title,
+      /** The meeting's name in the church time zone, the same as a set linked to it is named. */
+      label: meetingLabel(m, tz),
       startsAt: m.startsAt,
+      endsAt: m.endsAt,
       setId: linked.find((l) => l.meetingId === m.id)?.id ?? null,
     }));
   }),

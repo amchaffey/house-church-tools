@@ -36,7 +36,6 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { meetingLabel } from '../shared/index.ts';
 import { client, orpc } from './api.ts';
 import { longDay, shortDay, useFooter } from './lib.ts';
 import { KEY_OPTIONS } from './model.ts';
@@ -111,7 +110,8 @@ function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boole
     }
   }, [open]);
   const available = (meetings.data ?? []).filter((m) => !m.setId);
-  const meeting = picked ?? available[0]?.id ?? NO_MEETING;
+  // yesterday's meetings are listed too; preselect the first one that has not ended
+  const meeting = picked ?? available.find((m) => m.endsAt > new Date())?.id ?? NO_MEETING;
   const create = useMutation({
     mutationFn: () =>
       client.sets.create({
@@ -145,7 +145,7 @@ function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boole
                   { value: NO_MEETING, label: 'No meeting' },
                   ...available.map((m) => ({
                     value: m.id,
-                    label: meetingLabel(m),
+                    label: m.label,
                   })),
                 ]}
                 aria-label="Meeting"
@@ -166,7 +166,7 @@ function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boole
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={create.isPending}>
+            <Button type="submit" disabled={create.isPending || meetings.isPending}>
               Create set
             </Button>
           </div>
@@ -401,7 +401,7 @@ export function SetPage() {
                   { value: NO_MEETING, label: 'No meeting' },
                   ...freeMeetings.map((m) => ({
                     value: m.id,
-                    label: meetingLabel(m),
+                    label: m.label,
                   })),
                 ]}
                 aria-label="Meeting"
