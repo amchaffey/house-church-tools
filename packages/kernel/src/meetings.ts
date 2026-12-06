@@ -186,11 +186,9 @@ export const patternChanged = (a: MeetingPattern, b: MeetingPattern) =>
   a.everyNWeeks !== b.everyNWeeks ||
   a.patternStart !== b.patternStart;
 
-/** The first date on or after `now` (UTC calendar day) that falls on `weekday`, as YYYY-MM-DD: the anchor for every-N-weeks. */
-export function nextWeekdayDate(weekday: number, now: Date): string {
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const ahead = (weekday - new Date(today).getUTCDay() + 7) % 7;
-  return new Date(today + ahead * 86400000).toISOString().slice(0, 10);
+/** The date (YYYY-MM-DD, church time zone) of the next weekly meeting that has not ended yet: the anchor for every N weeks. */
+export function nextMeetingDate(p: Omit<MeetingPattern, 'everyNWeeks' | 'patternStart'>, now: Date): string | null {
+  return planMeetings({ ...p, everyNWeeks: 1, patternStart: null }, now, 2)[0]?.patternDate ?? null;
 }
 
 /**

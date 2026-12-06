@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextWeekdayDate, planMeetings, zonedToUtc } from '../src/meetings.ts';
+import { nextMeetingDate, planMeetings, zonedToUtc } from '../src/meetings.ts';
 
 describe('meeting pattern', () => {
   it('converts wall time in a zone to UTC (DST aware)', () => {
@@ -40,9 +40,10 @@ describe('meeting pattern', () => {
     );
     expect(plan.map((p) => p.startsAt.toISOString().slice(0, 10))).toEqual(['2026-12-04', '2026-12-18', '2027-01-01']);
   });
-  it('anchors every N weeks on the next meeting day', () => {
-    expect(nextWeekdayDate(5, new Date('2026-12-04T23:00:00Z'))).toBe('2026-12-04'); // Friday itself
-    expect(nextWeekdayDate(5, new Date('2026-12-05T01:00:00Z'))).toBe('2026-12-11');
-    expect(nextWeekdayDate(0, new Date('2026-12-03T12:00:00Z'))).toBe('2026-12-06');
+  it('anchors every N weeks on the next meeting that has not ended, in the church time zone', () => {
+    const p = { timezone: 'Europe/London', meetingWeekday: 5, startTime: '18:30', endTime: '21:30' };
+    expect(nextMeetingDate(p, new Date('2026-12-04T20:00:00Z'))).toBe('2026-12-04'); // during Friday's meeting
+    expect(nextMeetingDate(p, new Date('2026-12-04T22:00:00Z'))).toBe('2026-12-11'); // after it ended
+    expect(nextMeetingDate({ ...p, timezone: 'Asia/Tokyo' }, new Date('2026-12-04T23:00:00Z'))).toBe('2026-12-11'); // Saturday in Tokyo
   });
 });

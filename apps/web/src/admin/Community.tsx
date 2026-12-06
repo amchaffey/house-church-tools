@@ -97,7 +97,7 @@ export function Community() {
               </div>
             </div>
             <p className="text-[13px] text-muted-foreground">
-              Times are in {c.timezone}, the church's time zone (a church admin sets it in Church settings). Meetings are created about 26
+              Times are in {c.timezone}, the church's time zone (a church admin sets it in Church settings). Meetings are created about 8
               weeks ahead and repeat with no end. For every 2 or more weeks, the count starts at the next meeting after you save. Cancel or
               change one meeting from its own page.
             </p>

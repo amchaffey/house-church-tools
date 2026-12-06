@@ -41,7 +41,7 @@ import { ORPCError, os } from '@orpc/server';
 import { z } from 'zod';
 import { loadGrants } from './access.ts';
 import { assertPageSlugAvailable, createCommunity } from './communities.ts';
-import { nextWeekdayDate, replanAfterPatternChange } from './meetings.ts';
+import { nextMeetingDate, replanAfterPatternChange } from './meetings.ts';
 import {
   PAGE_GROUP_LABELS,
   canSee,
@@ -737,19 +737,19 @@ export const kernelRouter = {
         const db = context.kernel.db;
         const [before] = await db.select().from(community).where(eq(community.id, context.communityId));
         // Every N weeks counts from the next meeting after a change to the day or the interval.
-        const weekday = input.meetingWeekday ?? before?.meetingWeekday;
+        const timezone = await churchTimezone(db);
         const reanchor =
           before &&
-          weekday !== undefined &&
-          (weekday !== before.meetingWeekday ||
-            (input.everyNWeeks !== undefined && input.everyNWeeks !== before.everyNWeeks) ||
+          (input.meetingWeekday !== undefined || input.everyNWeeks !== undefined) &&
+          ((input.meetingWeekday ?? before.meetingWeekday) !== before.meetingWeekday ||
+            (input.everyNWeeks ?? before.everyNWeeks) !== before.everyNWeeks ||
             !before.patternStart);
-        const patternStart = reanchor ? nextWeekdayDate(weekday, new Date()) : undefined;
+        const patternStart = reanchor ? nextMeetingDate({ ...before, ...input, timezone }, new Date()) : null;
         await db
           .update(community)
           .set({ ...input, ...(patternStart ? { patternStart } : {}) })
           .where(eq(community.id, context.communityId));
-        if (before) await replanAfterPatternChange(db, context.communityId, { ...before, timezone: await churchTimezone(db) }, new Date());
+        if (before) await replanAfterPatternChange(db, context.communityId, { ...before, timezone }, new Date());
       }),
   },
 
