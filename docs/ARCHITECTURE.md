@@ -44,8 +44,20 @@ Notify and sweeps.
 
 Production is one Fly machine (app + Postgres 18 on a 1 GB volume) with auto stop/start. There are no cron timers. On startup and on an hourly
 `POST /internal/wake` (header `x-wake-secret`, called by a scheduled Fly machine) the kernel runs: seed module defaults, create upcoming meetings from each house
-church's pattern, every module's `jobs[].sweep(ctx, now)` per enabled house church, then dispatches pending events. Everything is idempotent.
+church's pattern, every module's `jobs[].sweep(ctx, now)` per enabled house church, then files waiting problem reports on GitHub and deletes old screenshots, then dispatches pending events. Everything is idempotent.
 pg-boss is used only for `ctx.jobs.enqueue` (retries).
+
+## Feedback: problem reports to GitHub issues
+
+Signed-in members send a bug, idea or question from a dialog in the shell (`api.feedback.submit`, kernel `Feedback` service in `packages/kernel/src/feedback.ts`).
+The report is saved first in `core.feedback_report` (the reporter's email stays there; the issue shows first name and last initial only), then filed as a GitHub issue
+inline with a 5-second timeout. If that fails the row stays `saved` and the hourly sweep retries (5 tries, then `failed`; Developer > Feedback has Retry).
+Limits, counted in Postgres: 10 reports per person per day (the developer is exempt) and 50 GitHub issues per day app-wide (past that, reports wait as `saved`).
+GitHub access is a GitHub App (`github.ts`, no dependency): an RS256 JWT signed with Web Crypto is traded for an installation token that is cached until 5 minutes before it expires.
+Secrets: `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` (PKCS#1 or PKCS#8 PEM), `GITHUB_APP_INSTALLATION_ID`, `GITHUB_REPO` (`owner/name`). With any unset the reports are saved and
+Developer > Feedback shows "GitHub not set up" (like SMTP console mode). A screenshot (JPEG, up to 1.5 MB) is stored in the row and served at `GET /f/<128-bit key>.jpg`
+(registered before the SPA fallback; deleted 90 days after the report). The version in each issue and in `/health` is `package.json` plus the short git commit from the build
+argument `GIT_SHA` ("dev" when missing): deploy with `fly deploy --build-arg GIT_SHA=$(git rev-parse --short HEAD)`.
 
 ## Database roles and RLS
 

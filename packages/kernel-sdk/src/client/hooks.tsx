@@ -2,6 +2,7 @@ import { evaluateCan, evaluateCanAny } from '@hct/contracts';
 import type { CapabilityInput, CapabilityName, CapabilityOutput, SlotName, SlotProps } from '@hct/contracts';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
+import { clientErrorInterceptor } from './errors.ts';
 import type { AnyRouter, RouterClient } from '@orpc/server';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 import { useQuery } from '@tanstack/react-query';
@@ -118,6 +119,7 @@ export function createModuleApi<TRouter extends AnyRouter>(moduleId: string) {
   const link = new RPCLink({
     url: () => `${globalThis.location?.origin ?? 'http://localhost'}/api/${moduleId}`,
     headers: () => (linkToken ? { 'x-hct-link': linkToken, 'x-link-token': linkToken } : {}),
+    clientInterceptors: [clientErrorInterceptor(moduleId) as never],
   });
   const client = createORPCClient<RouterClient<TRouter>>(link);
   return { client, orpc: createTanstackQueryUtils(client) };

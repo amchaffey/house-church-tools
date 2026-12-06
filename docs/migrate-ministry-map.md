@@ -6,16 +6,16 @@ snapshot file next to its database.
 
 ## What comes over
 
-| Old | New |
-| --- | --- |
-| `people.name` | Directory person, split on the last space. Exact single name match links to the existing person; none creates one; several or a fuzzy hit goes to the review CSV |
-| `people.gender` guys / ladies | `person.gender` male / female (only filled in if the Directory has none) |
-| `people.tier` dgroup, invest, involve, invite, intercede | Tier D-Group, Invest, Involve, Invite, Intercede. New people from Invite and Intercede get status Not attending, the rest Member |
-| `people.group_id`, `groups` | D-Groups (name, gender split) and placement |
-| `people.display_order` | placement order |
-| `people.description` | one leaders-only note on the person |
-| current session (the open one, else the latest) | one session, same open/closed state |
-| its `connections` established / planned, with `note` | connection / planned, with note |
+| Old                                                      | New                                                                                                                                                              |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `people.name`                                            | Directory person, split on the last space. Exact single name match links to the existing person; none creates one; several or a fuzzy hit goes to the review CSV |
+| `people.gender` guys / ladies                            | `person.gender` male / female (only filled in if the Directory has none)                                                                                         |
+| `people.tier` dgroup, invest, involve, invite, intercede | Tier D-Group, Invest, Involve, Invite, Intercede. New people from Invite and Intercede get status Not attending, the rest Member                                 |
+| `people.group_id`, `groups`                              | D-Groups (name, gender split) and placement                                                                                                                      |
+| `people.display_order`                                   | placement order                                                                                                                                                  |
+| `people.description`                                     | one leaders-only note on the person                                                                                                                              |
+| current session (the open one, else the latest)          | one session, same open/closed state                                                                                                                              |
+| its `connections` established / planned, with `note`     | connection / planned, with note                                                                                                                                  |
 
 Not migrated by default: past sessions, tier history, session edit log, action items.
 `--all-sessions` brings every session; `--action-items` turns open action items into person notes.

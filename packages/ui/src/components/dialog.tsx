@@ -10,8 +10,9 @@ export const DialogClose = D.Close;
 export function DialogContent(props: { title: string; description?: string; children: ReactNode; className?: string }) {
   return (
     <D.Portal>
-      <D.Overlay className="fixed inset-0 z-50 bg-black/40 [animation:hct-fade-in_180ms_var(--ease)]" />
+      <D.Overlay data-hct-overlay className="fixed inset-0 z-50 bg-black/40 [animation:hct-fade-in_180ms_var(--ease)]" />
       <D.Content
+        data-hct-overlay
         className={cn(
           'fixed top-1/2 left-1/2 z-50 w-[calc(100vw-32px)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-card p-5 shadow-overlay [animation:hct-pop-in_200ms_var(--ease)]',
           props.className,

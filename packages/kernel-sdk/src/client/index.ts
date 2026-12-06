@@ -1,5 +1,6 @@
 export * from './hooks.tsx';
 export * from './types.ts';
+export * from './errors.ts';
 export { Link, useNavigate, useRouter } from '@tanstack/react-router';
 export { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams as useRouterParams, useSearch as useRouterSearch } from '@tanstack/react-router';

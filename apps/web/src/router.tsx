@@ -3,7 +3,7 @@ import { ShellProvider, setLinkToken, useMe, type RegisteredModuleUi } from '@hc
 import { AppTopBar, ToolLayout, Toaster, UiProvider, type SidebarItem, type UiLinkProps } from '@hct/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, createRootRoute, createRoute, createRouter, useNavigate, useParams, useRouterState } from '@tanstack/react-router';
-import { CalendarCheck, KeyRound, Shield, Code } from 'lucide-react';
+import { CalendarCheck, Flag, KeyRound, Shield, Code } from 'lucide-react';
 import { type ComponentType, useEffect } from 'react';
 import { coreRoutes } from './core-routes.tsx';
 import { kernel, authClient } from './lib.ts';
@@ -17,6 +17,7 @@ import { PageBubble } from './page/PageBubble.tsx';
 import { LinkPage } from './pages/LinkPage.tsx';
 import { NotAvailable } from './pages/NotAvailable.tsx';
 import { SignIn } from './pages/SignIn.tsx';
+import { FeedbackProvider, useFeedback } from './feedback/FeedbackProvider.tsx';
 import { HelpButton } from './help-ui/HelpButton.tsx';
 import { HelpProvider } from './help-ui/HelpProvider.tsx';
 import { HelpArticlePage, HelpCenter } from './help-ui/HelpCenter.tsx';
@@ -35,9 +36,11 @@ function Root() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   return (
     <UiProvider Link={RouterLink} currentPath={path}>
-      <HelpProvider>
-        <Outlet />
-      </HelpProvider>
+      <FeedbackProvider>
+        <HelpProvider>
+          <Outlet />
+        </HelpProvider>
+      </FeedbackProvider>
       <Toaster />
     </UiProvider>
   );
@@ -77,6 +80,7 @@ const publicRoutes = [
 /* ---------- signed-in shell ---------- */
 function Shell() {
   const navigate = useNavigate();
+  const { canReport, openFeedback } = useFeedback();
   const q = useQuery({ queryKey: ['me'], queryFn: () => kernel.me(), retry: false });
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => {
@@ -107,6 +111,7 @@ function Shell() {
               ? [{ key: 'schedule', label: 'My schedule', to: '/scheduling/assignments', icon: CalendarCheck }]
               : []),
             { key: 'account', label: 'Password and sign-in', to: '/account', icon: KeyRound },
+            ...(canReport ? [{ key: 'report', label: 'Report a problem', onSelect: () => openFeedback('bug'), icon: Flag }] : []),
           ]}
           actions={<HelpButton />}
           user={{ id: me.user.id, name: me.user.name, email: me.user.email, isDeveloper: me.user.isDeveloper }}

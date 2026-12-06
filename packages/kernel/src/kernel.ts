@@ -35,6 +35,9 @@ import { createNotes } from './notes.ts';
 import { createLinks, verifyLink } from './links.ts';
 import { createSettings } from './settings.ts';
 import { Mailer, createNotify } from './notify.ts';
+import { type Feedback, createFeedback } from './feedback.ts';
+import { type GithubClient, createGithubClient } from './github.ts';
+import { appVersionLabel } from './version.ts';
 import { loadGrants } from './access.ts';
 import { type Auth, createAuth, createInviteToken, ensureDeveloperPerson, ensureFirstRun } from './identity.ts';
 import { type Database, createDatabase } from './db.ts';
@@ -57,17 +60,28 @@ export class Kernel {
   readonly registry: ModuleRegistry;
   readonly mailer: Mailer;
   readonly auth: Auth;
+  readonly github: GithubClient;
+  readonly feedback: Feedback;
   private boss: PgBoss | null = null;
   /** Key for signed action links, derived from APP_SECRET (never the secret itself). */
   readonly linkKey: string;
 
-  constructor(opts: { env?: Env; modules: ModuleManifest[]; database?: Database }) {
+  constructor(opts: { env?: Env; modules: ModuleManifest[]; database?: Database; github?: GithubClient }) {
     this.env = opts.env ?? loadEnv();
     this.database = opts.database ?? createDatabase(this.env.DATABASE_URL);
     this.db = this.database.db;
     this.registry = new ModuleRegistry(opts.modules, coreEmails);
     this.mailer = new Mailer(this.env);
     this.linkKey = deriveLinkKey(this.env.APP_SECRET);
+    this.github = opts.github ?? createGithubClient(this.env);
+    this.feedback = createFeedback({
+      db: this.db,
+      env: this.env,
+      github: this.github,
+      moduleIds: () => this.registry.ids(),
+      releaseModes: async () => new Map([...(await this.releaseModes())].map(([k, v]) => [k, v as string])),
+      version: () => appVersionLabel(this.env),
+    });
     this.auth = createAuth(this.db, this.env, {
       sendReset: async (personId, email, name, url) => {
         if (!personId) return;
@@ -579,6 +593,7 @@ export class Kernel {
         }
       }
     }
+    await this.feedback.sweep(now).catch((e) => console.error('[sweep feedback]', e));
     await this.dispatchEvents().catch((e) => console.error('[events]', e));
   }
 

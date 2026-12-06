@@ -51,13 +51,27 @@ export function HelpSheet(props: { pinnedId: string | undefined; onShow: (id: st
               <p>
                 Something not working?{' '}
                 {feedback.reportProblem ? (
-                  <button type="button" onClick={feedback.reportProblem} className="font-medium text-primary hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeHelp();
+                      feedback.reportProblem?.();
+                    }}
+                    className="font-medium text-primary hover:underline"
+                  >
                     Report a problem
                   </button>
                 ) : null}
                 {feedback.reportProblem && feedback.sendIdea ? ' · ' : null}
                 {feedback.sendIdea ? (
-                  <button type="button" onClick={feedback.sendIdea} className="font-medium text-primary hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeHelp();
+                      feedback.sendIdea?.();
+                    }}
+                    className="font-medium text-primary hover:underline"
+                  >
                     Send an idea
                   </button>
                 ) : null}

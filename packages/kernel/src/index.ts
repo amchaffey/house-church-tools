@@ -11,3 +11,6 @@ export * from './access.ts';
 export * from './notify.ts';
 export { createDatabase, type Database } from './db.ts';
 export * from './page.ts';
+export * from './feedback.ts';
+export * from './github.ts';
+export * from './version.ts';

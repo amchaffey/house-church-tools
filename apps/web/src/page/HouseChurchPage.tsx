@@ -9,6 +9,7 @@ import { HALO } from '../dashboard/halo.ts';
 import { fmt } from '../dashboard/MeetingCard.tsx';
 import { authClient, kernel } from '../lib.ts';
 import { moduleUis } from '../modules.ts';
+import { useFeedback } from '../feedback/FeedbackProvider.tsx';
 import { mapsSearchUrl } from './util.ts';
 import { usePageHead } from './usePageHead.ts';
 
@@ -39,6 +40,7 @@ export function NoPage() {
 export function HouseChurchPage() {
   const { slug } = useParams({ strict: false }) as { slug: string };
   const q = usePageData(slug);
+  const { canReport, openFeedback } = useFeedback();
   usePageHead(slug, q.data?.community.name ?? 'House church');
   if (q.isPending)
     return (
@@ -102,6 +104,16 @@ export function HouseChurchPage() {
           <Link to="/help" className="text-[13px] text-foreground/70 hover:underline" style={HALO}>
             Help
           </Link>
+          {viewer.signedIn && canReport ? (
+            <button
+              type="button"
+              onClick={() => openFeedback('bug')}
+              className="text-[13px] text-foreground/70 hover:underline"
+              style={HALO}
+            >
+              Report a problem
+            </button>
+          ) : null}
         </footer>
       </Frame>
     </>

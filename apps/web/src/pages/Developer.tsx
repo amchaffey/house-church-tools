@@ -18,7 +18,7 @@ import {
   toast,
 } from '@hct/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Lock } from 'lucide-react';
+import { ExternalLink, Lock } from 'lucide-react';
 import { useState } from 'react';
 import { kernel } from '../lib.ts';
 import { moduleUis } from '../modules.ts';
@@ -33,6 +33,27 @@ export function Developer() {
     queryKey: ['dev', 'outbox'],
     queryFn: () => kernel.developer.outbox({ onlyHeld: false, limit: 100 }),
     enabled: me.user.isDeveloper,
+  });
+  const feedback = useQuery({
+    queryKey: ['dev', 'feedback'],
+    queryFn: () => kernel.developer.feedback({ limit: 100 }),
+    enabled: me.user.isDeveloper,
+  });
+  const retry = useMutation({
+    mutationFn: (id: number) => kernel.developer.feedbackRetry({ id }),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['dev', 'feedback'] });
+      toast(r.status === 'sent' ? 'Sent to GitHub' : 'Still not sent. Try again later.');
+    },
+    onError: () => qc.invalidateQueries({ queryKey: ['dev', 'feedback'] }),
+  });
+  const sendTest = useMutation({
+    mutationFn: () => kernel.developer.feedbackTest(),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['dev', 'feedback'] });
+      toast('Test report saved');
+    },
+    onError: () => toast("Couldn't send the test report. You need to belong to a house church."),
   });
   const set = useMutation({
     mutationFn: (v: { module: string; mode: 'develop' | 'test' | 'live' }) => kernel.developer.setRelease(v),
@@ -114,6 +135,85 @@ export function Developer() {
               </TableCell>
             </TableRow>
           ))}
+        </TableBody>
+      </Table>
+      <div className="mt-8 mb-2 flex flex-wrap items-center gap-3">
+        <h2 className="flex-1 text-base">Feedback</h2>
+        {feedback.data ? (
+          <Badge variant={feedback.data.github.configured ? 'success' : 'default'}>
+            {feedback.data.github.configured ? 'GitHub connected' : 'GitHub not set up'}
+          </Badge>
+        ) : null}
+        <Button size="sm" variant="outline" onClick={() => sendTest.mutate()} disabled={sendTest.isPending}>
+          Send a test report
+        </Button>
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>#</TableHead>
+            <TableHead>Report</TableHead>
+            <TableHead>From</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {(feedback.data?.reports ?? []).map((r) => {
+            const configured = feedback.data?.github.configured ?? false;
+            return (
+              <TableRow key={r.id}>
+                <TableCell>{r.id}</TableCell>
+                <TableCell>
+                  <b>{{ bug: 'Bug', idea: 'Idea', question: 'Question' }[r.kind]}</b> · {r.tool}
+                  <br />
+                  <span className="text-[12.5px] text-muted-foreground">{r.firstLine}</span>
+                  <br />
+                  <span className="text-[12.5px] text-muted-foreground">{new Date(r.createdAt).toLocaleString()}</span>
+                </TableCell>
+                <TableCell>
+                  {r.reporterName}
+                  <br />
+                  <span className="text-[12.5px] text-muted-foreground">{r.reporterEmail}</span>
+                </TableCell>
+                <TableCell>
+                  {r.status === 'sent' ? (
+                    <Badge variant="success">Sent</Badge>
+                  ) : r.status === 'failed' ? (
+                    <Badge variant="destructive">Failed after {r.maxAttempts} tries</Badge>
+                  ) : configured ? (
+                    <Badge variant="warning">Not sent{r.attempts ? ` · try ${r.attempts} of ${r.maxAttempts}` : ' yet'}</Badge>
+                  ) : (
+                    <Badge>Not sent (GitHub not set up)</Badge>
+                  )}
+                  {r.error && r.status !== 'sent' ? <div className="mt-1 text-[12px] text-muted-foreground">{r.error}</div> : null}
+                </TableCell>
+                <TableCell>
+                  {r.issueUrl ? (
+                    <a
+                      href={r.issueUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-primary hover:underline"
+                    >
+                      #{r.issueNumber} <ExternalLink className="size-3.5" />
+                    </a>
+                  ) : configured && r.status !== 'sent' ? (
+                    <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate(r.id)}>
+                      Retry
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+          {feedback.data && feedback.data.reports.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={5} className="text-muted-foreground">
+                No reports yet.
+              </TableCell>
+            </TableRow>
+          ) : null}
         </TableBody>
       </Table>
       <h2 className="mt-8 mb-2 text-base">Dev outbox</h2>

@@ -19,8 +19,9 @@ export function SheetContent(props: {
 }) {
   return (
     <D.Portal>
-      <D.Overlay className="fixed inset-0 z-50 bg-black/40 [animation:hct-fade-in_180ms_var(--ease)]" />
+      <D.Overlay data-hct-overlay className="fixed inset-0 z-50 bg-black/40 [animation:hct-fade-in_180ms_var(--ease)]" />
       <D.Content
+        data-hct-overlay
         className={cn(
           'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l bg-card shadow-overlay sm:max-w-[480px] [animation:hct-sheet-in_260ms_var(--ease)]',
           props.bottomOnPhone &&

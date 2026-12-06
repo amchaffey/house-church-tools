@@ -21,12 +21,16 @@ export default defineConfig({
         start_url: '/',
         icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       },
-      workbox: { navigateFallbackDenylist: [/^\/api\//, /^\/internal\//] },
+      workbox: { navigateFallbackDenylist: [/^\/api\//, /^\/internal\//, /^\/f\//] },
     }),
   ],
   server: {
     port: Number(process.env.WEB_PORT ?? 5173),
-    proxy: { '/api': `http://localhost:${process.env.API_PORT ?? 3000}`, '/internal': `http://localhost:${process.env.API_PORT ?? 3000}` },
+    proxy: {
+      '/api': `http://localhost:${process.env.API_PORT ?? 3000}`,
+      '/internal': `http://localhost:${process.env.API_PORT ?? 3000}`,
+      '/f': `http://localhost:${process.env.API_PORT ?? 3000}`,
+    },
   },
   build: { outDir: 'dist', sourcemap: false },
 });
