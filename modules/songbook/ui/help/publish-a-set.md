@@ -14,8 +14,10 @@ A set is the list of songs for one meeting. You need permission to build sets to
 
 1. Open **Songbook**, then select **Sets** in the sidebar.
 2. Select **New set**.
-3. Type a **Title**. Under **Link to a meeting**, choose a meeting, or leave it as **No meeting**.
+3. Under **Meeting**, choose the meeting. The next meeting without a set is already chosen.
 4. Select **Create set**.
+
+A set takes its meeting's name, like "Sunday dinner · Sun, Dec 6". If you choose **No meeting**, the set is named after its date instead, like "Songs for Sun, Dec 6".
 
 ## Add songs
 

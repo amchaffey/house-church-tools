@@ -36,7 +36,6 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { defaultSetTitle } from '../shared/index.ts';
 import { client, orpc } from './api.ts';
 import { longDay, shortDay, useFooter } from './lib.ts';
 import { KEY_OPTIONS } from './model.ts';
@@ -100,22 +99,22 @@ const NO_MEETING = '-';
 function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
-  const [meeting, setMeeting] = useState(NO_MEETING);
+  // null until the leader picks: the next meeting without a set is preselected
+  const [picked, setMeeting] = useState<string | null>(null);
   const meetings = useQuery({ ...orpc.sets.meetings.queryOptions(), enabled: open });
   useEffect(() => {
     if (open) {
-      setTitle(defaultSetTitle(new Date()));
       setDate('');
-      setMeeting(NO_MEETING);
+      setMeeting(null);
     }
   }, [open]);
   const available = (meetings.data ?? []).filter((m) => !m.setId);
+  // yesterday's meetings are listed too; preselect the first one that has not ended
+  const meeting = picked ?? available.find((m) => m.endsAt > new Date())?.id ?? NO_MEETING;
   const create = useMutation({
     mutationFn: () =>
       client.sets.create({
-        title: title.trim() || defaultSetTitle(new Date()),
         forDate: meeting === NO_MEETING ? date || null : null,
         meetingId: meeting === NO_MEETING ? null : meeting,
       }),
@@ -136,13 +135,9 @@ function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boole
             create.mutate();
           }}
         >
-          <div>
-            <Label htmlFor="set-title">Title</Label>
-            <Input id="set-title" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </div>
           {available.length > 0 ? (
             <div>
-              <Label>Link to a meeting</Label>
+              <Label>Meeting</Label>
               <Select
                 value={meeting}
                 onValueChange={setMeeting}
@@ -150,25 +145,28 @@ function NewSet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boole
                   { value: NO_MEETING, label: 'No meeting' },
                   ...available.map((m) => ({
                     value: m.id,
-                    label: `${m.title ?? 'Meeting'} · ${m.startsAt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`,
+                    label: m.label,
                   })),
                 ]}
                 aria-label="Meeting"
               />
+              <p className="mt-1 text-[13px] text-muted-foreground">The set takes the meeting's name.</p>
             </div>
           ) : null}
           {meeting === NO_MEETING ? (
             <div>
               <Label htmlFor="set-date">Date (optional)</Label>
               <Input id="set-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-              <p className="mt-1 text-[13px] text-muted-foreground">A published set leaves the landing page the day after its date.</p>
+              <p className="mt-1 text-[13px] text-muted-foreground">
+                The set is named after this date. If you publish it, it leaves the landing page the day after.
+              </p>
             </div>
           ) : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={create.isPending}>
+            <Button type="submit" disabled={create.isPending || meetings.isPending}>
               Create set
             </Button>
           </div>
@@ -240,7 +238,7 @@ export function SetPage() {
   }, [q.data, loadedFor]);
 
   const patch = useMutation({
-    mutationFn: (p: { title?: string; forDate?: string | null; meetingId?: string | null; published?: boolean }) =>
+    mutationFn: (p: { forDate?: string | null; meetingId?: string | null; published?: boolean }) =>
       client.sets.update({ id: setId ?? '', ...p }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: orpc.sets.key() });
@@ -274,9 +272,6 @@ export function SetPage() {
       navigate({ to: '/songbook/sets' });
     },
   });
-
-  const [title, setTitle] = useState('');
-  useEffect(() => setTitle(q.data?.title ?? ''), [q.data?.title]);
 
   const shareItems = useMemo(
     () =>
@@ -326,17 +321,7 @@ export function SetPage() {
       </Link>
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
-          {edit ? (
-            <Input
-              aria-label="Set title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={() => title.trim() && title.trim() !== set.title && patch.mutate({ title: title.trim() })}
-              className="h-11 border-transparent px-0 text-[24px] font-semibold shadow-none hover:border-border focus:px-3"
-            />
-          ) : (
-            <h1 className="text-[24px] leading-[30px]">{set.title}</h1>
-          )}
+          <h1 className="text-[24px] leading-[30px]">{set.title}</h1>
           <p className="mt-1 text-muted-foreground">
             {set.forDate ? longDay(set.forDate) : 'No date'} · {items.length} {items.length === 1 ? 'song' : 'songs'}
             {edit ? (
@@ -416,12 +401,14 @@ export function SetPage() {
                   { value: NO_MEETING, label: 'No meeting' },
                   ...freeMeetings.map((m) => ({
                     value: m.id,
-                    label: `${m.title ?? 'Meeting'} · ${m.startsAt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`,
+                    label: m.label,
                   })),
                 ]}
                 aria-label="Meeting"
               />
-              {linked ? <p className="mt-1 text-[13px] text-muted-foreground">The set's date comes from the meeting.</p> : null}
+              <p className="mt-1 text-[13px] text-muted-foreground">
+                {linked ? "The set takes the meeting's name and date." : 'Pick a meeting to name the set after it.'}
+              </p>
             </div>
           ) : null}
         </div>
