@@ -489,6 +489,8 @@ export const feedbackReport = core.table(
     attempts: integer('attempts').notNull().default(0),
     issueNumber: integer('issue_number'),
     error: text('error'),
+    /** Set while a send is in flight (cleared when it ends), so nothing else sends the same report or counts its slot twice. */
+    attemptingAt: ts('attempting_at'),
     createdAt: createdAt(),
     sentAt: ts('sent_at'),
   },

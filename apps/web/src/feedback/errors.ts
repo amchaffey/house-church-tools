@@ -14,6 +14,8 @@ const buffer: RecentError[] = [];
 export function recordError(e: Omit<RecentError, 'at'>) {
   // A failed report must not fill the buffer of the next one.
   if (e.procedure === 'kernel.feedback.submit') return;
+  // Being signed out is normal, not a problem worth reporting.
+  if (e.procedure === 'kernel.me' && e.status === 401) return;
   buffer.push({ ...e, message: e.message.slice(0, 300), at: new Date().toISOString() });
   if (buffer.length > MAX) buffer.shift();
 }

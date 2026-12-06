@@ -29,7 +29,7 @@ export default defineConfig({
     proxy: {
       '/api': `http://localhost:${process.env.API_PORT ?? 3000}`,
       '/internal': `http://localhost:${process.env.API_PORT ?? 3000}`,
-      '/f': `http://localhost:${process.env.API_PORT ?? 3000}`,
+      '^/f/': `http://localhost:${process.env.API_PORT ?? 3000}`,
     },
   },
   build: { outDir: 'dist', sourcemap: false },

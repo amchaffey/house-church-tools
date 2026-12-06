@@ -25,8 +25,10 @@ const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pem = privateKey.export({ type: 'pkcs1', format: 'pem' }) as string;
 
 /** A GitHub that answers like the real one, and records what it was asked. `issues` decides each issue request. */
-function fakeGithub(issues: (n: number) => Response) {
+function fakeGithub(issues: (n: number, issue: { body: string }) => Response | Promise<Response>) {
   const calls: { url: string; body: unknown }[] = [];
+  /** Issues that exist on the fake GitHub, as the search for an earlier try sees them. */
+  const existing: { number: number; body: string }[] = [];
   let issueCount = 0;
   const f = vi.fn(async (u: string | URL | Request, init?: RequestInit) => {
     const url = String(u);
@@ -35,9 +37,17 @@ function fakeGithub(issues: (n: number) => Response) {
     if (url.includes('access_tokens'))
       return Response.json({ token: 't', expires_at: new Date(Date.now() + 3600_000).toISOString() }, { status: 201 });
     if (url.endsWith('/labels')) return new Response('{}', { status: 201 });
-    return issues(++issueCount);
+    if (init?.method === 'GET' || !init?.method) return Response.json(existing);
+    const res = await issues(++issueCount, body as { body: string });
+    return res;
   }) as unknown as typeof fetch;
-  return { fetch: f, calls, issueCalls: () => calls.filter((c) => c.url.endsWith('/issues')) };
+  return {
+    fetch: f,
+    calls,
+    existing,
+    issueCalls: () => calls.filter((c) => c.url.endsWith('/issues') && c.body),
+    searches: () => calls.filter((c) => c.url.includes('/issues?')),
+  };
 }
 const env = { GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY: pem, GITHUB_APP_INSTALLATION_ID: '2', GITHUB_REPO: 'o/r' };
 
@@ -67,6 +77,7 @@ describe.skipIf(!ready)('feedback reports', () => {
   const base = { DATABASE_URL: url!, APP_SECRET: 'x'.repeat(40), APP_URL: 'http://localhost:3999', DEVELOPER_EMAIL: devEmail };
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
+
   vi.spyOn(console, 'log').mockImplementation(() => {});
 
   const kernelWith = (gh?: ReturnType<typeof fakeGithub>) =>
@@ -120,6 +131,22 @@ describe.skipIf(!ready)('feedback reports', () => {
     await expect(submit(plain, null)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
   });
 
+  it('refuses a signed-in person who is not in a house church', async () => {
+    await expect(submit(plain, { ...member, communityId: null })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('does not trust the browser for a known tool name, and cleans it for the rest', async () => {
+    const gh = fakeGithub((n) => Response.json({ number: 700 + n }, { status: 201 }));
+    const k = kernelWith(gh);
+    await db.delete(feedbackReport).where(eq(feedbackReport.personId, dev.personId));
+    await submit(k, dev, input({ context: { ...context, toolName: '](http://evil) @all' } }));
+    await submit(k, dev, input({ context: { ...context, moduleId: undefined, toolName: '](http://evil) @all' } }));
+    const [a, b] = await rows(dev.personId);
+    expect((a!.context as { tool: { name: string } }).tool.name).toBe('Fbtool');
+    expect((b!.context as { tool: { name: string } }).tool.name).toBe('http evil all');
+    await db.delete(feedbackReport).where(eq(feedbackReport.personId, dev.personId));
+  });
+
   it('checks the text and the picture', async () => {
     await expect(submit(plain, member, input({ body: 'short' }))).rejects.toThrow();
     await expect(submit(plain, member, input({ body: 'x'.repeat(5001) }))).rejects.toThrow();
@@ -141,7 +168,7 @@ describe.skipIf(!ready)('feedback reports', () => {
       from: 'Jordan T.',
       role: 'member',
       church: 'Feedback Church',
-      tool: { id: 'fbtool', name: 'Feedback tool' },
+      tool: { id: 'fbtool', name: 'Fbtool' },
     });
   });
 
@@ -152,7 +179,7 @@ describe.skipIf(!ready)('feedback reports', () => {
     const [row] = await rows(other.personId);
     expect(row).toMatchObject({ status: 'sent', issueNumber: 101, attempts: 1 });
     const issue = gh.issueCalls()[0]!.body as { title: string; body: string; labels: string[] };
-    expect(issue.title).toBe('[Feedback tool] The button does nothing at all.');
+    expect(issue.title).toBe('[Fbtool] The button does nothing at all.');
     expect(issue.labels).toEqual(['feedback', 'idea', 'tool:fbtool']);
     expect(issue.body).toContain('Sam T. (member, Feedback Church)');
     expect(JSON.stringify(gh.calls)).not.toContain(other.email);
@@ -226,6 +253,81 @@ describe.skipIf(!ready)('feedback reports', () => {
     expect(await k.feedback.retry(id)).toMatchObject({ status: 'sent' });
     expect(await get()).toMatchObject({ status: 'sent', attempts: 1, error: null });
     await expect(k.feedback.retry(id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('does not file a report twice when the first try reached GitHub but timed out', async () => {
+    await db.delete(feedbackReport).where(eq(feedbackReport.personId, dev.personId));
+    let lost = true;
+    const gh = fakeGithub((n, issue) => {
+      if (!lost) return Response.json({ number: 800 + n }, { status: 201 });
+      // GitHub files the issue, but the answer never makes it back
+      gh.existing.push({ number: 777, body: issue.body });
+      throw new DOMException('timed out', 'TimeoutError');
+    });
+    const k = kernelWith(gh);
+    await submit(k, dev);
+    expect(await rows(dev.personId)).toMatchObject([{ status: 'saved', attempts: 1, attemptingAt: null }]);
+    lost = false;
+    await k.feedback.sweep(new Date(Date.now() + 10 * 60_000));
+    expect(await rows(dev.personId)).toMatchObject([{ status: 'sent', issueNumber: 777 }]);
+    expect(gh.issueCalls()).toHaveLength(1);
+    expect(gh.searches()[0]!.url).toContain('labels=feedback');
+    await db.delete(feedbackReport).where(eq(feedbackReport.personId, dev.personId));
+  });
+
+  it('stops the sweep at the first timeout, and Retry refuses a send that is still running', async () => {
+    await db.delete(feedbackReport).where(eq(feedbackReport.personId, dev.personId));
+    const gh = fakeGithub(() => {
+      throw new DOMException('timed out', 'TimeoutError');
+    });
+    const k = kernelWith(gh);
+    const [first] = await rows(member.personId);
+    const old = new Date(Date.now() - 10 * 60_000);
+    await db.insert(feedbackReport).values(
+      Array.from({ length: 3 }, () => ({
+        communityId,
+        personId: dev.personId,
+        kind: 'bug' as const,
+        body: 'waiting for GitHub',
+        context: first!.context,
+        createdAt: old,
+      })),
+    );
+    await k.feedback.sweep();
+    expect(gh.issueCalls()).toHaveLength(1);
+    const [r1, r2] = await rows(dev.personId);
+    expect([r1!.attempts, r2!.attempts]).toEqual([1, 0]);
+
+    await db.update(feedbackReport).set({ attemptingAt: new Date() }).where(eq(feedbackReport.id, r2!.id));
+    await expect(k.feedback.retry(r2!.id)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await db.delete(feedbackReport).where(eq(feedbackReport.personId, dev.personId));
+  });
+
+  it('never goes over 50 issues a day when sends run at the same time', async () => {
+    await db.delete(feedbackReport).where(eq(feedbackReport.personId, dev.personId));
+    const [first] = await rows(member.personId);
+    // other tests in this run (and earlier runs) have sent issues in the last day too: fill up to 48 in total
+    const sentToday = (
+      await pool.query(`select count(*)::int as n from core.feedback_report where status = 'sent' and sent_at > now() - interval '1 day'`)
+    ).rows[0].n as number;
+    await db.insert(feedbackReport).values(
+      Array.from({ length: 48 - sentToday }, () => ({
+        communityId,
+        personId: other.personId,
+        kind: 'bug' as const,
+        body: 'already sent filler',
+        context: first!.context,
+        status: 'sent' as const,
+        sentAt: new Date(),
+      })),
+    );
+    const gh = fakeGithub((n) => Response.json({ number: 1000 + n }, { status: 201 }));
+    const k = kernelWith(gh);
+    await Promise.all(Array.from({ length: 5 }, () => submit(k, dev)));
+    expect(gh.issueCalls()).toHaveLength(2);
+    expect((await rows(dev.personId)).filter((r) => r.status === 'saved')).toHaveLength(3);
+    await db.delete(feedbackReport).where(eq(feedbackReport.personId, other.personId));
+    await db.delete(feedbackReport).where(eq(feedbackReport.personId, dev.personId));
   });
 
   it('only the developer sees the list, with reporter email', async () => {

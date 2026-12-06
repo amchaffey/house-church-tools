@@ -73,8 +73,13 @@ export interface GithubClient {
   readonly repo: string | null;
   /** Gives up after 5 seconds unless a `signal` says otherwise. */
   createIssue(issue: GithubIssueInput, opts?: { signal?: AbortSignal }): Promise<{ number: number }>;
-  /** Creates each label once per process. A label that already exists (422) is fine; other failures are logged and skipped. */
-  ensureLabels(labels: { name: string; color: string; description?: string }[], opts?: { signal?: AbortSignal }): Promise<void>;
+  /**
+   * Creates each label once per process. A label that already exists (422) is fine; other failures are logged and skipped.
+   * Resolves to the names of the labels that exist now (created or already there), so a caller only remembers those.
+   */
+  ensureLabels(labels: { name: string; color: string; description?: string }[], opts?: { signal?: AbortSignal }): Promise<string[]>;
+  /** The number of an issue labelled `feedback`, updated since `since`, whose body contains `marker` (first 100 only), or null. */
+  findIssueByMarker(marker: string, since: Date, opts?: { signal?: AbortSignal }): Promise<number | null>;
 }
 
 export function createGithubClient(
@@ -129,7 +134,8 @@ export function createGithubClient(
       return { number: j.number };
     },
     async ensureLabels(labels, opts) {
-      if (!configured) return;
+      if (!configured) return [];
+      const have = () => labels.filter((l) => labelsDone.has(l.name)).map((l) => l.name);
       for (const l of labels) {
         if (labelsDone.has(l.name)) continue;
         try {
@@ -145,9 +151,21 @@ export function createGithubClient(
           else console.warn(`[feedback] label "${l.name}" not created (${res.status})`);
         } catch (e) {
           console.warn(`[feedback] label "${l.name}" not created`, e);
-          return; // network trouble: try again with the next report
+          return have(); // network trouble: try again with the next report
         }
       }
+      return have();
+    },
+    async findIssueByMarker(marker, since, opts) {
+      if (!configured) return null;
+      const signal = opts?.signal ?? AbortSignal.timeout(5000);
+      const token = await installationToken(signal);
+      const qs = new URLSearchParams({ state: 'all', labels: 'feedback', since: since.toISOString(), per_page: '100' });
+      const res = await doFetch(`https://api.github.com/repos/${repo}/issues?${qs}`, { headers: headers(token), signal });
+      if (res.status === 401) cached = null;
+      if (!res.ok) throw new Error(`GitHub issue search failed (${res.status})`);
+      const list = (await res.json()) as { number: number; body?: string | null; pull_request?: unknown }[];
+      return list.find((i) => !i.pull_request && (i.body ?? '').includes(marker))?.number ?? null;
     },
   };
 }

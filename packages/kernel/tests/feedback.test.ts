@@ -35,12 +35,35 @@ describe('issue body', () => {
 
   it('quotes every line and neutralizes mentions and issue references', () => {
     expect(issue.body).toContain("> Chords don't change.");
-    expect(issue.body).toContain('> Please @​octocat see #​1');
+    expect(issue.body).toContain('> Please @​octocat see #​1 and fix \\| now');
     expect(issue.body).not.toMatch(/@octocat|#1(?!2)/);
     expect(neutralize('@a #b')).toBe('@​a #​b');
   });
+  it('keeps report text inside the quote as plain text', () => {
+    const body = (text: string) =>
+      buildIssue(report({ body: text, screenshotKey: null }), { appUrl: 'https://x', version: 'dev' }).body.split('\n\n| | |')[0]!;
+    // a bare carriage return is a line break too, and every line stays quoted
+    expect(body('first line here\rsecond\r\nthird')).toBe('> first line here\n> second\n> third');
+    // raw HTML and images are shown, not rendered
+    expect(body('<a href="http://evil">x</a> & more')).toBe('> &lt;a href="http://evil"&gt;x&lt;/a&gt; &amp; more');
+    expect(body('![x](http://evil/p.png) [l](u) `c` *b* _i_ ~s~')).toBe(
+      '> \\!\\[x\\]\\(http://evil/p.png\\) \\[l\\]\\(u\\) \\`c\\` \\*b\\* \\_i\\_ \\~s\\~',
+    );
+    // leading heading and list markers
+    expect(body('# Big\n- item\n1. one')).toBe('> \\#​ Big\n> \\- item\n> 1\\. one');
+    // a pasted issue or pull request URL does not cross-reference
+    const linked = body('see https://github.com/o/r/issues/12 and github.com/o/r/pull/3');
+    expect(linked).not.toMatch(/issues\/12|pull\/3/);
+    expect(linked).toContain('issues/​12');
+    expect(linked).toContain('pull/​3');
+  });
+  it('puts a hidden marker in the body and escapes the pipe in the page cell', () => {
+    expect(issue.body).toContain('<!-- hct-report-42 -->');
+    const piped = buildIssue(report({ context: { ...ctx, route: '/a|b' } }), { appUrl: 'https://x', version: 'dev' });
+    expect(piped.body).toContain('`/a\\|b`');
+  });
   it('shows name, role, house church, report number, page, version, browser and church time', () => {
-    expect(issue.body).toContain('| From | Jordan P. (member, Joy of Being) · report #42 in the app |');
+    expect(issue.body).toContain('| From | Jordan P. (member, Joy of Being) · report 42 in the app |');
     expect(issue.body).toContain('`/songbook/sets/$setId` (Songbook, Live)');
     expect(issue.body).toContain('| Version | 0.1.0 · f96f8ea |');
     expect(issue.body).toContain('Safari 18 on iPhone · 390×844 · dark');
@@ -138,8 +161,26 @@ describe('GitHub App JWT', () => {
       { GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY: pkcs8, GITHUB_APP_INSTALLATION_ID: '9', GITHUB_REPO: 'o/r' },
       { fetch: fetchFake },
     );
-    await gh.ensureLabels([{ name: 'feedback', color: 'aaaaaa' }]);
+    expect(await gh.ensureLabels([{ name: 'feedback', color: 'aaaaaa' }])).toEqual(['feedback']);
     await gh.ensureLabels([{ name: 'feedback', color: 'aaaaaa' }]);
     expect((fetchFake as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([u]) => String(u).endsWith('/labels'))).toHaveLength(1);
+  });
+
+  it('only reports labels that exist, so a failed one is tried again', async () => {
+    const fetchFake = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).includes('access_tokens'))
+        return Response.json({ token: 't', expires_at: new Date(Date.now() + 3600_000).toISOString() });
+      return new Response('{}', { status: JSON.parse(String(init?.body)).name === 'bad' ? 500 : 201 });
+    }) as unknown as typeof fetch;
+    const gh = createGithubClient(
+      { GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY: pkcs8, GITHUB_APP_INSTALLATION_ID: '9', GITHUB_REPO: 'o/r' },
+      { fetch: fetchFake },
+    );
+    expect(
+      await gh.ensureLabels([
+        { name: 'bad', color: 'aaaaaa' },
+        { name: 'good', color: 'aaaaaa' },
+      ]),
+    ).toEqual(['good']);
   });
 });

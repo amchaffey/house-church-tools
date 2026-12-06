@@ -593,8 +593,8 @@ export class Kernel {
         }
       }
     }
-    await this.feedback.sweep(now).catch((e) => console.error('[sweep feedback]', e));
     await this.dispatchEvents().catch((e) => console.error('[events]', e));
+    await this.feedback.sweep(now).catch((e) => console.error('[sweep feedback]', e));
   }
 
   /** Can a signed link for this module be used in this house church? Needs the module switched on and in Test or Live (not Develop). */
