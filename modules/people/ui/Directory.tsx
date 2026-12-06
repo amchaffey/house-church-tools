@@ -14,6 +14,7 @@ import {
   Select,
   UiLink,
   cn,
+  useFuzzySearch,
 } from '@hct/ui';
 import { Check, Columns3, Plus, Search, Upload, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -34,8 +35,6 @@ function loadColumns(): string[] | null {
     return null;
   }
 }
-
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9@.]/g, '');
 
 export function Directory() {
   const meta = useMeta();
@@ -63,15 +62,19 @@ export function Directory() {
   const groupName = useMemo(() => new Map((meta.data?.groups ?? []).map((g) => [g.id, g.name])), [meta.data?.groups]);
   const statusLabel = (k: string) => meta.data?.statuses.find((s) => s.key === k)?.label ?? k;
 
+  const search = useFuzzySearch(people.data, {
+    fields: { name: (p) => p.name, email: (p) => p.email },
+    boost: { name: 2 },
+    digits: (p) => p.phone,
+  });
   const rows = useMemo(() => {
-    const needle = norm(q);
+    const hits = q.trim() ? new Set(search(q)) : null;
     return (people.data ?? []).filter((p) => {
       if (status === 'all' ? p.status === NOT_ATTENDING : p.status !== status) return false;
       if (group !== 'any' && !p.groupIds.includes(group)) return false;
-      if (!needle) return true;
-      return norm(`${p.name} ${p.email ?? ''} ${p.phone ?? ''}`).includes(needle);
+      return !hits || hits.has(p);
     });
-  }, [people.data, q, status, group]);
+  }, [people.data, search, q, status, group]);
 
   const total = (people.data ?? []).filter((p) => p.status !== NOT_ATTENDING).length;
   const canEdit = meta.data?.canEdit ?? false;

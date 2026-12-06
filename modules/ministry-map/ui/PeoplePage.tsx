@@ -16,6 +16,7 @@ import {
   TableHeader,
   TableRow,
   toast,
+  useFuzzySearch,
 } from '@hct/ui';
 import { Plus, Search, UserPlus, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -215,12 +216,12 @@ export function PeoplePage() {
   const [filter, setFilter] = useState('');
   const [tierFilter, setTierFilter] = useState('all');
   const [adding, setAdding] = useState(false);
+  const search = useFuzzySearch(data?.people, { fields: { name: personName } });
   if (!data) return <div className="p-6 text-muted-foreground">Loading…</div>;
   const tierName = (id: string) => data.tiers.find((t) => t.id === id)?.name ?? '';
   const groupName = (id: string | null) => data.groups.find((g) => g.id === id)?.name ?? '';
-  const rows = data.people
-    .filter((p) => (tierFilter === 'all' || p.tierId === tierFilter) && personName(p).toLowerCase().includes(filter.trim().toLowerCase()))
-    .sort((a, b) => personName(a).localeCompare(personName(b)));
+  const rows = search(filter).filter((p) => tierFilter === 'all' || p.tierId === tierFilter);
+  if (!filter.trim()) rows.sort((a, b) => personName(a).localeCompare(personName(b)));
 
   return (
     <div className="min-w-0 flex-1 px-4 pb-10 sm:px-6 lg:pl-2">

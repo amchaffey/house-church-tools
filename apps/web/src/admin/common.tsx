@@ -1,5 +1,5 @@
 import { useMe } from '@hct/kernel-sdk/client';
-import { Avatar, Input, Popover, PopoverContent, PopoverTrigger, ToolLayout, cn, type SidebarItem } from '@hct/ui';
+import { Avatar, Input, Popover, PopoverContent, PopoverTrigger, ToolLayout, cn, type SidebarItem, useFuzzySearch } from '@hct/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Building2, CalendarClock, ChevronDown, Church, Grid3x3, House, KeyRound, Mail, Search, ShieldCheck, Users } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -47,13 +47,9 @@ export function PersonSelect(props: {
   const q = usePersonList();
   const [open, setOpen] = useState(false);
   const [s, setS] = useState('');
-  const list = (q.data ?? [])
-    .filter(
-      (p) =>
-        !props.exclude?.includes(p.personId) &&
-        p.personStatus !== 'not_attending' &&
-        (!s || p.name.toLowerCase().includes(s.toLowerCase())),
-    )
+  const search = useFuzzySearch(q.data, { fields: { name: (p) => p.name } });
+  const list = search(s)
+    .filter((p) => !props.exclude?.includes(p.personId) && p.personStatus !== 'not_attending')
     .slice(0, 8);
   const cur = q.data?.find((p) => p.personId === props.value);
   return (

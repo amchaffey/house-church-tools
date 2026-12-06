@@ -1,5 +1,5 @@
 import { useQueryClient } from '@hct/kernel-sdk/client';
-import { Badge, Button, Input } from '@hct/ui';
+import { Badge, Button, Input, useFuzzySearch } from '@hct/ui';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { client } from './api.ts';
@@ -70,10 +70,11 @@ export function Picker(props: {
 }) {
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Picked[]>([]);
+  const searchGroups = useFuzzySearch(props.groups, { fields: { name: (g) => g.name } });
   const search = async (text: string) => {
     setQ(text);
     const people = text.trim() ? await client.meeting.people({ q: text }) : [];
-    const gs = (props.groups ?? []).filter((g) => g.name.toLowerCase().includes(text.toLowerCase()) && text.trim());
+    const gs = text.trim() ? searchGroups(text) : [];
     setFound([
       ...gs.map((g) => ({ kind: 'group' as const, id: g.id, name: g.name })),
       ...people.map((p) => ({ kind: 'person' as const, id: p.id, name: p.name })),
