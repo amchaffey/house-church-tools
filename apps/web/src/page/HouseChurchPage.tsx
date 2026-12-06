@@ -93,9 +93,9 @@ export function HouseChurchPage() {
                   Sign out
                 </button>
               </span>
-              {viewer.hasTools ? (
-                <Link to="/" className="font-medium text-primary" style={HALO}>
-                  Open tools
+              {viewer.canEditPage ? (
+                <Link to="/admin/page" className="font-medium text-primary" style={HALO}>
+                  Edit this page
                 </Link>
               ) : null}
             </>
