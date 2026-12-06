@@ -281,7 +281,7 @@ export function createPageAccess(k: Kernel, moduleId: string, req: PageRequest):
 
 /* ---------------- group list, slugs ---------------- */
 
-/** Plain names for the tools that publish to the page (Admin › Page › Who sees what). */
+/** Plain names for the tools that publish to the page (Page tool › Who sees what). */
 export const PAGE_GROUP_LABELS: Record<string, string> = {
   meals: 'Dinner',
   songbook: 'Songs',

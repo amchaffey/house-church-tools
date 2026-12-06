@@ -79,26 +79,19 @@ export function HouseChurchPage() {
           style={HALO}
         >
           {viewer.signedIn ? (
-            <>
-              <span style={HALO}>
-                Signed in as {viewer.firstName ?? 'you'} ·{' '}
-                <button
-                  type="button"
-                  className="font-medium text-primary"
-                  onClick={async () => {
-                    await authClient.signOut();
-                    window.location.assign(pagePath(slug));
-                  }}
-                >
-                  Sign out
-                </button>
-              </span>
-              {viewer.canEditPage ? (
-                <Link to="/admin/page" className="font-medium text-primary" style={HALO}>
-                  Edit this page
-                </Link>
-              ) : null}
-            </>
+            <span style={HALO}>
+              Signed in as {viewer.firstName ?? 'you'} ·{' '}
+              <button
+                type="button"
+                className="font-medium text-primary"
+                onClick={async () => {
+                  await authClient.signOut();
+                  window.location.assign(pagePath(slug));
+                }}
+              >
+                Sign out
+              </button>
+            </span>
           ) : (
             <>
               <Button asChild>
