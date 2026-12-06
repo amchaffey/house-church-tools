@@ -31,12 +31,25 @@ export const SetItemInput = z.object({
   note: z.string().max(200).nullish(),
 });
 
-/** "Songs for Fri, Dec 4" */
-export function defaultSetTitle(d: Date, tz?: string): string {
-  const s = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(tz ? { timeZone: tz } : {}) }).format(
-    d,
-  );
-  return `Songs for ${s}`;
+const DAY: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
+const day = (d: Date, tz?: string) => new Intl.DateTimeFormat('en-US', { ...DAY, ...(tz ? { timeZone: tz } : {}) }).format(d);
+
+/** How a meeting reads in pickers and as a set's name: "Sunday dinner · Sun, Dec 6" ("House church" when it has no title). */
+export function meetingLabel(m: { title: string | null; startsAt: Date }, tz?: string): string {
+  return `${m.title?.trim() || 'House church'} · ${day(m.startsAt, tz)}`;
+}
+
+/**
+ * A set has no title of its own. It is named after its meeting; a set without a meeting is named after its date, and a set
+ * with neither after the day it was made.
+ */
+export function setName(
+  s: { meeting: { title: string | null; startsAt: Date } | null; forDate: string | null; createdAt: Date },
+  tz?: string,
+): string {
+  if (s.meeting) return meetingLabel(s.meeting, tz);
+  if (s.forDate) return `Songs for ${day(new Date(`${s.forDate}T12:00:00Z`), 'UTC')}`;
+  return `Set made ${day(s.createdAt, tz)}`;
 }
 
 /** Title compared for duplicates: lowercase, punctuation and spacing ignored. */

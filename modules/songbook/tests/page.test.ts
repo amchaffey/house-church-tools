@@ -1,8 +1,10 @@
 import { call, fakeContext, testDatabase } from '@hct/testing';
+import { eq, meeting } from '@hct/kernel-sdk/db';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setExpiry, setSubtitle, startOfLocalDay, syncAllSets } from '../server/publish.ts';
 import { isPublicDomain, router } from '../server/router.ts';
+import { setName } from '../shared/index.ts';
 
 const URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/hct';
 const ready = await (async () => {
@@ -41,6 +43,19 @@ describe('set publishing helpers', () => {
   });
 });
 
+describe('set names', () => {
+  it('uses the meeting, else the date, else the day the set was made', () => {
+    const createdAt = new Date('2026-12-02T15:00:00Z');
+    const startsAt = new Date('2026-12-07T00:30:00Z'); // Sun evening in Chicago, Mon in UTC
+    expect(setName({ meeting: { title: 'Sunday dinner', startsAt }, forDate: '2026-12-06', createdAt }, 'America/Chicago')).toBe(
+      'Sunday dinner · Sun, Dec 6',
+    );
+    expect(setName({ meeting: { title: null, startsAt }, forDate: null, createdAt }, 'America/Chicago')).toBe('House church · Sun, Dec 6');
+    expect(setName({ meeting: null, forDate: '2026-12-04', createdAt }, 'Pacific/Kiritimati')).toBe('Songs for Fri, Dec 4');
+    expect(setName({ meeting: null, forDate: null, createdAt }, 'America/Chicago')).toBe('Set made Wed, Dec 2');
+  });
+});
+
 describe.skipIf(!ready)('songbook on the house church page', () => {
   const t = testDatabase(URL, { nonSuperuser: true });
   let a: Awaited<ReturnType<typeof t.seedCommunity>>;
@@ -68,7 +83,7 @@ describe.skipIf(!ready)('songbook on the house church page', () => {
       );
     const pd = await song('Old hymn', 'Public domain');
     const copy = await song('New song', '© 2020 Some Publisher');
-    ({ id: setId } = await call(router.sets.create, { title: 'Songs for Friday', forDate: '2026-12-04' }, { context: editor }));
+    ({ id: setId } = await call(router.sets.create, { forDate: '2026-12-04' }, { context: editor }));
     await call(router.sets.setItems, { id: setId, items: [{ songId: pd.id }, { songId: copy.id }] }, { context: editor });
   });
   afterAll(async () => {
@@ -90,18 +105,40 @@ describe.skipIf(!ready)('songbook on the house church page', () => {
     expect(await itemFor()).toBeUndefined();
     await call(router.sets.update, { id: setId, published: true }, { context: editor });
     const item = await itemFor();
-    expect(item).toMatchObject({ kind: 'set', section: 'week', title: 'Songs for Friday', subtitle: '2 songs · Old hymn, New song' });
+    expect(item).toMatchObject({ kind: 'set', section: 'week', title: 'Songs for Fri, Dec 4', subtitle: '2 songs · Old hymn, New song' });
     expect(item?.until?.toISOString()).toMatch(/^2026-12-06T0[0-9]:00:00/);
-    await call(router.sets.update, { id: setId, title: 'Friday songs' }, { context: editor });
-    expect((await itemFor())?.title).toBe('Friday songs');
+    await call(router.sets.update, { id: setId, forDate: '2026-12-05' }, { context: editor });
+    expect((await itemFor())?.title).toBe('Songs for Sat, Dec 5');
+    await call(router.sets.update, { id: setId, forDate: '2026-12-04' }, { context: editor });
     await call(router.sets.update, { id: setId, published: false }, { context: editor });
     expect(await itemFor()).toBeUndefined();
     await call(router.sets.update, { id: setId, published: true }, { context: editor });
-    const { id: other } = await call(router.sets.create, { title: 'Temp' }, { context: editor });
+    const { id: other } = await call(router.sets.create, {}, { context: editor });
     await call(router.sets.update, { id: other, published: true }, { context: editor });
     expect((await editor.page.list()).map((i) => i.key)).toContain(`set:${other}`);
     await call(router.sets.delete, { id: other }, { context: editor });
     expect((await editor.page.list()).map((i) => i.key)).not.toContain(`set:${other}`);
+  });
+
+  it('names a set after its meeting, and after its date once the meeting is gone', async () => {
+    const [m] = await t.admin
+      .insert(meeting)
+      .values({
+        communityId: a.communityId,
+        title: 'Advent night',
+        startsAt: new Date('2026-12-07T00:30:00Z'),
+        endsAt: new Date('2026-12-07T03:00:00Z'),
+      })
+      .returning();
+    const ctx = mk();
+    ctx.meetings.get = async (id) => (id === m!.id ? ({ ...m!, kind: 'regular', status: 'planned' } as never) : null);
+    const { id } = await call(router.sets.create, { meetingId: m!.id }, { context: ctx });
+    const name = async () => (await call(router.sets.list, undefined, { context: ctx })).find((s) => s.id === id)?.title;
+    expect(await name()).toBe('Advent night · Sun, Dec 6');
+    expect((await call(router.sets.get, { id }, { context: ctx })).title).toBe('Advent night · Sun, Dec 6');
+    await t.admin.delete(meeting).where(eq(meeting.id, m!.id));
+    expect(await name()).toBe('Songs for Sun, Dec 6');
+    await call(router.sets.delete, { id }, { context: ctx });
   });
 
   it('keeps a set whose day is over off the page, so sweeps do not keep putting it back', async () => {
