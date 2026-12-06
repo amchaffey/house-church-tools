@@ -23,6 +23,7 @@ export const PAGE_SLUG_RESERVED = [
   'meetings',
   'not-available',
   'notify',
+  'page',
   'people',
   'reset-password',
   'sign-in',

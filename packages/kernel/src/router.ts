@@ -269,8 +269,6 @@ export const kernelRouter = {
               .then((r) => r[0]?.f)
           : undefined,
       ]);
-      // Members who may edit this page get a link straight to its settings.
-      const canEditPage = member ? evaluateCan(await loadGrants(k.db, user!.personId, c.id), 'core.page') : false;
       const items = sortPageItems(live.map((r) => ({ ...r, group: groupOf(r) }))).map((r) => {
         const locked = !canSee(vis, r.group, member);
         return locked
@@ -324,7 +322,7 @@ export const kernelRouter = {
           glassEnabled: c.glassEnabled,
           timezone: await churchTimezone(k.db),
         },
-        viewer: { signedIn: !!user, member, personId: member ? user!.personId : null, firstName, canEditPage },
+        viewer: { signedIn: !!user, member, personId: member ? user!.personId : null, firstName },
         meeting: meetingCard,
         items,
       };
@@ -357,7 +355,7 @@ export const kernelRouter = {
       }),
   },
 
-  /** Admin › Page: who sees what, the verse, the admin's own links. Needs `core.page`. */
+  /** The Page tool: who sees what, the verse, the admin's own links. Needs `core.page`. */
   pageAdmin: {
     get: pageAdmin.handler(async ({ context }) => {
       const k = context.kernel;

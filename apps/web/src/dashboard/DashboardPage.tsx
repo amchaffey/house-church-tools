@@ -6,6 +6,7 @@ import { Church, Shield } from 'lucide-react';
 import { useMemo } from 'react';
 import { kernel } from '../lib.ts';
 import { moduleUis } from '../modules.ts';
+import { PAGE_TOOL, useCanEditPage } from '../page/PageTool.tsx';
 import { GlassBackdrop } from './GlassBackdrop.tsx';
 import { HALO } from './halo.ts';
 import { MeetingCard, fmt } from './MeetingCard.tsx';
@@ -45,6 +46,8 @@ export function DashboardPage() {
     return t;
   }, [me.modules]);
   const showAdmin = can('admin.manage') || me.user.isChurchAdmin;
+  const showPage = useCanEditPage();
+  const builtIn = (showPage ? 1 : 0) + (showAdmin ? 1 : 0);
 
   const animate = !tilesAnimated;
   tilesAnimated = true;
@@ -102,10 +105,10 @@ export function DashboardPage() {
                     Your tools
                   </h2>
                   <span className="text-[13px] text-muted-foreground dark:text-foreground/80" style={HALO}>
-                    {tiles.length + (showAdmin ? 1 : 0)} available
+                    {tiles.length + builtIn} available
                   </span>
                 </div>
-                {tiles.length === 0 && !showAdmin ? (
+                {tiles.length + builtIn === 0 ? (
                   <EmptyState text="No tools are available to you yet." />
                 ) : (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[1100px]:grid-cols-4">
@@ -122,9 +125,21 @@ export function DashboardPage() {
                         Status={t.ui.tile.Status}
                       />
                     ))}
-                    {showAdmin ? (
+                    {showPage ? (
                       <Tile
                         n={tiles.length}
+                        animate={animate}
+                        to="/page"
+                        hue={PAGE_TOOL.hue}
+                        icon={PAGE_TOOL.icon}
+                        label={PAGE_TOOL.label}
+                        mode="live"
+                        status="Your house church's link page"
+                      />
+                    ) : null}
+                    {showAdmin ? (
+                      <Tile
+                        n={tiles.length + (showPage ? 1 : 0)}
                         animate={animate}
                         to="/admin"
                         hue="stone"

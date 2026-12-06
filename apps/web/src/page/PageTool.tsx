@@ -1,13 +1,15 @@
 import { pagePath } from '@hct/contracts';
 import { Download, ExternalLink, GripVertical, Link2, Plus, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog, DialogContent, Input, Label, PageHeader, Textarea, ToolIcon, cn, toast } from '@hct/ui';
-import { CalendarDays, Copy } from 'lucide-react';
+import { useMe } from '@hct/kernel-sdk/client';
+import { Button, Dialog, DialogContent, Input, Label, PageHeader, Textarea, ToolIcon, ToolLayout, cn, toast } from '@hct/ui';
+import { CalendarDays, Copy, Globe } from 'lucide-react';
 import QRCode from 'qrcode';
-import { type DragEvent, useEffect, useRef, useState } from 'react';
+import { type DragEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { kernel } from '../lib.ts';
 import { moduleUis } from '../modules.ts';
-import { AdminFrame, Card, errText } from './common.tsx';
+import { Card, errText } from '../admin/common.tsx';
+import { NotAvailable } from '../pages/NotAvailable.tsx';
 
 type Value = 'anyone' | 'members';
 
@@ -36,8 +38,26 @@ function Who(props: { value: Value; onChange: (v: Value) => void; label: string 
 
 const useAdminPage = () => useQuery({ queryKey: ['page-admin'], queryFn: () => kernel.pageAdmin.get() });
 
-/** Admin › Page: who sees what, the verse, the admin's own links, and the share card. */
-export function PageAdmin() {
+/** The Page tool's dashboard tile and top-bar identity. */
+export const PAGE_TOOL = { hue: 'cyan', icon: Globe, label: 'Page' } as const;
+
+/** Holds `core.page`: house church admins through `*`, plus anyone granted it in Groups & permissions. */
+export const useCanEditPage = () => {
+  const me = useMe();
+  return !!me.user.communityId && me.grants.some((g) => g.permission === '*' || g.permission === 'core.page');
+};
+
+function PageFrame(props: { children: ReactNode }) {
+  if (!useCanEditPage()) return <NotAvailable />;
+  return (
+    <ToolLayout toolName={PAGE_TOOL.label} hue={PAGE_TOOL.hue}>
+      {props.children}
+    </ToolLayout>
+  );
+}
+
+/** The Page tool: who sees what, the verse, the admin's own links, and the share card. */
+export function PageTool() {
   const qc = useQueryClient();
   const q = useAdminPage();
   const refresh = () => {
@@ -51,14 +71,14 @@ export function PageAdmin() {
   });
   if (!q.data)
     return (
-      <AdminFrame page>
+      <PageFrame>
         <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
-      </AdminFrame>
+      </PageFrame>
     );
   const d = q.data;
   const url = `${window.location.origin}${pagePath(d.slug)}`;
   return (
-    <AdminFrame page>
+    <PageFrame>
       <PageHeader
         title="House church page"
         description="Tools put their own buttons on the page. Everything is members only until you switch it to Anyone."
@@ -103,7 +123,7 @@ export function PageAdmin() {
           <ShareCard url={url} slug={d.slug} />
         </section>
       </div>
-    </AdminFrame>
+    </PageFrame>
   );
 }
 

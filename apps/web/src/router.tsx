@@ -18,6 +18,7 @@ import { LinkPage } from './pages/LinkPage.tsx';
 import { NotAvailable } from './pages/NotAvailable.tsx';
 import { SignIn } from './pages/SignIn.tsx';
 import { safeNext } from './page/util.ts';
+import { PAGE_TOOL } from './page/PageTool.tsx';
 
 /** First path segments the app owns: built-in pages plus every module id. A static route always wins; this catches e.g. /songbook/nothing-here. */
 const reserved = reservedSlugs(moduleUis.map((m) => m.id));
@@ -81,9 +82,11 @@ function Shell() {
   const core =
     seg === 'admin'
       ? { hue: 'stone', icon: Shield, label: 'Admin' }
-      : seg === 'developer'
-        ? { hue: 'stone', icon: Code, label: 'Developer' }
-        : undefined;
+      : seg === 'page'
+        ? PAGE_TOOL
+        : seg === 'developer'
+          ? { hue: 'stone', icon: Code, label: 'Developer' }
+          : undefined;
   return (
     <ShellProvider me={me} moduleUis={moduleUis}>
       <div className="flex min-h-screen flex-col">

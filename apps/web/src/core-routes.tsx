@@ -12,7 +12,7 @@ import { Coordinators } from './admin/Coordinators.tsx';
 import { Emails } from './admin/Emails.tsx';
 import { Fields } from './admin/Fields.tsx';
 import { GroupPage, Groups } from './admin/Groups.tsx';
-import { PageAdmin } from './admin/PageAdmin.tsx';
+import { PageTool } from './page/PageTool.tsx';
 import { AccountPage } from './pages/Account.tsx';
 import { DashboardPage } from './dashboard/DashboardPage.tsx';
 
@@ -21,6 +21,7 @@ export interface CoreRoute {
   component: ComponentType;
 }
 const AdminHome = () => <Navigate to="/admin/accounts" replace />;
+const OldPageAdmin = () => <Navigate to="/page" replace />;
 
 export const coreRoutes: CoreRoute[] = [
   { path: '/admin', component: AdminHome },
@@ -30,7 +31,8 @@ export const coreRoutes: CoreRoute[] = [
   { path: '/admin/coordinators', component: Coordinators },
   { path: '/admin/fields', component: Fields },
   { path: '/admin/community', component: Community },
-  { path: '/admin/page', component: PageAdmin },
+  { path: '/admin/page', component: OldPageAdmin },
+  { path: '/page', component: PageTool },
   { path: '/admin/emails', component: Emails },
   { path: '/admin/church/house-churches', component: HouseChurches },
   { path: '/admin/church/settings', component: ChurchSettings },
