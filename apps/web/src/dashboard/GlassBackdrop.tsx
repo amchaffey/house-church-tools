@@ -129,29 +129,15 @@ export function GlassBackdrop(props: { seed: number; enabled: boolean }) {
         ['--x' as string]: '-999px',
         ['--y' as string]: '-999px',
         ['--r' as string]: '120px',
-        ['--sun' as string]: dark ? 'rgb(150 185 255 / .12)' : 'rgb(255 184 80 / .6)',
+        ['--sun' as string]: dark ? 'rgb(170 195 255 / .06)' : 'rgb(255 252 242 / .28)',
       }}
     >
       <canvas ref={img} className="absolute inset-0 block" style={dark ? { filter: 'saturate(.85) brightness(.95)' } : undefined} />
-      {dark ? (
-        <div className="absolute inset-0 bg-background" style={{ opacity: 0.75 }} />
-      ) : (
-        // Daytime interior: a warm ivory veil with soft sunlight falling from the upper left.
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(120% 90% at 18% -10%, rgb(255 226 168 / .3), transparent 60%), linear-gradient(color-mix(in srgb, var(--glass-veil) 96%, transparent), color-mix(in srgb, var(--glass-veil) 96%, transparent))',
-          }}
-        />
-      )}
+      {/* The veil keeps the page calm. Light mode: daylight-neutral and thin enough that the whole window reads clearly. */}
+      <div className="absolute inset-0" style={{ background: 'var(--glass-veil)', opacity: dark ? 0.75 : 0.72 }} />
       <div
         className="absolute inset-0"
-        style={{
-          background: dark
-            ? 'radial-gradient(circle calc(var(--r) * 1.6) at var(--x) var(--y), var(--sun) 0, transparent 100%)'
-            : 'radial-gradient(circle calc(var(--r) * 2.4) at var(--x) var(--y), var(--sun) 0, rgb(255 196 110 / .22) 40%, transparent 100%)',
-        }}
+        style={{ background: 'radial-gradient(circle calc(var(--r) * 1.6) at var(--x) var(--y), var(--sun) 0, transparent 100%)' }}
       />
       <canvas ref={lit} className="absolute inset-0 block" />
     </div>
