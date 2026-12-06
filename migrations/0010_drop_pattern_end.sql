@@ -1,0 +1,1 @@
+ALTER TABLE "core"."community" DROP COLUMN "pattern_end";

@@ -42,11 +42,10 @@ export const song = table(
   (t) => [index('song_search_idx').using('gin', t.search), index('song_community_idx').on(t.communityId, t.shared)],
 );
 
-/** A set of songs. `published` puts it on the house church page (kernel page item `set:<id>`). */
+/** A set of songs. It has no title: it is named after its meeting or date (`setName`). `published` puts it on the house church page (kernel page item `set:<id>`). */
 export const songSet = setDb.table('song_set', {
   id: setDb.id(),
   communityId: setDb.communityId(),
-  title: text('title').notNull(),
   forDate: date('for_date', { mode: 'string' }),
   meetingId: uuid('meeting_id')
     .references(() => meeting.id, { onDelete: 'set null' })

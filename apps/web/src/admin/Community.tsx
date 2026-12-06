@@ -17,8 +17,6 @@ export function Community() {
     everyNWeeks: 1,
     startTime: '18:30',
     endTime: '21:30',
-    patternStart: '',
-    patternEnd: '',
   });
   useEffect(() => {
     if (c)
@@ -28,8 +26,6 @@ export function Community() {
         everyNWeeks: c.everyNWeeks,
         startTime: c.startTime,
         endTime: c.endTime,
-        patternStart: c.patternStart ?? '',
-        patternEnd: c.patternEnd ?? '',
       });
   }, [c]);
   const update = useMutation({
@@ -50,9 +46,9 @@ export function Community() {
     );
   return (
     <AdminFrame>
-      <PageHeader title="Community" description="Your house church's name, when it meets and how the dashboard looks." />
+      <PageHeader title="House church" description="Your house church's name, when it meets and how the dashboard looks." />
       <div className="grid gap-4 min-[900px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Card title="House church">
+        <Card title="Name and meetings">
           <form
             className="grid gap-4 p-4 pt-2 sm:p-5 sm:pt-2"
             onSubmit={(e) => {
@@ -63,8 +59,6 @@ export function Community() {
                 everyNWeeks: f.everyNWeeks,
                 startTime: f.startTime,
                 endTime: f.endTime,
-                patternStart: f.patternStart || null,
-                patternEnd: f.patternEnd || null,
               });
             }}
           >
@@ -102,19 +96,10 @@ export function Community() {
                 <Input id="c-end" type="time" required value={f.endTime} onChange={(e) => set('endTime', e.target.value)} />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="c-from">Pattern starts</Label>
-                <Input id="c-from" type="date" value={f.patternStart} onChange={(e) => set('patternStart', e.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="c-to">Pattern ends</Label>
-                <Input id="c-to" type="date" value={f.patternEnd} onChange={(e) => set('patternEnd', e.target.value)} />
-              </div>
-            </div>
             <p className="text-[13px] text-muted-foreground">
-              Times are in {c.timezone}, the church's time zone (a church admin sets it in Church settings). Meetings are created about 26
-              weeks ahead from this pattern. Cancel or change one meeting from its own page. Leave the dates empty to repeat with no end.
+              Times are in {c.timezone}, the church's time zone (a church admin sets it in Church settings). Meetings are created about 8
+              weeks ahead and repeat with no end. For every 2 or more weeks, the count starts at the next meeting after you save. Cancel or
+              change one meeting from its own page.
             </p>
             <div>
               <Button type="submit" disabled={update.isPending}>

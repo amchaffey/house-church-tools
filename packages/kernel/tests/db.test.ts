@@ -84,6 +84,24 @@ describe.skipIf(!ready)('notify', () => {
     expect(r2[0]!.status).not.toBe('held');
   });
 
+  it('returns and logs the mail server error when sending fails', async () => {
+    const c = await makeCommunity(db, 'N5', [{ firstName: 'A', email: email() }]);
+    await db
+      .insert(moduleRelease)
+      .values({ module: a, mode: 'live' })
+      .onConflictDoUpdate({ target: moduleRelease.module, set: { mode: 'live' } });
+    const failing = {
+      configured: true,
+      send: async () => {
+        throw new Error('535-5.7.8 Username and Password not accepted');
+      },
+    } as unknown as Mailer;
+    const r = await createNotify({ ...deps, mailer: failing }, c.communityId, a).send(`${a}.hello`, {
+      personId: c.people[0]!.id,
+    });
+    expect(r[0]).toMatchObject({ status: 'failed', error: expect.stringMatching(/535/) });
+  });
+
   it('ignores recipients from another house church', async () => {
     const c1 = await makeCommunity(db, 'N3', [{ firstName: 'A', email: email() }]);
     const c2 = await makeCommunity(db, 'N4', [{ firstName: 'B', email: email() }]);

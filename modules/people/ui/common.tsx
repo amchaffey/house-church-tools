@@ -122,7 +122,7 @@ export function PersonPicker(props: {
   );
 }
 
-/** Three-way Private / Leaders / Community control. */
+/** Three-way Private / Leaders / House church control. */
 export function VisibilityPicker(props: {
   value: 'private' | 'leaders' | 'community';
   onChange: (v: 'private' | 'leaders' | 'community') => void;
@@ -131,7 +131,7 @@ export function VisibilityPicker(props: {
   const items = [
     ['private', 'Private'],
     ['leaders', 'Leaders'],
-    ['community', 'Community'],
+    ['community', 'House church'],
   ] as const;
   return (
     <div role="radiogroup" aria-label="Who can see it" className="grid grid-cols-3 overflow-hidden rounded-md border">

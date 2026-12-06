@@ -150,7 +150,7 @@ export interface Note {
   createdAt: Date;
 }
 
-/** Notes about people. Visibility is enforced here: Private = author only, Leaders = holders of `core.notes.leaders`, Community = everyone. */
+/** Notes about people. Visibility is enforced here: Private = author only, Leaders = holders of `core.notes.leaders`, House church (`community`) = everyone in the house church. */
 export interface NotesService {
   add(input: { personId: string; body: string; visibility?: NoteVisibility; source?: Ref }): Promise<Note>;
   /** Only the notes the current user may see, newest first. */
@@ -191,6 +191,8 @@ export interface SendResult {
   to: string;
   /** sent | held (Develop mode) | console (no SMTP) | disabled (switched off in Admin) | skipped (no email) | failed */
   status: 'sent' | 'held' | 'console' | 'disabled' | 'skipped' | 'failed';
+  /** For `failed`: the mail server's error message. */
+  error?: string;
 }
 
 export interface NotifyService {
