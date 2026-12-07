@@ -14,9 +14,8 @@ import {
   useFuzzySearch,
 } from '@hct/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MailPlus, MoreHorizontal, Search } from 'lucide-react';
+import { MoreHorizontal, Search } from 'lucide-react';
 import { useState } from 'react';
-import { isBulkInvitable } from '@hct/contracts';
 import { kernel } from '../lib.ts';
 import { AdminFrame, errText } from './common.tsx';
 
@@ -30,7 +29,7 @@ export function Accounts() {
   const invite = useMutation({
     mutationFn: (personId: string) => kernel.accounts.invite({ personId }),
     onSuccess: () => {
-      toast('Invite sent');
+      toast('Sign-in invite sent');
       done();
     },
     onError: (e) => toast(errText(e)),
@@ -45,29 +44,20 @@ export function Accounts() {
     onSuccess: () => toast('Signed out everywhere'),
     onError: (e) => toast(errText(e)),
   });
-  const inviteAll = useMutation({
-    mutationFn: async () => (await kernel.accounts.inviteAll()).sent,
-    onSuccess: (n) => {
-      toast(`${n} ${n === 1 ? 'invite' : 'invites'} sent`);
-      done();
-    },
-    onError: (e) => toast(errText(e)),
-  });
   const search = useFuzzySearch(q.data, { fields: { name: (p) => p.name, email: (p) => p.email }, boost: { name: 2 } });
   const rows = search(s);
-  const pending = (q.data ?? []).filter((p) => p.status === 'not_invited' && isBulkInvitable(p)).length;
   return (
     <AdminFrame>
-      <PageHeader title="Accounts" description="Who can sign in. Each person signs in with their own email address." />
+      <PageHeader
+        title="Accounts"
+        description="Who can sign in. Most people never need to: the Landing Page works without one. Invite a person only when they will manage something."
+      />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <label className="relative min-w-[220px] flex-1 basis-60">
           <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
           <span className="sr-only">Search accounts</span>
           <Input className="pl-9" type="search" placeholder="Search email or name" value={s} onChange={(e) => setS(e.target.value)} />
         </label>
-        <Button variant="outline" disabled={pending === 0 || inviteAll.isPending} onClick={() => inviteAll.mutate()}>
-          <MailPlus /> Invite everyone not yet invited ({pending})
-        </Button>
       </div>
       {q.isPending ? (
         <div className="h-48 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />
@@ -156,7 +146,7 @@ function RowActions(props: { p: Row; invite: (id: string) => void; reset: (id: s
         </Button>
       ) : (
         <Button size="sm" variant="outline" onClick={() => props.invite(p.personId)}>
-          {p.status === 'invited' ? 'Resend invite' : 'Invite'}
+          {p.status === 'invited' ? 'Resend sign-in invite' : 'Send sign-in invite'}
         </Button>
       )}
       {p.status === 'active' ? (

@@ -238,7 +238,7 @@ describe.skipIf(!ready)('events', () => {
   });
 });
 
-describe.skipIf(!ready)('leaders and bulk invite', () => {
+describe.skipIf(!ready)('leaders and email lookup', () => {
   it('Leaders get core.notes.leaders at creation, and the backfill is idempotent', async () => {
     const { ensureLeaderGrants } = await import('../src/communities.ts');
     const { communityId } = await createCommunity(db, new ModuleRegistry([]), { name: 'L1' });
@@ -271,14 +271,6 @@ describe.skipIf(!ready)('leaders and bulk invite', () => {
     const c2 = await makeCommunity(db, 'E2', []);
     expect(await createDirectory(db, c2.communityId).emailInUse(e.toUpperCase())).toBe(true);
     expect(await createDirectory(db, c1.communityId).emailInUse(email('free'))).toBe(false);
-  });
-  it('bulk invite reaches adult members with an email only', async () => {
-    const { isBulkInvitable } = await import('@hct/contracts');
-    expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: 'adult' })).toBe(true);
-    expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: null })).toBe(true);
-    expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: 'child' })).toBe(false);
-    expect(isBulkInvitable({ personStatus: 'visitor', email: 'a@x', householdRole: 'adult' })).toBe(false);
-    expect(isBulkInvitable({ personStatus: 'member', email: null, householdRole: 'adult' })).toBe(false);
   });
 });
 

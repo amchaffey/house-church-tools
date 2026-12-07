@@ -117,9 +117,8 @@ describe('csv import duplicates', () => {
     const r = await call(router.importCsv, { rows: [row({ first: 'A', last: 'B', email: 'a@x.org' })] }, { context: ctx });
     expect(r.skipped).toHaveLength(1);
     expect(r.created).toBe(0);
-    expect(r.invitable).toEqual([]);
   });
-  it('lists new people with an email as invitable, and stores month/day birthdays', async () => {
+  it('stores month/day birthdays and sends no email', async () => {
     const ctx = setup(['people.person.edit'], []).ctx;
     const made: { email: string | null; birthday: string | null }[] = [];
     (ctx.directory as unknown as Record<string, unknown>).createPerson = async (p: { email: string | null; birthday: string | null }) => {
@@ -128,12 +127,9 @@ describe('csv import duplicates', () => {
     };
     const rows = [row({ first: 'A', last: 'B', email: 'a@x.org', birthday: '3/14' }), row({ first: 'Kid', last: 'B', birthday: '' })];
     const dry = await call(router.importCsv, { dryRun: true, rows }, { context: ctx });
-    expect(dry.invitable).toEqual([]);
-    expect(dry.withEmail).toBe(1);
     expect(made).toHaveLength(0);
     const r = await call(router.importCsv, { rows }, { context: ctx });
     expect(r.created).toBe(2);
-    expect(r.invitable).toEqual(['p1']);
     expect(r.warnings).toEqual([]);
     expect(made[0]?.birthday).toBe('1604-03-14');
   });

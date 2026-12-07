@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 export const inviteEmail = defineEmail({
   key: 'identity.invite',
-  name: 'Welcome invite',
+  name: 'Sign-in invite',
   trigger: 'An admin invites you',
   subject: 'Welcome to {community_name}',
   opening: '{community_name} now keeps its schedules, meals and prayer in one place.',

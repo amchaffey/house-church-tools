@@ -279,9 +279,13 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
   const create = useMutation({
     mutationFn: () =>
       kernel.church.createCommunity({ name, slug: slug || undefined, modules: picked, admins: admins.filter((a) => a.email.trim()) }),
-    onSuccess: () => {
+    onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['church', 'communities'] });
-      toast(`${name} added. Admins have been invited.`);
+      toast(
+        r.invitesFailed > 0
+          ? `${name} added. ${r.invitesFailed} sign-in ${r.invitesFailed === 1 ? 'email' : 'emails'} could not be sent. Check the mail settings in Admin › Emails.`
+          : `${name} added. Its admins got an email to set up their sign-in.`,
+      );
       onClose();
     },
     onError: (e) => toast(errText(e)),
@@ -292,7 +296,7 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         title="Add house church"
-        description="The first admins you add will receive a welcome invite."
+        description="The admins you add get an email to set up their sign-in."
         footer={
           <>
             <Button variant="outline" onClick={onClose}>
