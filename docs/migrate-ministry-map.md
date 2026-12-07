@@ -33,6 +33,7 @@ the old app running (any request wakes it).
 
    It prints the session it picked, who it matched to existing people, who it would create (Member, or Not
    attending for Invite and Intercede), and `REVIEW` lines for unclear names with candidate ids.
+   `/tmp` is cleared when the machine restarts; that's fine, since `--resolve` flags carry the choices.
 
 2. For each person to link by hand, add `--resolve <old id>=<Directory person id>` (repeatable) and dry run
    again until the lists look right.

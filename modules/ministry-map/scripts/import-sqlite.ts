@@ -76,6 +76,8 @@ mkdirSync(outDir, { recursive: true });
 type Row = Record<string, unknown>;
 const oldData: Record<string, Row[]> = {};
 if (fromUrl) {
+  if (args.includes('--all-sessions'))
+    console.warn('Note: the old API lists connections per session, so connections with no session are not imported over --from-url.');
   const get = async (path: string) => {
     const res = await fetch(`${fromUrl}${path}`);
     if (!res.ok) throw new Error(`GET ${fromUrl}${path}: ${res.status}`);
@@ -140,6 +142,7 @@ console.log('Old tables:', Object.keys(oldData).join(', '), fromUrl ? `(from ${f
 type MapKind = 'people' | 'groups' | 'sessions' | 'notes' | 'legacy' | 'actions';
 const idMap: Record<MapKind, Record<string, string>> = { people: {}, groups: {}, sessions: {}, notes: {}, legacy: {}, actions: {} };
 const reviewFile = join(outDir, 'mm-import-review.csv');
+// CSV rows first, then --resolve flags, so a flag wins for the same old id
 const resolved = [
   ...(existsSync(reviewFile) ? parseCsv(readFileSync(reviewFile, 'utf8')).filter((r) => r.old_id && r.resolved_person_id?.trim()) : []),
   ...resolveArgs.map((x) => {
@@ -178,8 +181,7 @@ try {
     if (!communityId) {
       const all = await tx.select({ id: community.id, name: community.name }).from(community).where(isNull(community.archivedAt));
       if (all.length !== 1) {
-        console.error('Pass --community <id>. House churches:', all.map((c) => `${c.name} (${c.id})`).join('; '));
-        process.exit(1);
+        throw new Error(`Pass --community <id>. House churches: ${all.map((c) => `${c.name} (${c.id})`).join('; ')}`);
       }
       communityId = all[0]!.id;
       console.log(`House church: ${all[0]!.name} (${communityId})`);
@@ -494,7 +496,7 @@ try {
 // a dry run does not save resolutions in the database, so keep the filled-in rows for the next run
 if (!apply) {
   const still = new Set(review.map((r) => String(r.old_id)));
-  for (const r of resolved) if (!still.has(String(r.old_id))) review.unshift(r);
+  for (const r of resolved) if (r.reason !== '--resolve' && !still.has(String(r.old_id))) review.unshift(r);
 }
 writeFileSync(reviewFile, toCsv(review, ['old_id', 'name', 'reason', 'resolved_person_id', 'candidates']));
 console.log(apply ? 'APPLIED.' : 'DRY RUN (nothing written to the database).', JSON.stringify(counts, null, 1));
