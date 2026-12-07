@@ -50,14 +50,25 @@ export interface ImportReport {
   /** Emails already in the directory or repeated in the file. */
   duplicates: { line: number; name: string; email: string; reason: string }[];
   warnings: { line: number; name: string; message: string }[];
+  /** How many of the people added (or to be added) have an email, so they could get a welcome invite. */
+  withEmail: number;
+  /** Ids of the people added who have an email. Empty on a dry run. */
+  invitable: string[];
 }
 
-/** Accepts 2026-03-14 or 3/14/2026; anything else is not understood (returns undefined). */
+/**
+ * Stand-in year for a birthday given without one (month and day only). A leap year, so Feb 29 works.
+ * Birthdays are shown as month and day, and an age from this year is never a child's, so it acts like an unknown age.
+ */
+export const BIRTHDAY_NO_YEAR = 1604;
+
+/** Accepts 2026-03-14, 3/14/2026 or 3/14 (no year); anything else is not understood (returns undefined). */
 export function parseBirthday(raw: string): string | null | undefined {
   const s = raw.trim();
   if (!s) return null;
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
   const us = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(s);
+  const md = /^(\d{1,2})\/(\d{1,2})$/.exec(s);
   let y: number;
   let mo: number;
   let d: number;
@@ -70,6 +81,10 @@ export function parseBirthday(raw: string): string | null | undefined {
     d = Number(us[2]);
     y = Number(us[3]);
     if (y < 100) y += y > 30 ? 1900 : 2000;
+  } else if (md) {
+    mo = Number(md[1]);
+    d = Number(md[2]);
+    y = BIRTHDAY_NO_YEAR;
   } else return undefined;
   const dt = new Date(Date.UTC(y, mo - 1, d));
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return undefined;

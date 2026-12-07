@@ -375,7 +375,7 @@ export const router = {
     .can(EDIT)
     .input(z.object({ rows: z.array(ImportRow).max(2000), dryRun: z.boolean().default(false) }))
     .handler(async ({ context, input }): Promise<ImportReport> => {
-      const report: ImportReport = { created: 0, skipped: [], duplicates: [], warnings: [] };
+      const report: ImportReport = { created: 0, skipped: [], duplicates: [], warnings: [], withEmail: 0, invitable: [] };
       const existing = await context.directory.listPeople({ includeArchived: true, includeNotAttending: true, limit: 5000 });
       const seen = new Set(existing.map((p) => normEmail(p.email)).filter((e): e is string => !!e));
       const hhAddress = new Map<string, string>();
@@ -431,7 +431,7 @@ export const router = {
           report.warnings.push({ line, name, message: `Birthday "${row.birthday}" could not be read, so it was left blank` });
         if (!input.dryRun) {
           try {
-            await context.directory.createPerson({
+            const p = await context.directory.createPerson({
               firstName: firstName || lastName,
               lastName: firstName ? lastName : '',
               email: email || null,
@@ -440,6 +440,7 @@ export const router = {
               birthday: birthday ?? null,
               status: 'member',
             });
+            if (p.email) report.invitable.push(p.id);
           } catch (e) {
             if (isUniqueViolation(e)) {
               report.duplicates.push({ line, name, email, reason: 'Email belongs to someone in another house church' });
@@ -452,7 +453,10 @@ export const router = {
             throw e;
           }
         }
-        if (email) seen.add(email);
+        if (email) {
+          seen.add(email);
+          report.withEmail++;
+        }
         addKnown(firstName, lastName, { phone, address });
         report.created++;
       }

@@ -124,3 +124,22 @@ export function createModuleApi<TRouter extends AnyRouter>(moduleId: string) {
   const client = createORPCClient<RouterClient<TRouter>>(link);
   return { client, orpc: createTanstackQueryUtils(client) };
 }
+
+/* ---------- kernel account actions a module may offer ---------- */
+
+type KernelAccountsClient = { accounts: { invite(input: { personId: string }): Promise<{ sent: true }> } };
+let kernelAccounts: KernelAccountsClient | null = null;
+
+/**
+ * Email one person the welcome invite (sign-in setup link). Only house church admins may: the kernel refuses everyone
+ * else, so show the control behind `useCan().can('admin.manage')`.
+ */
+export function sendWelcomeInvite(personId: string): Promise<{ sent: true }> {
+  kernelAccounts ??= createORPCClient(
+    new RPCLink({
+      url: () => `${globalThis.location?.origin ?? 'http://localhost'}/api/kernel`,
+      clientInterceptors: [clientErrorInterceptor('kernel') as never],
+    }),
+  ) as unknown as KernelAccountsClient;
+  return kernelAccounts.accounts.invite({ personId });
+}
