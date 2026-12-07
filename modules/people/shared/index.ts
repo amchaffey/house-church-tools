@@ -50,10 +50,6 @@ export interface ImportReport {
   /** Emails already in the directory or repeated in the file. */
   duplicates: { line: number; name: string; email: string; reason: string }[];
   warnings: { line: number; name: string; message: string }[];
-  /** How many of the people added (or to be added) have an email, so they could get a welcome invite. */
-  withEmail: number;
-  /** Ids of the people added who have an email. Empty on a dry run. */
-  invitable: string[];
 }
 
 /**

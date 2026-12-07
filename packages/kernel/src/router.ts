@@ -5,7 +5,6 @@ import {
   PageVisibilityValue,
   capabilityContracts,
   evaluateCan,
-  isBulkInvitable,
   linkGroup,
   uuidv7,
 } from '@hct/contracts';
@@ -521,44 +520,6 @@ export const kernelRouter = {
       await personInCommunity(context.kernel, context.communityId, input.personId);
       await sendInvite(context.kernel, input.personId);
       return { sent: true as const };
-    }),
-    /** Invites every adult member who has an email and no account or invite yet (children and visitors are never bulk-invited). */
-    inviteAll: houseAdmin.handler(async ({ context }) => {
-      const k = context.kernel;
-      const people = await k.db
-        .select()
-        .from(person)
-        .where(and(eq(person.communityId, context.communityId), isNull(person.archivedAt), eq(person.status, 'member')));
-      const roles = await k.db.select({ personId: householdMember.personId, role: householdMember.role }).from(householdMember);
-      const have = new Set([
-        ...(await k.db.select({ p: authUser.personId }).from(authUser)).map((r) => r.p),
-        ...(await k.db.select({ p: invite.personId }).from(invite)).map((r) => r.p),
-      ]);
-      // One bulk send per house church at a time (a double click would otherwise send every invite twice).
-      const lock = await k.database.pool.connect();
-      try {
-        const ok = (
-          await lock.query<{ ok: boolean }>("select pg_try_advisory_lock(hashtext('inviteAll:' || $1)) as ok", [context.communityId])
-        ).rows[0]?.ok;
-        if (!ok) return { sent: 0, failed: [] as { personId: string; name: string }[], busy: true as const };
-        let sent = 0;
-        const failed: { personId: string; name: string }[] = [];
-        for (const p of people) {
-          const householdRole = roles.find((r) => r.personId === p.id)?.role ?? null;
-          if (have.has(p.id) || !isBulkInvitable({ personStatus: p.status, email: p.email, householdRole })) continue;
-          try {
-            await sendInvite(k, p.id);
-            sent++;
-          } catch (e) {
-            console.error('[inviteAll]', p.id, e);
-            failed.push({ personId: p.id, name: name(p) });
-          }
-        }
-        return { sent, failed, busy: false as const };
-      } finally {
-        await lock.query("select pg_advisory_unlock(hashtext('inviteAll:' || $1))", [context.communityId]).catch(() => {});
-        lock.release();
-      }
     }),
     signOutEverywhere: houseAdmin.input(z.object({ personId: z.string() })).handler(async ({ context, input }) => {
       await personInCommunity(context.kernel, context.communityId, input.personId);

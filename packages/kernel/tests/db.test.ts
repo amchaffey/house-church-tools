@@ -272,14 +272,6 @@ describe.skipIf(!ready)('leaders and bulk invite', () => {
     expect(await createDirectory(db, c2.communityId).emailInUse(e.toUpperCase())).toBe(true);
     expect(await createDirectory(db, c1.communityId).emailInUse(email('free'))).toBe(false);
   });
-  it('bulk invite reaches adult members with an email only', async () => {
-    const { isBulkInvitable } = await import('@hct/contracts');
-    expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: 'adult' })).toBe(true);
-    expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: null })).toBe(true);
-    expect(isBulkInvitable({ personStatus: 'member', email: 'a@x', householdRole: 'child' })).toBe(false);
-    expect(isBulkInvitable({ personStatus: 'visitor', email: 'a@x', householdRole: 'adult' })).toBe(false);
-    expect(isBulkInvitable({ personStatus: 'member', email: null, householdRole: 'adult' })).toBe(false);
-  });
 });
 
 describe.skipIf(!ready)('church time zone', () => {

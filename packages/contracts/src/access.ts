@@ -43,8 +43,3 @@ export function scopesFor(grants: readonly GrantRule[], permission: string): 'al
   }
   return [...scopes];
 }
-
-/** Who "Invite all not invited" reaches: adult members with an email. Children and visitors are invited one by one. */
-export function isBulkInvitable(p: { personStatus: string; email: string | null; householdRole: 'adult' | 'child' | null }): boolean {
-  return p.personStatus === 'member' && !!p.email && p.householdRole !== 'child';
-}

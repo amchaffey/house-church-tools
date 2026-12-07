@@ -447,7 +447,7 @@ function SignInCard(props: { personId: string; isAdmin: boolean; isMe: boolean }
       ) : s.status === 'invited' ? (
         <div className="text-[14px]">Invited. They have not set up their account yet.</div>
       ) : (
-        <div className="text-[14px]">{s.email ? 'Not invited yet.' : 'No email, so no sign-in yet.'}</div>
+        <div className="text-[14px]">{s.email ? 'No sign-in. Most people don’t need one.' : 'No email, so no sign-in.'}</div>
       )}
       {props.isAdmin ? (
         <UiLink to="/admin/accounts" className="mt-2 inline-block text-[13px] text-primary hover:underline">

@@ -292,7 +292,7 @@ function AddSheet({ open, onClose, label }: { open: boolean; onClose: () => void
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         title="Add house church"
-        description="The first admins you add will receive a welcome invite."
+        description="The admins you add get an email to set up their sign-in."
         footer={
           <>
             <Button variant="outline" onClick={onClose}>
