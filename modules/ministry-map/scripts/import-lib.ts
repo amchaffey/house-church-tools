@@ -120,7 +120,7 @@ export const monthYear = (d: Date | null) =>
  */
 export function shortNameMatch(old: { first: string; last: string }, dir: { first: string; last: string }): boolean {
   const last = norm(old.last).replace(/ /g, '');
-  if (last.length > 2) return false; // a real last name: not a short name
+  if (last.length > 1) return false; // a real last name (even a two-letter one like Li): not a short name
   const f = norm(old.first);
   const df = norm(dir.first);
   if (!f || (df !== f && df.split(' ')[0] !== f)) return false;

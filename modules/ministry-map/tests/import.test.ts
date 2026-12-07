@@ -48,3 +48,8 @@ describe('short old names', () => {
     expect(shortNameMatch({ first: 'Ben', last: 'Miller' }, { first: 'Ben', last: 'Miller' })).toBe(false);
   });
 });
+describe('short old names: surnames', () => {
+  it('treats only one letter as an initial', () => {
+    expect(shortNameMatch({ first: 'Amy', last: 'Li' }, { first: 'Amy', last: 'Lindqvist' })).toBe(false);
+  });
+});
