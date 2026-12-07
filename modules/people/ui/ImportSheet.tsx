@@ -40,14 +40,20 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
     mutationFn: async () => {
       const r = await client.importCsv({ rows: rows ?? [], dryRun: false });
       if (!invite || !canInvite) return { report: r, invites: null };
-      // One at a time, so a failure (no mail server, bad address) costs only that person's invite.
+      // One at a time, so a failure for one address costs only that person's invite. A refusal that applies to every
+      // person (no permission, signed out) stops the loop instead of failing the same way hundreds of times.
       let sent = 0;
       let failed = 0;
       for (const id of r.invitable) {
         try {
           await sendWelcomeInvite(id);
           sent++;
-        } catch {
+        } catch (e) {
+          const code = (e as { code?: string } | null)?.code;
+          if (code === 'FORBIDDEN' || code === 'UNAUTHORIZED') {
+            failed = r.invitable.length - sent;
+            break;
+          }
           failed++;
         }
       }
@@ -89,6 +95,8 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
     <Sheet
       open={props.open}
       onOpenChange={(o) => {
+        // Stay open while people are being added and invited, so the result is seen and not shown on the next open.
+        if (!o && run.isPending) return;
         props.onOpenChange(o);
         if (!o) reset();
       }}
@@ -98,7 +106,7 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
         description="A one-time import from the Directory spreadsheet."
         footer={
           <>
-            <Button variant="outline" onClick={() => props.onOpenChange(false)}>
+            <Button variant="outline" disabled={run.isPending} onClick={() => props.onOpenChange(false)}>
               {done ? 'Close' : 'Cancel'}
             </Button>
             {done ? null : (
@@ -140,12 +148,19 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
           {preview.isPending ? <p className="text-muted-foreground">Checking the file…</p> : null}
           {report ? (
             <div className="flex flex-col gap-3">
-              {canInvite && !done ? (
+              {canInvite && !done && report.withEmail > 0 ? (
                 <div className="flex items-start gap-2">
-                  <Checkbox id="import-invite" checked={invite} onCheckedChange={(v) => setInvite(v === true)} className="mt-0.5" />
+                  <Checkbox
+                    id="import-invite"
+                    checked={invite}
+                    disabled={run.isPending}
+                    onCheckedChange={(v) => setInvite(v === true)}
+                    className="mt-0.5"
+                  />
                   <Label htmlFor="import-invite" className="font-normal leading-snug">
-                    Send a welcome invite email to each new person who has an email address. It has a link to set up their sign-in. If this
-                    is off, no one gets an email. You can invite people later in Admin › Accounts.
+                    Send a welcome invite email to the {report.withEmail} new {report.withEmail === 1 ? 'person' : 'people'} with an email
+                    address. It has a link to set up their sign-in. If this is off, no one gets an email. You can invite people later in
+                    Admin › Accounts.
                   </Label>
                 </div>
               ) : null}
@@ -153,7 +168,10 @@ export function ImportSheet(props: { open: boolean; onOpenChange: (o: boolean) =
                 <p className="text-[13px]">
                   {inviteResult.sent} {inviteResult.sent === 1 ? 'invite' : 'invites'} sent.
                   {inviteResult.failed > 0 ? (
-                    <span className="text-destructive"> {inviteResult.failed} could not be sent. Try again from Admin › Accounts.</span>
+                    <span className="text-destructive">
+                      {' '}
+                      {inviteResult.failed} could not be sent. In Admin › Accounts, use Resend invite on each of them.
+                    </span>
                   ) : null}
                 </p>
               ) : null}

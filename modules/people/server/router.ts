@@ -375,7 +375,7 @@ export const router = {
     .can(EDIT)
     .input(z.object({ rows: z.array(ImportRow).max(2000), dryRun: z.boolean().default(false) }))
     .handler(async ({ context, input }): Promise<ImportReport> => {
-      const report: ImportReport = { created: 0, skipped: [], duplicates: [], warnings: [], invitable: [] };
+      const report: ImportReport = { created: 0, skipped: [], duplicates: [], warnings: [], withEmail: 0, invitable: [] };
       const existing = await context.directory.listPeople({ includeArchived: true, includeNotAttending: true, limit: 5000 });
       const seen = new Set(existing.map((p) => normEmail(p.email)).filter((e): e is string => !!e));
       const hhAddress = new Map<string, string>();
@@ -453,7 +453,10 @@ export const router = {
             throw e;
           }
         }
-        if (email) seen.add(email);
+        if (email) {
+          seen.add(email);
+          report.withEmail++;
+        }
         addKnown(firstName, lastName, { phone, address });
         report.created++;
       }

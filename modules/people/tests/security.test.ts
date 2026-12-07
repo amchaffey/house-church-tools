@@ -129,6 +129,7 @@ describe('csv import duplicates', () => {
     const rows = [row({ first: 'A', last: 'B', email: 'a@x.org', birthday: '3/14' }), row({ first: 'Kid', last: 'B', birthday: '' })];
     const dry = await call(router.importCsv, { dryRun: true, rows }, { context: ctx });
     expect(dry.invitable).toEqual([]);
+    expect(dry.withEmail).toBe(1);
     expect(made).toHaveLength(0);
     const r = await call(router.importCsv, { rows }, { context: ctx });
     expect(r.created).toBe(2);
