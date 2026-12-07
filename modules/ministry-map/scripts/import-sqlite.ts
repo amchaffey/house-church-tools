@@ -20,7 +20,7 @@
 import { Database } from 'bun:sqlite';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { note, person } from '@hct/kernel-sdk/db';
+import { community, note, person } from '@hct/kernel-sdk/db';
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
@@ -54,6 +54,10 @@ const arg = (n: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const dbPath = arg('db');
+// read the old app over its public JSON API instead of a copied SQLite file (no file upload needed)
+const fromUrl = arg('from-url')?.replace(/\/+$/, '');
+// --resolve <old person id>=<Directory person id>, repeatable: link a review row without editing the CSV
+const resolveArgs = args.flatMap((a, i) => (a === '--resolve' && args[i + 1] ? [args[i + 1]!] : []));
 const communityArg = arg('community');
 const apply = args.includes('--apply');
 // default: only the current map (the open session, else the latest one) and its connections
@@ -61,24 +65,88 @@ const allSessions = args.includes('--all-sessions');
 // default: old action items are not migrated; with this flag open ones become person notes
 const withActionItems = args.includes('--action-items');
 const outDir = arg('out') ?? './import-out';
-if (!dbPath || !existsSync(dbPath) || !communityArg) {
-  console.error('Usage: bun import-sqlite.ts --db <file.sqlite> --community <uuid> [--out dir] [--apply]');
+if (!fromUrl && (!dbPath || !existsSync(dbPath))) {
+  console.error(
+    'Usage: bun import-sqlite.ts (--db <file.sqlite> | --from-url <old app url>) [--community <uuid>] [--out dir] [--resolve old=new ...] [--apply]',
+  );
   process.exit(1);
 }
 mkdirSync(outDir, { recursive: true });
 
-const old = new Database(dbPath, { readonly: true });
-const tables = new Set((old.query("select name from sqlite_master where type='table'").all() as { name: string }[]).map((t) => t.name));
-const rows = (t: string) => (tables.has(t) ? (old.query(`select * from ${t}`).all() as Record<string, unknown>[]) : []);
-const firstTable = (...names: string[]) => names.find((n) => tables.has(n)) ?? names[0]!;
-console.log('Old tables:', [...tables].join(', '));
+type Row = Record<string, unknown>;
+const oldData: Record<string, Row[]> = {};
+if (fromUrl) {
+  const get = async (path: string) => {
+    const res = await fetch(`${fromUrl}${path}`);
+    if (!res.ok) throw new Error(`GET ${fromUrl}${path}: ${res.status}`);
+    return res.json() as Promise<Row[] & Row>;
+  };
+  // the old API's camelCase fields, renamed to its SQLite column names
+  oldData.people = (await get('/api/people')).map((p) => ({
+    id: p.id,
+    name: p.name,
+    gender: p.gender,
+    tier: p.tier,
+    group_id: p.groupId || null,
+    description: p.description ?? '',
+    display_order: p.displayOrder ?? 0,
+    updated_at: p.updatedAt,
+  }));
+  oldData.groups = (await get('/api/groups')).map((g) => ({ id: g.id, name: g.name, gender: g.gender }));
+  const sessions = (await get('/api/sessions')).map((x) => ({
+    id: x.id,
+    name: x.name,
+    started_at: x.startedAt,
+    closed_at: x.closedAt,
+    status: x.status,
+  }));
+  oldData.sessions = sessions;
+  // connections of the current session only, unless --all-sessions (the same pick the import makes below)
+  const open = sessions.find((x) => x.status === 'open');
+  const latest = [...sessions].sort((x, y) => String(y.started_at ?? '').localeCompare(String(x.started_at ?? '')))[0];
+  const wantedIds = args.includes('--all-sessions') ? sessions.map((x) => x.id) : [(open ?? latest)?.id].filter(Boolean);
+  oldData.connections = [];
+  for (const sid of wantedIds) {
+    const detail = await get(`/api/sessions/${encodeURIComponent(String(sid))}`);
+    for (const c of (detail.connections as Row[]) ?? [])
+      oldData.connections.push({
+        id: c.id,
+        source_id: c.source,
+        target_id: c.target,
+        type: c.type,
+        note: c.note ?? '',
+        created_at: c.createdAt,
+        session_id: sid,
+      });
+  }
+  if (args.includes('--action-items'))
+    oldData.action_items = (await get('/api/actions')).map((a) => ({
+      id: a.id,
+      person_id: a.personId || null,
+      text: a.text,
+      status: a.status,
+      created_at: a.createdAt,
+      session_id: a.sessionId,
+    }));
+} else {
+  const old = new Database(dbPath!, { readonly: true });
+  for (const { name } of old.query("select name from sqlite_master where type='table'").all() as { name: string }[])
+    oldData[name] = old.query(`select * from ${name}`).all() as Row[];
+}
+const rows = (t: string) => oldData[t] ?? [];
+const firstTable = (...names: string[]) => names.find((n) => n in oldData) ?? names[0]!;
+console.log('Old tables:', Object.keys(oldData).join(', '), fromUrl ? `(from ${fromUrl})` : '');
 
 type MapKind = 'people' | 'groups' | 'sessions' | 'notes' | 'legacy' | 'actions';
 const idMap: Record<MapKind, Record<string, string>> = { people: {}, groups: {}, sessions: {}, notes: {}, legacy: {}, actions: {} };
 const reviewFile = join(outDir, 'mm-import-review.csv');
-const resolved = existsSync(reviewFile)
-  ? parseCsv(readFileSync(reviewFile, 'utf8')).filter((r) => r.old_id && r.resolved_person_id?.trim())
-  : [];
+const resolved = [
+  ...(existsSync(reviewFile) ? parseCsv(readFileSync(reviewFile, 'utf8')).filter((r) => r.old_id && r.resolved_person_id?.trim()) : []),
+  ...resolveArgs.map((x) => {
+    const [old_id, resolved_person_id] = x.split('=');
+    return { old_id: old_id ?? '', resolved_person_id: resolved_person_id ?? '', name: '', reason: '--resolve', candidates: '' };
+  }),
+];
 
 class DryRun extends Error {}
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -100,11 +168,22 @@ const counts = {
   actionItemsSkipped: 0,
 };
 const review: Record<string, unknown>[] = [];
+const linkedNames: string[] = [];
+const createdNames: string[] = [];
 const perSession: Record<string, number> = {};
 
 try {
   await db.transaction(async (tx) => {
-    const communityId = communityArg as string;
+    let communityId = communityArg;
+    if (!communityId) {
+      const all = await tx.select({ id: community.id, name: community.name }).from(community).where(isNull(community.archivedAt));
+      if (all.length !== 1) {
+        console.error('Pass --community <id>. House churches:', all.map((c) => `${c.name} (${c.id})`).join('; '));
+        process.exit(1);
+      }
+      communityId = all[0]!.id;
+      console.log(`House church: ${all[0]!.name} (${communityId})`);
+    }
     // row level security: the importer may run as the app role
     await tx.execute(sql`select set_config('app.community_id', ${communityId}, true)`);
     for (const m of await tx.select().from(importMap).where(eq(importMap.communityId, communityId))) {
@@ -155,11 +234,13 @@ try {
         if (exact.length === 1) {
           id = exact[0]!.id;
           counts.peopleLinked++;
+          linkedNames.push(full);
         } else {
           const [p] = await tx.insert(person).values({ communityId, firstName: first, lastName: last, gender, status }).returning();
           id = p!.id;
           directory.push(p!);
           counts.peopleCreated++;
+          createdNames.push(`${full} (${status === 'member' ? 'Member' : 'Not attending'})`);
         }
         idMap.people[oldId] = id;
       }
@@ -418,5 +499,8 @@ if (!apply) {
 writeFileSync(reviewFile, toCsv(review, ['old_id', 'name', 'reason', 'resolved_person_id', 'candidates']));
 console.log(apply ? 'APPLIED.' : 'DRY RUN (nothing written to the database).', JSON.stringify(counts, null, 1));
 console.log('Connections per session:', JSON.stringify(Object.values(perSession)));
+if (linkedNames.length) console.log(`Matched to existing people (${linkedNames.length}):`, linkedNames.join(', '));
+if (createdNames.length) console.log(`New people (${createdNames.length}):`, createdNames.join(', '));
+for (const r of review) console.log(`REVIEW ${String(r.old_id)} | ${String(r.name)} | ${String(r.reason)} | ${String(r.candidates)}`);
 console.log(`Review file: ${reviewFile} (${review.length} rows). Fill in resolved_person_id and re-run to link them.`);
 await pool.end();
