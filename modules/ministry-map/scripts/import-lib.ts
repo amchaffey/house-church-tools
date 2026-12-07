@@ -112,3 +112,17 @@ export function parseCsv(text: string): Record<string, string>[] {
 
 export const monthYear = (d: Date | null) =>
   (d ?? new Date()).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * The old map mostly holds first names ("Kate") or a first name and last initial ("Ben M"), while the Directory
+ * has full names. A short old name matches a Directory person with the same first name (or the same first word
+ * of it) whose last name starts with the initial, if one is given. Full old names use the exact and fuzzy checks.
+ */
+export function shortNameMatch(old: { first: string; last: string }, dir: { first: string; last: string }): boolean {
+  const last = norm(old.last).replace(/ /g, '');
+  if (last.length > 2) return false; // a real last name: not a short name
+  const f = norm(old.first);
+  const df = norm(dir.first);
+  if (!f || (df !== f && df.split(' ')[0] !== f)) return false;
+  return last === '' || norm(dir.last).startsWith(last);
+}

@@ -26,7 +26,20 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { connection, dgroup, importMap, placement, session, tier } from '../server/schema.ts';
 import { DEFAULT_TIERS } from '../server/data.ts';
-import { fullKey, fuzzyMatch, mapGender, mapTier, monthKeyOf, monthYear, parseCsv, pick, splitName, toCsv, toDate } from './import-lib.ts';
+import {
+  fullKey,
+  fuzzyMatch,
+  shortNameMatch,
+  mapGender,
+  mapTier,
+  monthKeyOf,
+  monthYear,
+  parseCsv,
+  pick,
+  splitName,
+  toCsv,
+  toDate,
+} from './import-lib.ts';
 
 const COLS = {
   name: ['name', 'full_name'],
@@ -209,6 +222,29 @@ try {
         idMap.people[r.old_id as string] = (r.resolved_person_id as string).trim();
       else console.warn(`resolved_person_id ${r.resolved_person_id} for old id ${r.old_id} is not a Directory person here; ignored`);
     }
+    // candidates per old person, so two old people who would link to the same Directory person both go to review
+    const taken = new Set(Object.values(idMap.people));
+    const candidatesOf = new Map<string, { kind: 'exact' | 'short' | 'fuzzy'; list: typeof directory }>();
+    const claims = new Map<string, number>();
+    for (const r of oldPeople) {
+      const oldId = String(r.id);
+      const full = String(pick(r, COLS.name) ?? '').trim();
+      if (!full || idMap.people[oldId]) continue;
+      const { first, last } = splitName(full);
+      const g = mapGender(pick(r, COLS.gender));
+      const pool = directory.filter((p) => !taken.has(p.id) && !(g && mapGender(p.gender) && mapGender(p.gender) !== g));
+      const exact = pool.filter((p) => fullKey(p.firstName, p.lastName) === fullKey(first, last));
+      const short = exact.length ? [] : pool.filter((p) => shortNameMatch({ first, last }, { first: p.firstName, last: p.lastName }));
+      const fuzzy =
+        exact.length || short.length ? [] : pool.filter((p) => fuzzyMatch({ first, last }, { first: p.firstName, last: p.lastName }));
+      const c = exact.length
+        ? { kind: 'exact' as const, list: exact }
+        : short.length
+          ? { kind: 'short' as const, list: short }
+          : { kind: 'fuzzy' as const, list: fuzzy };
+      candidatesOf.set(oldId, c);
+      if (c.list.length === 1 && c.kind !== 'fuzzy') claims.set(c.list[0]!.id, (claims.get(c.list[0]!.id) ?? 0) + 1);
+    }
     for (const r of oldPeople) {
       const oldId = String(r.id);
       const full = String(pick(r, COLS.name) ?? '').trim();
@@ -220,23 +256,24 @@ try {
       const status = oldTier === 'Invite' || oldTier === 'Intercede' || !oldTier ? 'not_attending' : 'member';
       let id = idMap.people[oldId];
       if (!id) {
-        const exact = directory.filter((p) => fullKey(p.firstName, p.lastName) === fullKey(first, last));
-        const fuzzy = exact.length ? [] : directory.filter((p) => fuzzyMatch({ first, last }, { first: p.firstName, last: p.lastName }));
-        if (exact.length > 1 || fuzzy.length > 0) {
+        const c = candidatesOf.get(oldId) ?? { kind: 'fuzzy' as const, list: [] };
+        const shared = c.list.length === 1 && (claims.get(c.list[0]!.id) ?? 0) > 1;
+        if (c.list.length > 1 || (c.kind === 'fuzzy' && c.list.length) || shared) {
           review.push({
             old_id: oldId,
             name: full,
-            reason: exact.length > 1 ? 'several Directory matches' : 'fuzzy match',
+            reason: shared ? 'several old people match this one person' : c.kind === 'fuzzy' ? 'fuzzy match' : 'several Directory matches',
             resolved_person_id: '',
-            candidates: (exact.length ? exact : fuzzy).map((p) => `${p.firstName} ${p.lastName} (${p.id})`).join('; '),
+            candidates: c.list.map((p) => `${p.firstName} ${p.lastName} (${p.id})`).join('; '),
           });
           counts.peopleReview++;
           continue;
         }
-        if (exact.length === 1) {
-          id = exact[0]!.id;
+        if (c.list.length === 1) {
+          const m = c.list[0]!;
+          id = m.id;
           counts.peopleLinked++;
-          linkedNames.push(full);
+          linkedNames.push(`${full} = ${m.firstName} ${m.lastName}`.trim());
         } else {
           const [p] = await tx.insert(person).values({ communityId, firstName: first, lastName: last, gender, status }).returning();
           id = p!.id;
@@ -250,7 +287,7 @@ try {
       const dir = directory.find((p) => p.id === id);
       if (gender && dir) {
         if (!dir.gender) await tx.update(person).set({ gender }).where(eq(person.id, id));
-        else if (dir.gender.toLowerCase() !== gender)
+        else if ((mapGender(dir.gender) ?? dir.gender.toLowerCase()) !== gender)
           review.push({
             old_id: oldId,
             name: full,
