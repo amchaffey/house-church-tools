@@ -1,5 +1,5 @@
 import { useQuery } from '@hct/kernel-sdk/client';
-import { Button, EmptyState, Input, PageHeader, Select, Tabs, TabsList, TabsTrigger } from '@hct/ui';
+import { Button, EmptyState, Input, PageHeader, Select, Tabs, TabsList, TabsTrigger, useFuzzySearch } from '@hct/ui';
 import { Inbox } from 'lucide-react';
 import { useState } from 'react';
 import { orpc } from './api.ts';
@@ -23,10 +23,16 @@ export function OutboxPage() {
         scope: v?.lead ? scope : 'mine',
         kind: kind === 'any' ? undefined : (kind as 'action'),
         status: status as 'open',
-        q: q || undefined,
       },
     }),
   );
+  const search = useFuzzySearch(list.data, {
+    fields: { title: (i) => i.title, people: (i) => i.people.map((p) => p.name).join(' ') },
+    boost: { title: 2 },
+  });
+  // Keep the server's due-date order while searching.
+  const hits = q.trim() ? new Set(search(q)) : null;
+  const items = list.data?.filter((i) => !hits || hits.has(i));
   return (
     <>
       <PageHeader title="Outbox" description="Action, communication and deferred items. Open items roll forward until done." />
@@ -77,9 +83,9 @@ export function OutboxPage() {
           </Button>
         ) : null}
       </div>
-      {list.data?.length === 0 ? <EmptyState icon={Inbox} text="Nothing here." /> : null}
+      {items?.length === 0 ? <EmptyState icon={Inbox} text="Nothing here." /> : null}
       <div className="flex flex-col gap-2">
-        {list.data?.map((i) => (
+        {items?.map((i) => (
           <ItemRowCard key={i.id} item={i} tz={tz} today={todayIn(tz)} onOpen={setSel} />
         ))}
       </div>

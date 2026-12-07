@@ -1,10 +1,10 @@
-import { Link, useCan, useQuery } from '@hct/kernel-sdk/client';
+import { Link, useCan } from '@hct/kernel-sdk/client';
 import { Badge, Button, EmptyState, Input, PageHeader, cn } from '@hct/ui';
 import { BookOpen, Globe, Plus, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { orpc } from './api.ts';
+import { useState } from 'react';
 import { shortDay } from './lib.ts';
 import { SongEditor } from './SongEditor.tsx';
+import { useSongSearch } from './songSearch.ts';
 
 const SCOPES = [
   { v: 'all', label: 'All' },
@@ -15,14 +15,10 @@ const SCOPES = [
 export function Library() {
   const { can } = useCan();
   const [q, setQ] = useState('');
-  const [debounced, setDebounced] = useState('');
   const [scope, setScope] = useState<'all' | 'ours' | 'shared'>('all');
   const [adding, setAdding] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(q), 250);
-    return () => clearTimeout(t);
-  }, [q]);
-  const list = useQuery({ ...orpc.songs.list.queryOptions({ input: { q: debounced, scope } }), placeholderData: (prev) => prev });
+  const list = useSongSearch(q, scope);
+  const songs = list.songs;
 
   return (
     <>
@@ -68,12 +64,12 @@ export function Library() {
         ))}
       </div>
       {list.isPending ? <p className="text-muted-foreground">Loading…</p> : null}
-      {list.data && list.data.length === 0 ? (
+      {songs && songs.length === 0 ? (
         <EmptyState
           icon={BookOpen}
-          text={debounced ? 'No songs match that search.' : scope === 'shared' ? 'No shared songs yet.' : 'No songs yet.'}
+          text={list.searching ? 'No songs match that search.' : scope === 'shared' ? 'No shared songs yet.' : 'No songs yet.'}
           action={
-            can('songbook.add') && !debounced ? (
+            can('songbook.add') && !list.searching ? (
               <Button onClick={() => setAdding(true)}>
                 <Plus /> Add the first song
               </Button>
@@ -81,9 +77,9 @@ export function Library() {
           }
         />
       ) : null}
-      {list.data && list.data.length > 0 ? (
+      {songs && songs.length > 0 ? (
         <ul className="divide-y overflow-hidden rounded-lg border bg-card">
-          {list.data.map((s) => (
+          {songs.map((s) => (
             <li key={s.id}>
               <Link to={`/songbook/songs/${s.id}`} className="flex min-h-[60px] items-center gap-3 px-4 py-2.5 hover:bg-muted/60">
                 <div className="min-w-0 flex-1">

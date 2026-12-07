@@ -1,4 +1,5 @@
 export * from './lib/cn.ts';
+export * from './lib/search.ts';
 export * from './lib/theme.ts';
 export * from './provider.tsx';
 export * from './components/app-top-bar.tsx';

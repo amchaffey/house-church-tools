@@ -1,4 +1,4 @@
-import MiniSearch from 'minisearch';
+import { createFuzzySearch } from '@hct/ui';
 import type { HelpIndexEntry } from './model.ts';
 
 export interface HelpHit {
@@ -7,23 +7,18 @@ export interface HelpHit {
   terms: string[];
 }
 
-/** Typo-tolerant search over already-visibility-filtered articles: prefix and fuzzy match, title boosted. */
+/** Typo-tolerant search over already-visibility-filtered articles, title boosted. Uses the shared search settings. */
 export function buildSearch(entries: HelpIndexEntry[]) {
-  const byId = new Map(entries.map((e) => [e.id, e]));
-  const mini = new MiniSearch<HelpIndexEntry & { headingText: string }>({
-    fields: ['title', 'summary', 'headingText', 'text'],
-    idField: 'id',
-    searchOptions: { boost: { title: 4, headingText: 2, summary: 1.5 }, prefix: true, fuzzy: 0.2, combineWith: 'AND' },
+  const search = createFuzzySearch(entries, {
+    fields: {
+      title: (e) => e.title,
+      summary: (e) => e.summary,
+      headingText: (e) => e.headings.join(' '),
+      text: (e) => e.text,
+    },
+    boost: { title: 4, headingText: 2, summary: 1.5 },
   });
-  mini.addAll(entries.map((e) => ({ ...e, headingText: e.headings.join(' ') })));
-  return (query: string): HelpHit[] => {
-    const q = query.trim();
-    if (!q) return [];
-    return mini.search(q).flatMap((r) => {
-      const entry = byId.get(String(r.id));
-      return entry ? [{ entry, terms: r.terms }] : [];
-    });
-  };
+  return (query: string): HelpHit[] => search(query).map((h) => ({ entry: h.item, terms: h.terms }));
 }
 
 export interface SnippetPart {

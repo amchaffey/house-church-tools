@@ -1,4 +1,4 @@
-import { Badge, Input, Popover, PopoverContent, PopoverTrigger, cn } from '@hct/ui';
+import { Badge, Input, Popover, PopoverContent, PopoverTrigger, cn, useFuzzySearch } from '@hct/ui';
 import { useQuery } from '@hct/kernel-sdk/client';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -56,8 +56,9 @@ export function PersonPicker(props: {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const current = people.data?.find((p) => p.id === props.value);
-  const matches = (people.data ?? [])
-    .filter((p) => !props.exclude?.includes(p.id) && p.status !== 'not_attending' && (!q || p.name.toLowerCase().includes(q.toLowerCase())))
+  const search = useFuzzySearch(people.data, { fields: { name: (p) => p.name } });
+  const matches = search(q)
+    .filter((p) => !props.exclude?.includes(p.id) && p.status !== 'not_attending')
     .slice(0, 8);
   return (
     <Popover open={open} onOpenChange={setOpen}>

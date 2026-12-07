@@ -53,7 +53,8 @@ export const itemApi = {
               ),
             )
             .orderBy(desc(item.createdAt))
-            .limit(300);
+            // The Outbox searches this list in the browser, so it must hold every item a search could find.
+            .limit(5000);
         }
         const views = await viewItems(context, tx, v, rows);
         return views

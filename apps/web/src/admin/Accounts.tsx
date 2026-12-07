@@ -11,6 +11,7 @@ import {
   PageHeader,
   UiLink,
   toast,
+  useFuzzySearch,
 } from '@hct/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MailPlus, MoreHorizontal, Search } from 'lucide-react';
@@ -52,7 +53,8 @@ export function Accounts() {
     },
     onError: (e) => toast(errText(e)),
   });
-  const rows = (q.data ?? []).filter((p) => !s || `${p.name} ${p.email ?? ''}`.toLowerCase().includes(s.toLowerCase()));
+  const search = useFuzzySearch(q.data, { fields: { name: (p) => p.name, email: (p) => p.email }, boost: { name: 2 } });
+  const rows = search(s);
   const pending = (q.data ?? []).filter((p) => p.status === 'not_invited' && isBulkInvitable(p)).length;
   return (
     <AdminFrame>

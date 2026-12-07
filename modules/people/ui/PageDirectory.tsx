@@ -1,5 +1,5 @@
 import { type PageItemProps, useQuery } from '@hct/kernel-sdk/client';
-import { EmptyState, Input } from '@hct/ui';
+import { EmptyState, Input, createFuzzySearch } from '@hct/ui';
 import { Mail, Phone, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { orpc } from './api.ts';
@@ -10,24 +10,35 @@ type Member = { id: string; name: string; phone: string | null; email: string | 
 export function DirectoryPage({ item, slug }: PageItemProps) {
   const q = useQuery(orpc.page.get.queryOptions({ input: { slug, itemId: item.id } }));
   const [text, setText] = useState('');
-  const needle = text.trim().toLowerCase();
   const view = q.data;
-  const homes = useMemo(() => {
-    if (!view) return [];
-    const match = (m: Member) =>
-      `${m.name} ${m.email ?? ''}`.toLowerCase().includes(needle) ||
-      (m.phone ?? '').replace(/\D/g, '').includes(needle.replace(/\D/g, '') || '\u0000');
+  const index = useMemo(() => {
+    if (!view) return null;
     const all = [
       ...view.households.map((h) => ({ id: h.id, name: h.name, address: h.address, members: h.members })),
       ...view.alone.map((p) => ({ id: p.id, name: p.name, address: null, members: [p] })),
     ];
-    if (!needle) return all;
-    return all.flatMap((h) => {
-      if (h.name.toLowerCase().includes(needle)) return [h];
-      const members = h.members.filter(match);
+    const members = all.flatMap((h) => h.members);
+    return {
+      all,
+      homes: createFuzzySearch(all, { fields: { name: (h) => h.name } }),
+      members: createFuzzySearch<Member>(members, {
+        fields: { name: (m) => m.name, email: (m) => m.email },
+        boost: { name: 2 },
+        digits: (m) => m.phone,
+      }),
+    };
+  }, [view]);
+  const homes = useMemo(() => {
+    if (!index) return [];
+    if (!text.trim()) return index.all;
+    const homeHits = new Set(index.homes(text).map((h) => h.item.id));
+    const memberHits = new Set(index.members(text).map((h) => h.item));
+    return index.all.flatMap((h) => {
+      if (homeHits.has(h.id)) return [h];
+      const members = h.members.filter((m) => memberHits.has(m));
       return members.length ? [{ ...h, members }] : [];
     });
-  }, [view, needle]);
+  }, [index, text]);
   if (q.isPending) return <div className="h-40 animate-pulse rounded-lg border bg-card" role="status" aria-label="Loading" />;
   if (q.isError) return <EmptyState text="The directory is not available right now." />;
   return (

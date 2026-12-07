@@ -40,6 +40,7 @@ import { client, orpc } from './api.ts';
 import { longDay, shortDay, useFooter } from './lib.ts';
 import { KEY_OPTIONS } from './model.ts';
 import { ShareSheet } from './ShareSheet.tsx';
+import { useSongSearch } from './songSearch.ts';
 
 /* ---------------- list ---------------- */
 
@@ -559,28 +560,20 @@ type Row = {
 
 function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; inSet: Set<string>; onAdd: (rows: Row[]) => void }) {
   const [q, setQ] = useState('');
-  const [dq, setDq] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
-  useEffect(() => {
-    const t = setTimeout(() => setDq(q), 250);
-    return () => clearTimeout(t);
-  }, [q]);
   useEffect(() => {
     if (props.open) {
       setQ('');
       setPicked([]);
     }
   }, [props.open]);
-  const list = useQuery({
-    ...orpc.songs.list.queryOptions({ input: { q: dq, scope: 'all' } }),
-    enabled: props.open,
-    placeholderData: (p) => p,
-  });
+  const list = useSongSearch(q, 'all', props.open);
 
   const add = async () => {
     const rows: Row[] = [];
     for (const id of picked) {
-      const s = list.data?.find((x) => x.id === id);
+      // Look in every song, not the current results: a pick made under an earlier search must still be added.
+      const s = list.all?.find((x) => x.id === id);
       if (!s) continue;
       const full = await client.songs.get({ id });
       rows.push({
@@ -621,7 +614,7 @@ function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; in
           />
         </div>
         <ul className="divide-y rounded-lg border">
-          {list.data?.map((s) => {
+          {list.songs?.map((s) => {
             const inSet = props.inSet.has(s.id);
             const on = picked.includes(s.id);
             return (
@@ -649,7 +642,7 @@ function AddSongs(props: { open: boolean; onOpenChange: (o: boolean) => void; in
             );
           })}
         </ul>
-        {list.data?.length === 0 ? <p className="mt-3 text-muted-foreground">No songs match.</p> : null}
+        {list.songs?.length === 0 ? <p className="mt-3 text-muted-foreground">No songs match.</p> : null}
       </SheetContent>
     </Sheet>
   );
