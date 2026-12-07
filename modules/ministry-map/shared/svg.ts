@@ -1,3 +1,4 @@
+import { curveControl, curvePath } from './curve.ts';
 import { CIRCLE, type MapLayout, NODE_W } from './layout.ts';
 
 export interface SvgLine {
@@ -57,12 +58,14 @@ export function renderMapSvg(input: SvgInput): string {
     const p = center(l.a);
     const q = center(l.b);
     if (!p || !q) continue;
+    const key = `${l.a}-${l.b}`;
+    const d = curvePath(p, q, key);
     if (l.kind === 'disciple') {
-      out.push(
-        `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="#0B4F4F" stroke-width="4" stroke-linecap="round" opacity="0.85"/>`,
-      );
-      const dx = q.x - p.x;
-      const dy = q.y - p.y;
+      out.push(`<path d="${d}" fill="none" stroke="#0B4F4F" stroke-width="4" stroke-linecap="round" opacity="0.85"/>`);
+      // arrowhead along the curve's direction where it reaches the disciple
+      const c = curveControl(p, q, key);
+      const dx = q.x - c.x;
+      const dy = q.y - c.y;
       const len = Math.hypot(dx, dy) || 1;
       const ux = dx / len;
       const uy = dy / len;
@@ -72,11 +75,9 @@ export function renderMapSvg(input: SvgInput): string {
         `<polygon points="${tx},${ty} ${tx - ux * 10 - uy * 5},${ty - uy * 10 + ux * 5} ${tx - ux * 10 + uy * 5},${ty - uy * 10 - ux * 5}" fill="#0B4F4F"/>`,
       );
     } else if (l.kind === 'connection') {
-      out.push(`<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="${TEAL}" stroke-width="2" stroke-linecap="round"/>`);
+      out.push(`<path d="${d}" fill="none" stroke="${TEAL}" stroke-width="2" stroke-linecap="round"/>`);
     } else {
-      out.push(
-        `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="${TEAL}" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round"/>`,
-      );
+      out.push(`<path d="${d}" fill="none" stroke="${TEAL}" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round"/>`);
     }
   }
   for (const [id, n] of Object.entries(layout.nodes)) {

@@ -1,7 +1,9 @@
 import {
   Background,
+  BaseEdge,
   Controls,
   type Edge,
+  type EdgeProps,
   Handle,
   MarkerType,
   type Node,
@@ -13,6 +15,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { curvePath } from '../shared/curve.ts';
 import { HEAT_HEX, heatColorFor } from '../shared/graph.ts';
 import type { MapData } from '../shared/index.ts';
 import { personName } from '../shared/index.ts';
@@ -135,6 +138,18 @@ function BoxNode({ data }: NodeProps<Node<BoxData>>) {
 }
 
 const nodeTypes = { person: PersonNode, box: BoxNode };
+
+/** Curved line like the old map's; the bow depends only on the two people, so it stays put. */
+function CurvedEdge({ source, target, sourceX, sourceY, targetX, targetY, style, markerEnd }: EdgeProps) {
+  return (
+    <BaseEdge
+      path={curvePath({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }, `${source}-${target}`)}
+      style={style}
+      markerEnd={markerEnd}
+    />
+  );
+}
+const edgeTypes = { curved: CurvedEdge };
 
 export interface CanvasProps {
   model: MapModel;
@@ -269,7 +284,7 @@ function Inner(props: CanvasProps) {
         target: l.discipleId,
         sourceHandle: 's',
         targetHandle: 't',
-        type: 'straight',
+        type: 'curved',
         style: { stroke: '#0B4F4F', strokeWidth: 4, opacity: 0.85 },
         markerEnd: { type: MarkerType.ArrowClosed, color: '#0B4F4F', width: 14, height: 14 },
         zIndex: 0,
@@ -283,7 +298,7 @@ function Inner(props: CanvasProps) {
         target: c.b,
         sourceHandle: 's',
         targetHandle: 't',
-        type: 'straight',
+        type: 'curved',
         style: { stroke: 'var(--hue-teal)', strokeWidth: 2, strokeDasharray: c.kind === 'planned' ? '6 5' : undefined },
         zIndex: 0,
       });
@@ -334,6 +349,7 @@ function Inner(props: CanvasProps) {
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodeClick={(_, n) => {
           if (n.type === 'person') props.onPersonClick(n.id);
         }}

@@ -20,7 +20,31 @@ snapshot file next to its database.
 Not migrated by default: past sessions, tier history, session edit log, action items.
 `--all-sessions` brings every session; `--action-items` turns open action items into person notes.
 
-## Steps
+## Steps (from the old app's URL: no file copying)
+
+The old app's read API is public, so the new machine can read it directly. You need `flyctl` signed in, and
+the old app running (any request wakes it).
+
+1. **Dry run** (rolls everything back; with one house church `--community` can be left out):
+
+   ```sh
+   fly ssh console -a house-church-tools -C "sh -c 'cd /app && gosu postgres env HOME=/tmp DATABASE_URL=postgres://postgres@%2Ftmp/hct bun modules/ministry-map/scripts/import-sqlite.ts --from-url https://ministry-map.fly.dev --out /tmp/mm-import'"
+   ```
+
+   It prints the session it picked, who it matched to existing people, who it would create (Member, or Not
+   attending for Invite and Intercede), and `REVIEW` lines for unclear names with candidate ids.
+   `/tmp` is cleared when the machine restarts; that's fine, since `--resolve` flags carry the choices.
+
+2. For each person to link by hand, add `--resolve <old id>=<Directory person id>` (repeatable) and dry run
+   again until the lists look right.
+
+3. **Apply**: the same command with `--apply`. Re-running is safe: it updates by old id, keeps connections
+   and descriptions in step with the old app, and replaces the imported session if the current one changed.
+
+4. Open Ministry Map and check it. The old app can be destroyed whenever you're happy
+   (`fly apps destroy ministry-map`).
+
+## Steps (from a SQLite copy)
 
 You need `flyctl` signed in to the account that owns both apps, and the new app deployed once
 (so its database and your house church exist).

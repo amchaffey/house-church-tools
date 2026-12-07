@@ -100,3 +100,18 @@ describe('hit testing and ordering', () => {
     expect(insertAt(['x', 'y', 'z'], 'x', 9)).toEqual(['y', 'z', 'x']);
   });
 });
+
+import { curveControl, curvePath } from '../shared/curve.ts';
+describe('curved lines', () => {
+  it('bows 20-44 px to one side, the same way every time for a pair', () => {
+    const p = { x: 0, y: 0 };
+    const q = { x: 100, y: 0 };
+    const c = curveControl(p, q, 'a-b');
+    expect(c.x).toBe(50);
+    expect([20, 28, 36, 44]).toContain(Math.abs(c.y));
+    expect(curveControl(p, q, 'a-b')).toEqual(c);
+    expect(curvePath(p, q, 'a-b')).toBe(`M0,0 Q50,${c.y} 100,0`);
+    const sides = new Set(['a-b', 'a-c', 'a-d', 'b-c', 'b-d', 'c-d', 'x-y', 'y-z'].map((k) => Math.sign(curveControl(p, q, k).y)));
+    expect(sides.size).toBe(2);
+  });
+});
