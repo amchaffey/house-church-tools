@@ -874,8 +874,17 @@ export const kernelRouter = {
         const r = await createCommunity(context.kernel.db, context.kernel.registry, input, {
           reservedEmails: context.kernel.reservedEmails(),
         });
-        for (const pid of r.adminPersonIds) await sendInvite(context.kernel, pid);
-        return r;
+        // The house church exists now, so a failed email must not fail the request: report it, to resend from Accounts.
+        let invitesFailed = 0;
+        for (const pid of r.adminPersonIds) {
+          try {
+            await sendInvite(context.kernel, pid);
+          } catch (e) {
+            console.error('[createCommunity] invite', pid, e);
+            invitesFailed++;
+          }
+        }
+        return { ...r, invitesFailed };
       }),
     /** Changes the address of a house church's page. Old links and printed QR codes stop working. Same checks as when adding. */
     setPageSlug: churchAdmin.input(z.object({ id: z.string(), slug: PageSlug })).handler(async ({ context, input }) => {

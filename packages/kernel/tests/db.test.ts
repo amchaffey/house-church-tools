@@ -238,7 +238,7 @@ describe.skipIf(!ready)('events', () => {
   });
 });
 
-describe.skipIf(!ready)('leaders and bulk invite', () => {
+describe.skipIf(!ready)('leaders and email lookup', () => {
   it('Leaders get core.notes.leaders at creation, and the backfill is idempotent', async () => {
     const { ensureLeaderGrants } = await import('../src/communities.ts');
     const { communityId } = await createCommunity(db, new ModuleRegistry([]), { name: 'L1' });
