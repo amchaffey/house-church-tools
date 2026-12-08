@@ -35,3 +35,21 @@ describe('review csv round trip', () => {
     ]);
   });
 });
+
+import { shortNameMatch } from '../scripts/import-lib.ts';
+describe('short old names', () => {
+  it('matches a first name, or a first name and last initial, against full Directory names', () => {
+    expect(shortNameMatch({ first: 'Kate', last: '' }, { first: 'Kate', last: 'Miller' })).toBe(true);
+    expect(shortNameMatch({ first: 'Ben', last: 'M' }, { first: 'Ben', last: 'Miller' })).toBe(true);
+    expect(shortNameMatch({ first: 'Ben', last: 'M' }, { first: 'Ben', last: 'Ross' })).toBe(false);
+    expect(shortNameMatch({ first: 'Ian', last: 'B.' }, { first: 'Ian', last: 'Brown' })).toBe(true);
+    expect(shortNameMatch({ first: 'Mary', last: '' }, { first: 'Mary Ann', last: 'Lee' })).toBe(true);
+    expect(shortNameMatch({ first: 'Kat', last: '' }, { first: 'Kate', last: 'Miller' })).toBe(false);
+    expect(shortNameMatch({ first: 'Ben', last: 'Miller' }, { first: 'Ben', last: 'Miller' })).toBe(false);
+  });
+});
+describe('short old names: surnames', () => {
+  it('treats only one letter as an initial', () => {
+    expect(shortNameMatch({ first: 'Amy', last: 'Li' }, { first: 'Amy', last: 'Lindqvist' })).toBe(false);
+  });
+});
