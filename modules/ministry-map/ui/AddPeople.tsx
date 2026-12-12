@@ -281,7 +281,7 @@ export function PersonFinder({
               className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-[15px] text-[var(--hue-teal)] hover:bg-muted"
               onClick={() => setOpen({ kind: 'new' })}
             >
-              <UserPlus className="size-4 shrink-0" /> <span className="min-w-0 truncate">Add “{term}” as a new person</span>
+              <UserPlus className="size-4 shrink-0" /> <span className="min-w-0 py-1.5">Add “{term}” as a new person</span>
             </button>
             {open?.kind === 'new' ? (
               <NewPersonForm

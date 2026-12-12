@@ -19,6 +19,7 @@ import { Plus, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { personName } from '../shared/index.ts';
 import { PersonFinder, statusLabel } from './AddPeople.tsx';
+import { TOUCH } from './format.ts';
 import { type MapModel, useMapModel } from './model.tsx';
 
 function AddDialog({ open, onClose, model }: { open: boolean; onClose: () => void; model: MapModel }) {
@@ -51,7 +52,7 @@ export function PeoplePage() {
   if (!filter.trim()) rows.sort((a, b) => personName(a).localeCompare(personName(b)));
 
   return (
-    <div className="min-w-0 flex-1 px-4 pb-10 sm:px-6 lg:pl-2">
+    <div className={`min-w-0 flex-1 px-4 pb-10 sm:px-6 lg:pl-2 ${TOUCH}`}>
       <PageHeader
         title="On the map"
         description="Everyone placed on the map. Names and contact details are edited in People."

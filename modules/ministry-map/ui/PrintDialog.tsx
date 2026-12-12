@@ -2,7 +2,7 @@ import { Button, Dialog, DialogContent, Label, toast } from '@hct/ui';
 import { Printer } from 'lucide-react';
 import { useState } from 'react';
 import type { MapData } from '../shared/index.ts';
-import { errorText } from './format.ts';
+import { errorText, TOUCH } from './format.ts';
 import { printMap } from './pdf.ts';
 import { Segmented } from './Segmented.tsx';
 
@@ -38,7 +38,7 @@ export function PrintDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title="Print the map" description="Each map prints on its own page.">
-        <div className="flex flex-col gap-4">
+        <div className={`flex flex-col gap-4 ${TOUCH}`}>
           <div>
             <Label className="mb-1 block">Map</Label>
             <Segmented

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { HEAT_COLORS, type HeatColor, type MapData, MinistryMapSettings, SIDES, type Side, personName } from '../shared/index.ts';
 import { HEAT_HEX } from '../shared/graph.ts';
 import { client, orpc } from './api.ts';
-import { errorText } from './format.ts';
+import { errorText, TOUCH } from './format.ts';
 
 function useAct() {
   const qc = useQueryClient();
@@ -352,7 +352,7 @@ export function SettingsPage() {
   const q = useQuery(orpc.map.get.queryOptions());
   if (!q.data) return <div className="p-6 text-muted-foreground">Loading…</div>;
   return (
-    <div className="min-w-0 flex-1 px-4 pb-10 sm:px-6 lg:pl-2">
+    <div className={`min-w-0 flex-1 px-4 pb-10 sm:px-6 lg:pl-2 ${TOUCH}`}>
       <PageHeader title="Settings" description="Tiers, D-Groups, and the heat colors." />
       <div className="flex max-w-3xl flex-col gap-6">
         <Tiers data={q.data} />

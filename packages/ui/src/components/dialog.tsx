@@ -25,7 +25,10 @@ export function DialogContent(props: { title: string; description?: string; chil
           <D.Description className="sr-only">{props.title}</D.Description>
         )}
         <div className="mt-4">{props.children}</div>
-        <D.Close aria-label="Close" className="absolute top-3 right-3 rounded-md p-1 hover:bg-muted">
+        <D.Close
+          aria-label="Close"
+          className="absolute top-1 right-1 flex size-11 items-center sm:top-2.5 sm:right-2.5 sm:size-8 justify-center rounded-md hover:bg-muted"
+        >
           <X className="size-4" />
         </D.Close>
       </D.Content>

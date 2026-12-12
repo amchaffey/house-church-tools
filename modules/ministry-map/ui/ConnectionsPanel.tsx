@@ -1,7 +1,7 @@
 import { personRef } from '@hct/contracts';
 import { Slot, useQuery, useQueryClient } from '@hct/kernel-sdk/client';
 import { Badge, Button, Input, Select, Textarea, toast, useFuzzySearch } from '@hct/ui';
-import { Check, Plus, Trash2, X } from 'lucide-react';
+import { ArrowUp, Check, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { overlooked } from '../shared/graph.ts';
 import { type MapData, type PersonDto, personName, sideLabel } from '../shared/index.ts';
@@ -444,22 +444,30 @@ export function ConnectionsPanel({
   selected,
   onSelect,
   onClose,
+  onBackToMap,
 }: {
   model: MapModel;
   data: MapData;
   selected: PersonDto | null;
   onSelect: (id: string) => void;
   onClose: () => void;
+  /** phones: scroll up to the map */
+  onBackToMap: () => void;
 }) {
   return (
     <div className="p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2">
         <h2 className="text-[18px] font-semibold">Connections</h2>
-        {selected ? (
-          <Button size="sm" variant="ghost" onClick={onClose}>
-            <X /> Clear
+        <div className="flex items-center gap-1">
+          <Button size="sm" variant="ghost" className="lg:hidden" onClick={onBackToMap}>
+            <ArrowUp /> Back to map
           </Button>
-        ) : null}
+          {selected ? (
+            <Button size="sm" variant="ghost" onClick={onClose}>
+              <X /> Clear
+            </Button>
+          ) : null}
+        </div>
       </div>
       <PersonFinder data={data} model={model} onSelect={onSelect} />
       <div className="mt-4">

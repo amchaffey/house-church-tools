@@ -1,10 +1,10 @@
 import { Link } from '@hct/kernel-sdk/client';
 import { Button, Switch, toast } from '@hct/ui';
-import { Printer, Redo2, Undo2 } from 'lucide-react';
+import { ChevronDown, Printer, Redo2, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { SIDES, type Side } from '../shared/index.ts';
 import { ConnectionsPanel } from './ConnectionsPanel.tsx';
-import { errorText } from './format.ts';
+import { errorText, TOUCH } from './format.ts';
 import { LineSwatch } from './LineSwatch.tsx';
 import { MapCanvas } from './MapCanvas.tsx';
 import { useMapModel } from './model.tsx';
@@ -24,7 +24,9 @@ export function MapPage() {
   const [reorder, setReorder] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [legend, setLegend] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
 
   const lines = showLines ?? data?.settings.linesDefault === 'shown';
   const selected = data?.people.find((p) => p.id === selectedId) ?? null;
@@ -43,6 +45,13 @@ export function MapPage() {
     const p = data?.people.find((x) => x.id === id);
     if (p?.side) setSide(p.side);
   };
+
+  /** Selected on the map: on a phone the panel sits below the map, so bring it into view. */
+  const pick = (id: string) => {
+    select(id);
+    if (!window.matchMedia('(min-width: 1024px)').matches) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const backToMap = () => mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   // keyboard: undo/redo everywhere except in fields; arrows in Reorder mode
   useEffect(() => {
@@ -100,26 +109,9 @@ export function MapPage() {
   return (
     <div className="flex min-w-0 flex-1 flex-col px-4 pb-4 pt-3 sm:px-6 lg:pl-2">
       {/* toolbar */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-y py-2">
+      <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 border-y py-2 ${TOUCH}`}>
         <Segmented label="Map" value={side} onChange={setSide} items={SIDES.map((s) => ({ id: s.value, label: s.label }))} />
-        <label className="flex items-center gap-2 text-[14px]">
-          <Switch checked={lines} onCheckedChange={setShowLines} aria-label="Show lines" /> Show lines
-        </label>
-        <label className="flex items-center gap-2 text-[14px]">
-          <Switch checked={reorder} onCheckedChange={setReorder} aria-label="Reorder" /> Reorder
-        </label>
-        <div className="flex items-center gap-3 text-[13px] text-muted-foreground" role="group" aria-label="Line key">
-          <span className="flex items-center gap-1.5">
-            <LineSwatch kind="disciple" /> Disciples
-          </span>
-          <span className="flex items-center gap-1.5">
-            <LineSwatch kind="connection" /> Connection
-          </span>
-          <span className="flex items-center gap-1.5">
-            <LineSwatch kind="planned" /> Planned
-          </span>
-        </div>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1 lg:order-last">
           <Button size="sm" variant="outline" onClick={() => setPrinting(true)}>
             <Printer /> Print
           </Button>
@@ -144,6 +136,40 @@ export function MapPage() {
             <Redo2 />
           </Button>
         </div>
+        <div className="flex basis-full items-center gap-4 lg:contents">
+          <label className="flex min-h-11 items-center gap-2 text-[14px] lg:min-h-0">
+            <Switch checked={lines} onCheckedChange={setShowLines} aria-label="Show lines" /> Show lines
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-[14px] lg:min-h-0">
+            <Switch checked={reorder} onCheckedChange={setReorder} aria-label="Reorder" /> Reorder
+          </label>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto sm:hidden"
+            aria-expanded={legend}
+            aria-controls="mm-legend"
+            onClick={() => setLegend((o) => !o)}
+          >
+            Key <ChevronDown className={legend ? 'rotate-180' : ''} />
+          </Button>
+        </div>
+        <div
+          id="mm-legend"
+          className={`${legend ? 'flex' : 'hidden'} basis-full flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground sm:flex sm:basis-auto`}
+          role="group"
+          aria-label="Line key"
+        >
+          <span className="flex items-center gap-1.5">
+            <LineSwatch kind="disciple" /> Disciples
+          </span>
+          <span className="flex items-center gap-1.5">
+            <LineSwatch kind="connection" /> Connection
+          </span>
+          <span className="flex items-center gap-1.5">
+            <LineSwatch kind="planned" /> Planned
+          </span>
+        </div>
       </div>
       {reorder ? (
         <p className="py-1.5 text-[13px] text-muted-foreground">Reorder: drag within a group, or select a person and use the arrow keys.</p>
@@ -151,7 +177,10 @@ export function MapPage() {
 
       {/* map + panel (the panel sits under the map on phones) */}
       <div className="mt-2 flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-        <div className="relative h-[calc(100vh-250px)] min-h-[360px] min-w-0 overflow-hidden rounded-lg border bg-card lg:flex-1">
+        <div
+          ref={mapRef}
+          className="relative h-[60dvh] min-h-[320px] min-w-0 scroll-mt-16 overflow-hidden rounded-lg border bg-card lg:h-[calc(100vh-250px)] lg:min-h-[360px] lg:flex-1"
+        >
           <MapCanvas
             model={model}
             data={data}
@@ -159,17 +188,24 @@ export function MapPage() {
             showLines={lines}
             reorder={reorder}
             selectedId={selectedId}
-            onPersonClick={select}
+            onPersonClick={pick}
             onBackgroundClick={() => setSelectedId(null)}
             onRejectDrop={(m) => toast(m)}
           />
         </div>
         <aside
           ref={panelRef}
-          className="w-full shrink-0 overflow-y-auto rounded-lg border bg-card lg:max-h-[calc(100vh-250px)] lg:w-[360px]"
+          className={`w-full shrink-0 scroll-mt-16 overflow-y-auto rounded-lg border bg-card lg:max-h-[calc(100vh-250px)] lg:w-[360px] ${TOUCH}`}
           aria-label="Connections"
         >
-          <ConnectionsPanel model={model} data={data} selected={selected} onSelect={select} onClose={() => setSelectedId(null)} />
+          <ConnectionsPanel
+            model={model}
+            data={data}
+            selected={selected}
+            onSelect={select}
+            onClose={() => setSelectedId(null)}
+            onBackToMap={backToMap}
+          />
         </aside>
       </div>
       {printing ? <PrintDialog open onOpenChange={(o) => !o && setPrinting(false)} data={data} defaultLines={lines} /> : null}
