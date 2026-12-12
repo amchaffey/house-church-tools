@@ -14,3 +14,15 @@ ALTER TABLE "ministry_map"."connection" ADD CONSTRAINT "mm_connection_pair_uq" U
 DELETE FROM "ministry_map"."import_map" WHERE "kind" IN ('sessions', 'legacy');--> statement-breakpoint
 DROP POLICY "session_community" ON "ministry_map"."session" CASCADE;--> statement-breakpoint
 DROP TABLE "ministry_map"."session" CASCADE;
+--> statement-breakpoint
+-- every D-Group is now Guys (male) or Ladies (female); fix any other saved value from its leader, else its members, else Guys
+UPDATE "ministry_map"."dgroup" SET "split_value" = lower(trim("split_value"));--> statement-breakpoint
+UPDATE "ministry_map"."dgroup" SET "split_value" = 'male' WHERE "split_value" IN ('guys', 'guy', 'men', 'man', 'm');--> statement-breakpoint
+UPDATE "ministry_map"."dgroup" SET "split_value" = 'female' WHERE "split_value" IN ('ladies', 'lady', 'women', 'woman', 'f');--> statement-breakpoint
+UPDATE "ministry_map"."dgroup" AS g SET "split_value" = coalesce(
+  (SELECT lower(p."gender") FROM "core"."person" AS p WHERE p."id" = g."leader_person_id" AND lower(p."gender") IN ('male', 'female')),
+  (SELECT lower(p."gender") FROM "ministry_map"."placement" AS pl JOIN "core"."person" AS p ON p."id" = pl."person_id"
+     WHERE pl."dgroup_id" = g."id" AND lower(p."gender") IN ('male', 'female')
+     GROUP BY lower(p."gender") ORDER BY count(*) DESC LIMIT 1),
+  'male')
+WHERE g."split_value" NOT IN ('male', 'female');

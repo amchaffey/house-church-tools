@@ -312,7 +312,16 @@ try {
     for (const g of rows(firstTable('groups', 'dgroups', 'd_groups'))) {
       const oldId = String(g.id);
       const name = String(pick(g, COLS.name) ?? 'Group');
-      const split = mapGender(pick(g, COLS.gender)) ?? '';
+      const mapped = mapGender(pick(g, COLS.gender));
+      const split = mapped ?? 'male';
+      if (!mapped)
+        review.push({
+          old_id: oldId,
+          name,
+          reason: 'group side unknown',
+          resolved_person_id: '',
+          candidates: 'Saved as Guys. Change it in Settings if it is a Ladies group.',
+        });
       let id = idMap.groups[oldId];
       if (id)
         await tx

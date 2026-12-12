@@ -268,8 +268,7 @@ export function PersonFinder({
                   person={p}
                   onCancel={() => setOpen(null)}
                   onAdd={async (tierId, dgroupId) => {
-                    await model.addToMap(p.id, tierId, dgroupId, p.name);
-                    finish(p.id);
+                    if (await model.addToMap(p.id, tierId, dgroupId, p.name)) finish(p.id);
                   }}
                 />
               ) : null}

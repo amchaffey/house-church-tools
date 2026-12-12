@@ -18,7 +18,9 @@ export interface PrintOptions {
  */
 export async function printMap(data: MapData, opts: PrintOptions) {
   // open the tab now, while the click still counts; the PDF fills it in later
-  const tab = window.open('', '_blank');
+  // phones have no built-in PDF viewer to print from: download the file there instead
+  const phone = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const tab = phone ? null : window.open('', '_blank');
   try {
     const [{ jsPDF }, { svg2pdf }] = await Promise.all([import('jspdf'), import('svg2pdf.js')]);
     const counts = heatCounts(data);
@@ -67,10 +69,12 @@ export async function printMap(data: MapData, opts: PrintOptions) {
       }
     }
     if (!doc) throw new Error('No one is on that map yet.');
-    const file = `ministry-map-${opts.sides.length === 1 ? opts.sides[0] : 'both'}${opts.lines ? '' : '-no-lines'}.pdf`;
+    const file = `ministry-map-${opts.sides.length === 1 ? (opts.sides[0] === 'male' ? 'guys' : 'ladies') : 'both'}${opts.lines ? '' : '-no-lines'}.pdf`;
     if (tab && typeof doc.autoPrint === 'function') {
       doc.autoPrint();
-      tab.location.href = URL.createObjectURL(doc.output('blob'));
+      const url = URL.createObjectURL(doc.output('blob'));
+      tab.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } else {
       tab?.close();
       doc.save(file);

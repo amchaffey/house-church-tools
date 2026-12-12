@@ -231,12 +231,13 @@ export const router = {
       .can(A)
       .input(z.object({ personId: z.string(), gender: Gender }))
       .handler(async ({ context, input }) => {
-        await assertPeople(context, [input.personId]);
+        const [p] = await assertPeople(context, [input.personId]);
+        if (sideOf(p?.gender) !== null)
+          throw new ORPCError('CONFLICT', { message: 'This person already has a gender. Change it in People.' });
         await context.directory.updatePerson(input.personId, { gender: input.gender });
       }),
   },
 
-  /** Set Guy or Lady for someone whose gender is empty, so they can be on a map. */
   /* ---------- notes (kernel notes, from the side panel) ---------- */
   notes: {
     recent: api

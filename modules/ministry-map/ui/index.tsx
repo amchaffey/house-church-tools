@@ -32,6 +32,9 @@ export default defineModuleUi({
   tile: { hue: 'teal', icon: Network, label: 'Ministry Map', Status },
   routes: [
     { path: '/', component: wrap(MapPage) },
+    // old session links (bookmarks, notes) open the live map
+    { path: '/sessions', component: wrap(MapPage) },
+    { path: '/sessions/$id', component: wrap(MapPage) },
     { path: '/people', component: wrap(PeoplePage) },
     { path: '/settings', component: wrap(SettingsPage) },
   ],

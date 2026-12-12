@@ -54,14 +54,16 @@ export function useMapModel() {
 
   /** Run a change and record it for undo. `forward` and `back` are inverse of each other. */
   const run = useCallback(
-    async (label: string, forward: Step, back: Step) => {
+    async (label: string, forward: Step, back: Step): Promise<boolean> => {
       // recorded before the call so steps stay in order; dropped if the call fails
       const cmd = stack.record({ label, run: () => exec(forward), inverse: () => exec(back) });
       bump((n) => n + 1);
       if (!(await exec(forward))) {
         stack.drop(cmd);
         bump((n) => n + 1);
+        return false;
       }
+      return true;
     },
     [exec],
   );
@@ -108,10 +110,10 @@ export function useMapModel() {
 
   const addToMap = async (personId: string, tierId: string, dgroupId: string | null, who = 'someone') => {
     const d = dataRef.current;
-    if (!d) return;
+    if (!d) return false;
     const end = d.people.filter((p) => p.tierId === tierId && (p.dgroupId ?? null) === dgroupId).length;
     const item: PlacementItem = { personId, tierId, dgroupId, sort: end };
-    await run(
+    return run(
       `add ${who} to the map`,
       { actions: [], call: () => client.placement.apply({ set: [item], remove: [] }) },
       { actions: [{ t: 'unplace', personIds: [personId] }], call: () => client.placement.apply({ set: [], remove: [personId] }) },

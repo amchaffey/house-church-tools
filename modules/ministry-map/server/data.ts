@@ -55,7 +55,13 @@ export async function loadGroups(tx: Db, communityId: string): Promise<GroupDto[
     .from(dgroup)
     .where(and(eq(dgroup.communityId, communityId), isNull(dgroup.archivedAt)))
     .orderBy(asc(dgroup.sort), asc(dgroup.name));
-  return rows.map((r) => ({ id: r.id, name: r.name, side: r.splitValue as Side, leaderPersonId: r.leaderPersonId, sort: r.sort }));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    side: sideOf(r.splitValue) ?? 'male',
+    leaderPersonId: r.leaderPersonId,
+    sort: r.sort,
+  }));
 }
 
 /** The whole live map in one call: placements, every connection of the house church, D-Groups. Archived people are left out. */
