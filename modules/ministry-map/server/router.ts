@@ -1,5 +1,5 @@
 import { ORPCError, api } from '@hct/kernel-sdk';
-import { and, asc, desc, eq, inArray, sql } from '@hct/kernel-sdk/db';
+import { and, asc, eq, inArray, sql } from '@hct/kernel-sdk/db';
 import { count } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -7,57 +7,30 @@ import {
   ConnectionRef,
   DGroupInput,
   DiscipleInput,
+  Gender,
   MinistryMapSettings,
   PlacementApply,
   TierInput,
   pair,
+  sideLabel,
+  sideOf,
 } from '../shared/index.ts';
-import {
-  assertPeople,
-  ensureTiers,
-  getSettings,
-  loadGroups,
-  loadMap,
-  loadTiers,
-  normSplit,
-  splitConflict,
-  splitValueOf,
-  toSession,
-} from './data.ts';
-import { connection, dgroup, discipleship, placement, session, tier } from './schema.ts';
+import { assertPeople, ensureTiers, loadGroups, loadMap, loadTiers, sideConflict } from './data.ts';
+import { connection, dgroup, discipleship, placement, tier } from './schema.ts';
 
 const A = 'ministry-map.access';
 const id = z.object({ id: z.string() });
-const fmtDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 export const router = {
   /* ---------- the map ---------- */
   map: {
-    get: api
-      .can(A)
-      .input(z.object({ sessionId: z.string().nullish() }).default({}))
-      .handler(async ({ context, input }) => {
-        const data = await loadMap(context, input.sessionId);
-        if (input.sessionId && !data.session) throw new ORPCError('NOT_FOUND', { message: 'Session not found' });
-        return data;
-      }),
+    get: api.can(A).handler(({ context }) => loadMap(context)),
   },
 
-  /** Dashboard tile status. */
+  /** Dashboard tile status: people on the map and connections. */
   status: api.can(A).handler(async ({ context }) => {
-    return context.tx(async (tx) => {
-      const [open] = await tx
-        .select()
-        .from(session)
-        .where(and(eq(session.communityId, context.communityId), eq(session.status, 'open')));
-      const [last] = await tx
-        .select()
-        .from(session)
-        .where(and(eq(session.communityId, context.communityId), eq(session.status, 'closed')))
-        .orderBy(desc(session.startedAt))
-        .limit(1);
-      return { open: open ? toSession(open) : null, last: last ? toSession(last) : null };
-    });
+    const data = await loadMap(context);
+    return { people: data.people.length, connections: data.connections.filter((c) => c.kind === 'connection').length };
   }),
 
   /* ---------- placements (idempotent: absolute state in, same state out) ---------- */
@@ -66,7 +39,6 @@ export const router = {
       .can(A)
       .input(PlacementApply)
       .handler(async ({ context, input }) => {
-        const settings = await getSettings(context);
         const ids = [...new Set(input.set.map((i) => i.personId))];
         const persons = new Map((await context.directory.getPeople(ids)).map((p) => [p.id, p]));
         await context.tx(async (tx) => {
@@ -81,8 +53,8 @@ export const router = {
             if (dgroupId) {
               const g = groups.get(dgroupId);
               if (!g) throw new ORPCError('BAD_REQUEST', { message: 'That D-Group no longer exists' });
-              if (g.splitValue !== splitValueOf(p, settings.split.field)) {
-                throw new ORPCError('BAD_REQUEST', { message: `${g.name} is for ${settings.split.labels[g.splitValue] ?? g.splitValue}` });
+              if (g.side !== sideOf(p.gender)) {
+                throw new ORPCError('BAD_REQUEST', { message: `${g.name} is for ${sideLabel(g.side)}` });
               }
             }
             dgroupId = dgroupId ?? null;
@@ -103,7 +75,7 @@ export const router = {
       }),
   },
 
-  /* ---------- connections (a session's lines) ---------- */
+  /* ---------- connections (the live lines) ---------- */
   connection: {
     /** Add, or change the kind of the existing pair. Safe to repeat. */
     set: api
@@ -114,23 +86,17 @@ export const router = {
         const [a, b] = pair(input.a, input.b);
         await assertPeople(context, [a, b]);
         await context.tx(async (tx) => {
-          const [s] = await tx
-            .select({ id: session.id })
-            .from(session)
-            .where(and(eq(session.id, input.sessionId), eq(session.communityId, context.communityId)));
-          if (!s) throw new ORPCError('NOT_FOUND', { message: 'Session not found' });
           await tx
             .insert(connection)
             .values({
               communityId: context.communityId,
-              sessionId: s.id,
               aId: a,
               bId: b,
               kind: input.kind,
               note: input.note ?? '',
               createdBy: context.user.personId,
             })
-            .onConflictDoUpdate({ target: [connection.sessionId, connection.aId, connection.bId], set: { kind: input.kind } });
+            .onConflictDoUpdate({ target: [connection.communityId, connection.aId, connection.bId], set: { kind: input.kind } });
         });
       }),
     remove: api
@@ -139,16 +105,7 @@ export const router = {
       .handler(async ({ context, input }) => {
         const [a, b] = pair(input.a, input.b);
         await context.tx((tx) =>
-          tx
-            .delete(connection)
-            .where(
-              and(
-                eq(connection.communityId, context.communityId),
-                eq(connection.sessionId, input.sessionId),
-                eq(connection.aId, a),
-                eq(connection.bId, b),
-              ),
-            ),
+          tx.delete(connection).where(and(eq(connection.communityId, context.communityId), eq(connection.aId, a), eq(connection.bId, b))),
         );
       }),
   },
@@ -187,78 +144,6 @@ export const router = {
                 eq(discipleship.discipleId, input.discipleId),
               ),
             ),
-        );
-      }),
-  },
-
-  /* ---------- sessions ---------- */
-  sessions: {
-    list: api.can(A).handler(async ({ context }) => {
-      return context.tx(async (tx) => {
-        const rows = await tx
-          .select({ s: session, n: count(connection.id) })
-          .from(session)
-          .leftJoin(connection, eq(connection.sessionId, session.id))
-          .where(eq(session.communityId, context.communityId))
-          .groupBy(session.id)
-          .orderBy(desc(session.startedAt));
-        return rows.map((r) => ({ ...toSession(r.s), connectionCount: r.n }));
-      });
-    }),
-    start: api
-      .can(A)
-      .input(z.object({ name: z.string().trim().max(80).optional() }).default({}))
-      .handler(async ({ context, input }) => {
-        const name = input.name || `Session, ${fmtDay(context.now())}`;
-        try {
-          return await context.tx(async (tx) => {
-            const [r] = await tx
-              .insert(session)
-              .values({
-                communityId: context.communityId,
-                name,
-                startedAt: context.now(),
-                status: 'open',
-                startedBy: context.user.personId,
-              })
-              .returning();
-            return toSession(r!);
-          });
-        } catch (e) {
-          if (String((e as { cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code) === '23505') {
-            throw new ORPCError('CONFLICT', { message: 'A session is already open. Close it before starting another.' });
-          }
-          throw e;
-        }
-      }),
-    close: api
-      .can(A)
-      .input(id)
-      .handler(async ({ context, input }) => {
-        await context.tx((tx) =>
-          tx
-            .update(session)
-            .set({ status: 'closed', closedAt: context.now() })
-            .where(and(eq(session.id, input.id), eq(session.communityId, context.communityId), eq(session.status, 'open'))),
-        );
-      }),
-    rename: api
-      .can(A)
-      .input(z.object({ id: z.string(), name: z.string().trim().min(1).max(80) }))
-      .handler(async ({ context, input }) => {
-        await context.tx((tx) =>
-          tx
-            .update(session)
-            .set({ name: input.name })
-            .where(and(eq(session.id, input.id), eq(session.communityId, context.communityId))),
-        );
-      }),
-    delete: api
-      .can(A)
-      .input(z.object({ ids: z.array(z.string()).min(1).max(200) }))
-      .handler(async ({ context, input }) => {
-        await context.tx((tx) =>
-          tx.delete(session).where(and(eq(session.communityId, context.communityId), inArray(session.id, input.ids))),
         );
       }),
   },
@@ -302,14 +187,12 @@ export const router = {
         z.object({
           firstName: z.string().trim().min(1).max(60),
           lastName: z.string().trim().max(60).default(''),
-          gender: z.string().trim().max(40).nullable().default(null),
+          gender: Gender,
           tierId: z.string(),
           dgroupId: z.string().nullable().default(null),
         }),
       )
       .handler(async ({ context, input }) => {
-        const settings = await getSettings(context);
-        const gender = input.gender ? input.gender.toLowerCase() : null;
         const [tiers, allGroups] = await context.tx(
           async (tx) => [await loadTiers(tx, context.communityId), await loadGroups(tx, context.communityId)] as const,
         );
@@ -318,14 +201,14 @@ export const router = {
         const dgroupId = tierRow.holdsGroups ? input.dgroupId : null;
         if (dgroupId) {
           const g = allGroups.find((x) => x.id === dgroupId);
-          if (!g || g.splitValue !== normSplit(settings.split.field === 'gender' ? gender : null)) {
+          if (!g || g.side !== input.gender) {
             throw new ORPCError('BAD_REQUEST', { message: 'That D-Group is for someone else. Pick another or leave it empty.' });
           }
         }
         const p = await context.directory.createPerson({
           firstName: input.firstName,
           lastName: input.lastName,
-          gender,
+          gender: input.gender,
           status: 'not_attending',
         });
         await context.tx(async (tx) => {
@@ -343,8 +226,17 @@ export const router = {
         });
         return { id: p.id };
       }),
+    /** Set Guy or Lady for someone whose gender is empty, so they show on a map. */
+    setGender: api
+      .can(A)
+      .input(z.object({ personId: z.string(), gender: Gender }))
+      .handler(async ({ context, input }) => {
+        await assertPeople(context, [input.personId]);
+        await context.directory.updatePerson(input.personId, { gender: input.gender });
+      }),
   },
 
+  /** Set Guy or Lady for someone whose gender is empty, so they can be on a map. */
   /* ---------- notes (kernel notes, from the side panel) ---------- */
   notes: {
     recent: api
@@ -357,19 +249,18 @@ export const router = {
       }),
     add: api
       .can(A)
-      .input(z.object({ personId: z.string(), body: z.string().trim().min(1).max(4000), sessionId: z.string().nullish() }))
+      .input(z.object({ personId: z.string(), body: z.string().trim().min(1).max(4000) }))
       .handler(async ({ context, input }) => {
         await assertPeople(context, [input.personId]);
         await context.notes.add({
           personId: input.personId,
           body: input.body,
           visibility: 'leaders',
-          ...(input.sessionId ? { source: { type: 'ministrymap.session', id: input.sessionId } } : {}),
         });
       }),
   },
 
-  /* ---------- settings: tiers, D-Groups, split, heat ---------- */
+  /* ---------- settings: tiers, D-Groups, heat ---------- */
   config: {
     saveSettings: api
       .can(A)
@@ -377,18 +268,7 @@ export const router = {
       .handler(async ({ context, input }) => {
         const heat = [...input.heat].sort((a, b) => a.min - b.min);
         if (heat[0]?.min !== 0) throw new ORPCError('BAD_REQUEST', { message: 'The first heat step must start at 0' });
-        const current = await getSettings(context);
-        if (input.split.field !== current.split.field) {
-          const groups = await context.tx((tx) => loadGroups(tx, context.communityId));
-          const bad = await splitConflict(context, input.split.field, groups);
-          if (bad) throw new ORPCError('CONFLICT', { message: bad });
-        }
-        const labels = Object.fromEntries(
-          Object.entries(input.split.labels)
-            .map(([k, v]) => [k.trim().toLowerCase(), v.trim()])
-            .filter(([k]) => k),
-        );
-        return context.settings.set({ ...input, heat, split: { ...input.split, labels } });
+        return context.settings.set({ ...input, heat });
       }),
     saveTier: api
       .can(A)
@@ -461,7 +341,6 @@ export const router = {
       .can(A)
       .input(DGroupInput)
       .handler(async ({ context, input }) => {
-        const splitValue = input.splitValue.trim().toLowerCase();
         if (input.leaderPersonId) await assertPeople(context, [input.leaderPersonId]);
         if (input.id) {
           const [cur] = await context.tx((tx) =>
@@ -470,10 +349,8 @@ export const router = {
               .from(dgroup)
               .where(and(eq(dgroup.id, input.id as string), eq(dgroup.communityId, context.communityId))),
           );
-          if (cur && cur.splitValue !== splitValue) {
-            const bad = await splitConflict(context, (await getSettings(context)).split.field, [
-              { id: cur.id, name: cur.name, splitValue },
-            ]);
+          if (cur && cur.splitValue !== input.side) {
+            const bad = await sideConflict(context, cur, input.side);
             if (bad) throw new ORPCError('CONFLICT', { message: bad });
           }
         }
@@ -481,7 +358,7 @@ export const router = {
           if (input.id) {
             const [r] = await tx
               .update(dgroup)
-              .set({ name: input.name, splitValue, leaderPersonId: input.leaderPersonId })
+              .set({ name: input.name, splitValue: input.side, leaderPersonId: input.leaderPersonId })
               .where(and(eq(dgroup.id, input.id), eq(dgroup.communityId, context.communityId)))
               .returning();
             if (!r) throw new ORPCError('NOT_FOUND', { message: 'D-Group not found' });
@@ -496,7 +373,7 @@ export const router = {
             .values({
               communityId: context.communityId,
               name: input.name,
-              splitValue,
+              splitValue: input.side,
               leaderPersonId: input.leaderPersonId,
               sort: (m?.n ?? -1) + 1,
             })

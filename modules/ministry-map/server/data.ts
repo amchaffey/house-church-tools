@@ -1,16 +1,17 @@
-import type { Db, ModuleContext, Person } from '@hct/kernel-sdk';
+import type { Db, ModuleContext } from '@hct/kernel-sdk';
 import { ORPCError } from '@hct/kernel-sdk';
 import { and, asc, eq, inArray, isNull } from '@hct/kernel-sdk/db';
 import {
   MinistryMapSettings,
+  type Side,
+  sideOf,
   type ConnectionDto,
   type GroupDto,
   type MapData,
   type PersonDto,
-  type SessionDto,
   type TierDto,
 } from '../shared/index.ts';
-import { connection, dgroup, discipleship, placement, session, tier } from './schema.ts';
+import { connection, dgroup, discipleship, placement, tier } from './schema.ts';
 
 export const DEFAULT_TIERS = [
   { name: 'D-Group', description: 'Meeting in a discipleship group', holdsGroups: true, overlooked: true },
@@ -19,16 +20,6 @@ export const DEFAULT_TIERS = [
   { name: 'Invite', description: 'Invited, coming sometimes', holdsGroups: false, overlooked: true },
   { name: 'Intercede', description: 'We pray for them', holdsGroups: false, overlooked: false },
 ];
-
-export const normSplit = (v: unknown): string | null => {
-  if (v === null || v === undefined) return null;
-  const s = String(v).trim().toLowerCase();
-  return s === '' ? null : s;
-};
-
-export function splitValueOf(p: Pick<Person, 'gender' | 'custom'>, field: string): string | null {
-  return normSplit(field === 'gender' ? p.gender : p.custom?.[field]);
-}
 
 export async function getSettings(ctx: ModuleContext): Promise<MinistryMapSettings> {
   return MinistryMapSettings.parse(await ctx.settings.get());
@@ -45,14 +36,6 @@ export async function ensureTiers(ctx: ModuleContext) {
       .onConflictDoNothing();
   });
 }
-
-export const toSession = (r: typeof session.$inferSelect): SessionDto => ({
-  id: r.id,
-  name: r.name,
-  status: r.status,
-  startedAt: r.startedAt,
-  closedAt: r.closedAt,
-});
 
 export async function loadTiers(tx: Db, communityId: string): Promise<TierDto[]> {
   const rows = await tx.select().from(tier).where(eq(tier.communityId, communityId)).orderBy(asc(tier.sort), asc(tier.name));
@@ -72,34 +55,22 @@ export async function loadGroups(tx: Db, communityId: string): Promise<GroupDto[
     .from(dgroup)
     .where(and(eq(dgroup.communityId, communityId), isNull(dgroup.archivedAt)))
     .orderBy(asc(dgroup.sort), asc(dgroup.name));
-  return rows.map((r) => ({ id: r.id, name: r.name, splitValue: r.splitValue, leaderPersonId: r.leaderPersonId, sort: r.sort }));
+  return rows.map((r) => ({ id: r.id, name: r.name, side: r.splitValue as Side, leaderPersonId: r.leaderPersonId, sort: r.sort }));
 }
 
-/** The whole map for one session (or none), in one call. Archived people are left out. */
-export async function loadMap(ctx: ModuleContext, sessionId?: string | null): Promise<MapData> {
+/** The whole live map in one call: placements, every connection of the house church, D-Groups. Archived people are left out. */
+export async function loadMap(ctx: ModuleContext): Promise<MapData> {
   await ensureTiers(ctx);
   const settings = await getSettings(ctx);
   const base = await ctx.tx(async (tx) => {
-    const [open] = await tx
-      .select()
-      .from(session)
-      .where(and(eq(session.communityId, ctx.communityId), eq(session.status, 'open')));
-    let current = open;
-    if (sessionId) {
-      const [s] = await tx
-        .select()
-        .from(session)
-        .where(and(eq(session.communityId, ctx.communityId), eq(session.id, sessionId)));
-      current = s;
-    }
     const [tiers, groups, places, manual, conns] = await Promise.all([
       loadTiers(tx, ctx.communityId),
       loadGroups(tx, ctx.communityId),
       tx.select().from(placement).where(eq(placement.communityId, ctx.communityId)),
       tx.select().from(discipleship).where(eq(discipleship.communityId, ctx.communityId)),
-      current ? tx.select().from(connection).where(eq(connection.sessionId, current.id)) : Promise.resolve([]),
+      tx.select().from(connection).where(eq(connection.communityId, ctx.communityId)),
     ]);
-    return { open, current, tiers, groups, places, manual, conns };
+    return { tiers, groups, places, manual, conns };
   });
   const persons = await ctx.directory.getPeople(base.places.map((p) => p.personId));
   const live = new Map(persons.filter((p) => !p.archivedAt).map((p) => [p.id, p]));
@@ -112,7 +83,7 @@ export async function loadMap(ctx: ModuleContext, sessionId?: string | null): Pr
       firstName: p.firstName,
       lastName: p.lastName,
       gender: p.gender,
-      splitValue: splitValueOf(p, settings.split.field),
+      side: sideOf(p.gender),
       status: p.status,
       tierId: pl.tierId,
       dgroupId: pl.dgroupId,
@@ -123,8 +94,6 @@ export async function loadMap(ctx: ModuleContext, sessionId?: string | null): Pr
     .filter((c) => live.has(c.aId) && live.has(c.bId))
     .map((c) => ({ a: c.aId, b: c.bId, kind: c.kind, note: c.note }));
   return {
-    session: base.current ? toSession(base.current) : null,
-    openSession: base.open ? toSession(base.open) : null,
     tiers: base.tiers,
     groups: base.groups,
     people,
@@ -146,34 +115,18 @@ export async function assertPeople(ctx: ModuleContext, ids: string[]) {
   return found;
 }
 
-/** A message when some member of these groups would not match the group's split value under `field`; else null. */
-export async function splitConflict(
-  ctx: ModuleContext,
-  field: string,
-  groups: { id: string; name: string; splitValue: string }[],
-): Promise<string | null> {
-  if (!groups.length) return null;
+/** A message when some member of this group is not on `side`; else null. Used before changing a group's side. */
+export async function sideConflict(ctx: ModuleContext, group: { id: string; name: string }, side: Side): Promise<string | null> {
   const places = await ctx.tx((tx) =>
     tx
-      .select({ personId: placement.personId, dgroupId: placement.dgroupId })
+      .select({ personId: placement.personId })
       .from(placement)
-      .where(
-        and(
-          eq(placement.communityId, ctx.communityId),
-          inArray(
-            placement.dgroupId,
-            groups.map((g) => g.id),
-          ),
-        ),
-      ),
+      .where(and(eq(placement.communityId, ctx.communityId), eq(placement.dgroupId, group.id))),
   );
   if (!places.length) return null;
-  const people = new Map((await ctx.directory.getPeople(places.map((p) => p.personId))).map((p) => [p.id, p]));
-  for (const pl of places) {
-    const g = groups.find((x) => x.id === pl.dgroupId);
-    const p = people.get(pl.personId);
-    if (g && p && !p.archivedAt && splitValueOf(p, field) !== g.splitValue) {
-      return `${p.firstName} ${p.lastName} is in ${g.name} but does not match its split. Move them out first.`;
+  for (const p of await ctx.directory.getPeople(places.map((x) => x.personId))) {
+    if (!p.archivedAt && sideOf(p.gender) !== side) {
+      return `${p.firstName} ${p.lastName} is in ${group.name} but is not on that side. Move them out first.`;
     }
   }
   return null;

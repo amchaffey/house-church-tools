@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fuzzyMatch, mapGender, mapTier, monthKeyOf, norm, splitName, toCsv } from '../scripts/import-lib.ts';
+import { fuzzyMatch, mapGender, mapTier, norm, splitName, toCsv } from '../scripts/import-lib.ts';
 
 describe('import helpers', () => {
   it('splits names on the last space and normalises', () => {
@@ -7,14 +7,12 @@ describe('import helpers', () => {
     expect(splitName('Cher')).toEqual({ first: 'Cher', last: '' });
     expect(norm('  José  O’Neil ')).toBe('jose o neil');
   });
-  it('maps genders, tiers and month keys', () => {
+  it('maps genders and tiers', () => {
     expect(mapGender('Guys')).toBe('male');
     expect(mapGender('ladies')).toBe('female');
     expect(mapGender('x')).toBeNull();
     expect(mapTier('dgroup')).toBe('D-Group');
     expect(mapTier('Intercede')).toBe('Intercede');
-    expect(monthKeyOf('2026-03', null)).toBe('2026-03');
-    expect(monthKeyOf(null, '2026-03-14 10:00:00')).toBe('2026-03');
   });
   it('flags fuzzy hits and quotes CSV', () => {
     expect(fuzzyMatch({ first: 'Jonathan', last: 'Lee' }, { first: 'Jon', last: 'Lee' })).toBe(true);

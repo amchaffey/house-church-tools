@@ -3,6 +3,8 @@
  * and the PDF (SVG), so what you see is what you print.
  */
 
+import type { MapData, Side } from './index.ts';
+
 export const NODE_W = 88;
 export const NODE_H = 66;
 export const CIRCLE = 34;
@@ -22,8 +24,8 @@ export interface LayoutPerson {
   tierId: string;
   dgroupId: string | null;
   sort: number;
-  /** value of the split field, null when the person has none */
-  split: string | null;
+  /** Guys or Ladies; null when gender is not set (never drawn) */
+  side: string | null;
   name?: string;
 }
 export interface LayoutTier {
@@ -35,7 +37,7 @@ export interface LayoutTier {
 export interface LayoutGroup {
   id: string;
   name: string;
-  split: string;
+  side: string;
   sort: number;
 }
 export interface Rect {
@@ -91,20 +93,20 @@ function cellPos(c: { x: number; y: number; cols: number; kind: Container['kind'
 }
 
 /**
- * @param split a split value, or `'all'` for everyone
+ * @param side the side to draw: people and D-Groups of that side only
  * @param width map width in layout units
  */
 export function layoutMap(
   people: LayoutPerson[],
   tiers: LayoutTier[],
   groups: LayoutGroup[],
-  split: string,
+  side: string,
   width: number,
   opts: LayoutOptions = {},
 ): MapLayout {
   const w = Math.max(width, CELL_W + 2 * PAD);
-  const visible = people.filter((p) => split === 'all' || p.split === split);
-  const visGroups = groups.filter((g) => split === 'all' || g.split === split).sort(bySort);
+  const visible = people.filter((p) => p.side === side);
+  const visGroups = groups.filter((g) => g.side === side).sort(bySort);
   const bands: BandRect[] = [];
   const containers: Container[] = [];
   const nodes: MapLayout['nodes'] = {};
@@ -234,4 +236,21 @@ export function neighbourIndex(c: Container, index: number, dir: 'left' | 'right
   const n = c.ids.length;
   const next = dir === 'left' ? index - 1 : dir === 'right' ? index + 1 : dir === 'up' ? index - c.cols : index + c.cols;
   return Math.max(0, Math.min(n - 1, next));
+}
+
+/** The layout of one side of a map, from the map data. */
+export function layoutSide(
+  data: Pick<MapData, 'people' | 'tiers' | 'groups'>,
+  side: Side,
+  width: number,
+  opts: LayoutOptions = {},
+): MapLayout {
+  return layoutMap(
+    data.people.map((p) => ({ id: p.id, tierId: p.tierId, dgroupId: p.dgroupId, sort: p.sort, side: p.side })),
+    data.tiers,
+    data.groups.map((g) => ({ id: g.id, name: g.name, side: g.side, sort: g.sort })),
+    side,
+    width,
+    opts,
+  );
 }

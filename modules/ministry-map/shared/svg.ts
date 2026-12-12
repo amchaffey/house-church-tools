@@ -1,4 +1,5 @@
 import { curveControl, curvePath } from './curve.ts';
+import { textOn } from './graph.ts';
 import { CIRCLE, type MapLayout, NODE_W } from './layout.ts';
 
 export interface SvgLine {
@@ -9,6 +10,8 @@ export interface SvgLine {
 export interface SvgInput {
   layout: MapLayout;
   names: Record<string, string>;
+  /** letters inside each circle */
+  initials: Record<string, string>;
   /** hex fill per person id */
   fills: Record<string, string>;
   lines: SvgLine[];
@@ -21,9 +24,9 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 export const SVG_HEAD = 46;
 const TEAL = '#137A7A';
 
-/** The map as a standalone SVG string (light theme, print-friendly). Used by the PDF export. */
+/** The map as a standalone SVG string (light theme, print-friendly). Used by Print. */
 export function renderMapSvg(input: SvgInput): string {
-  const { layout, names, fills, lines } = input;
+  const { layout, names, initials, fills, lines } = input;
   const W = layout.width;
   const H = layout.height + SVG_HEAD;
   const center = (id: string) => {
@@ -83,7 +86,11 @@ export function renderMapSvg(input: SvgInput): string {
   for (const [id, n] of Object.entries(layout.nodes)) {
     const c = center(id);
     if (!c) continue;
-    out.push(`<circle cx="${c.x}" cy="${c.y}" r="${CIRCLE / 2}" fill="${fills[id] ?? '#C4C4CA'}" stroke="#FFFFFF" stroke-width="2"/>`);
+    const fill = fills[id] ?? '#C4C4CA';
+    out.push(`<circle cx="${c.x}" cy="${c.y}" r="${CIRCLE / 2}" fill="${fill}" stroke="#FFFFFF" stroke-width="2"/>`);
+    out.push(
+      `<text x="${c.x}" y="${c.y + 4}" font-size="12" font-weight="bold" text-anchor="middle" fill="${textOn(fill)}">${esc(initials[id] ?? '')}</text>`,
+    );
     out.push(
       `<text x="${c.x}" y="${n.y + SVG_HEAD + CIRCLE + 16}" font-size="10" text-anchor="middle" fill="#18181B">${esc(clip(names[id] ?? '', 16))}</text>`,
     );

@@ -58,8 +58,7 @@ export function meetingEvent(m: MeetingSummary, fragments: Fragment[], s: Calend
   return {
     title: s.titleRule === 'meeting' && m.title ? m.title : s.title,
     location: m.location,
-    description:
-      [describe(fragments, s.fragments, appUrl), pageUrl ? `Landing page: ${pageUrl}` : ''].filter(Boolean).join('\n\n') || null,
+    description: [describe(fragments, s.fragments, appUrl), pageUrl ? `Landing page: ${pageUrl}` : ''].filter(Boolean).join('\n\n') || null,
   };
 }
 

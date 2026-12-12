@@ -1,5 +1,5 @@
 /**
- * Undo/redo for one tab and one session. Each entry has a label and two idempotent async functions.
+ * Undo/redo for one tab. Each entry has a label and two idempotent async functions.
  * A new change clears redo. At most `limit` (100) steps are kept.
  */
 export interface Command {

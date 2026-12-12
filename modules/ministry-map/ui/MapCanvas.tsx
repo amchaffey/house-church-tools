@@ -16,9 +16,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { curvePath } from '../shared/curve.ts';
-import { HEAT_HEX, heatColorFor } from '../shared/graph.ts';
-import type { MapData } from '../shared/index.ts';
-import { personName } from '../shared/index.ts';
+import { HEAT_HEX, heatColorFor, textOn } from '../shared/graph.ts';
+import { type MapData, type Side, initialsOf, personName, sideLabel } from '../shared/index.ts';
 import {
   CIRCLE,
   type Container,
@@ -29,19 +28,19 @@ import {
   hitTest,
   insertAt,
   insertIndex,
-  layoutMap,
+  layoutSide,
 } from '../shared/layout.ts';
 import type { MapModel } from './model.tsx';
 
-export type Mode = 'select' | 'disciple' | 'connection' | 'planned';
-
 interface PersonData extends Record<string, unknown> {
   name: string;
+  initials: string;
   fill: string;
   fillDark: string;
   count: number;
   selected: boolean;
-  pending: boolean;
+  /** connected to the selected person */
+  linked: boolean;
   dim: boolean;
 }
 interface BoxData extends Record<string, unknown> {
@@ -54,24 +53,26 @@ interface BoxData extends Record<string, unknown> {
 
 function PersonNode({ data }: NodeProps<Node<PersonData>>) {
   const hex = typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? data.fillDark : data.fill;
+  const outline = data.selected ? '3px solid var(--hue-teal)' : data.linked ? '2px solid var(--hue-teal)' : 'none';
   return (
     <div
       className="flex flex-col items-center"
-      style={{ width: NODE_W, height: NODE_H, opacity: data.dim ? 0.45 : 1 }}
+      style={{ width: NODE_W, height: NODE_H, opacity: data.dim ? 0.35 : 1 }}
       title={`${data.name}, ${data.count} ${data.count === 1 ? 'link' : 'links'}`}
     >
       <div
-        className="flex items-center justify-center rounded-full border-2 border-white text-[12px] font-semibold text-white shadow-sm"
+        className="flex items-center justify-center rounded-full border-2 border-white text-[12px] font-semibold shadow-sm"
         style={{
           width: CIRCLE,
           height: CIRCLE,
           marginTop: 2,
           background: hex,
-          outline: data.selected ? '3px solid var(--hue-teal)' : data.pending ? '3px dashed var(--hue-teal)' : 'none',
+          color: textOn(hex),
+          outline,
           outlineOffset: 2,
         }}
       >
-        {data.count}
+        {data.initials}
       </div>
       <div className="mt-1 max-w-full truncate px-0.5 text-center text-[12px] leading-4 text-foreground">{data.name}</div>
       <Handle
@@ -154,12 +155,10 @@ const edgeTypes = { curved: CurvedEdge };
 export interface CanvasProps {
   model: MapModel;
   data: MapData;
-  split: string;
-  mode: Mode;
+  side: Side;
   showLines: boolean;
   reorder: boolean;
   selectedId: string | null;
-  pendingId: string | null;
   onPersonClick: (id: string) => void;
   onBackgroundClick: () => void;
   onRejectDrop: (message: string) => void;
@@ -184,7 +183,7 @@ function useCanDrag() {
 
 function Inner(props: CanvasProps) {
   const canDrag = useCanDrag();
-  const { model, data, split } = props;
+  const { model, data, side } = props;
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [tick, setTick] = useState(0);
@@ -200,16 +199,8 @@ function Inner(props: CanvasProps) {
   }, []);
 
   const layout: MapLayout = useMemo(
-    () =>
-      layoutMap(
-        data.people.map((p) => ({ id: p.id, tierId: p.tierId, dgroupId: p.dgroupId, sort: p.sort, split: p.splitValue })),
-        data.tiers,
-        data.groups.map((g) => ({ id: g.id, name: g.name, split: g.splitValue, sort: g.sort })),
-        split,
-        width,
-        { showEmptyUnassigned: true },
-      ),
-    [data.people, data.tiers, data.groups, split, width],
+    () => layoutSide(data, side, width, { showEmptyUnassigned: true }),
+    [data.people, data.tiers, data.groups, side, width],
   );
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -245,6 +236,18 @@ function Inner(props: CanvasProps) {
       });
     }
     const byId = new Map(data.people.map((p) => [p.id, p]));
+    const sel = props.selectedId;
+    const linked = new Set<string>();
+    if (sel) {
+      for (const l of model.links) {
+        if (l.makerId === sel) linked.add(l.discipleId);
+        if (l.discipleId === sel) linked.add(l.makerId);
+      }
+      for (const c of data.connections) {
+        if (c.a === sel) linked.add(c.b);
+        if (c.b === sel) linked.add(c.a);
+      }
+    }
     for (const [id, n] of Object.entries(layout.nodes)) {
       const p = byId.get(id);
       if (!p) continue;
@@ -256,12 +259,13 @@ function Inner(props: CanvasProps) {
         position: { x: n.x, y: n.y },
         data: {
           name: personName(p),
+          initials: initialsOf(p),
           fill: color.light,
           fillDark: color.dark,
           count,
           selected: props.selectedId === id,
-          pending: props.pendingId === id,
-          dim: false,
+          linked: linked.has(id),
+          dim: !!sel && sel !== id && !linked.has(id),
         } satisfies PersonData,
         draggable: canDrag,
         width: NODE_W,
@@ -269,15 +273,19 @@ function Inner(props: CanvasProps) {
       });
     }
     return out;
-  }, [layout, data.people, data.settings.heat, model.counts, props.selectedId, props.pendingId, tick, canDrag]);
+  }, [layout, data.people, data.connections, data.settings.heat, model.counts, model.links, props.selectedId, tick, canDrag]);
 
+  // Lines: with someone selected only their lines show (or, with Show lines on, all lines with theirs stronger).
+  // Only lines with both ends on this side are drawn.
   const edges = useMemo(() => {
     const out: Edge[] = [];
     const placed = layout.nodes;
-    const show = (a: string, b: string) =>
-      props.showLines || (props.selectedId !== null && (a === props.selectedId || b === props.selectedId));
+    const sel = props.selectedId;
+    const mine = (a: string, b: string) => sel !== null && (a === sel || b === sel);
+    const show = (a: string, b: string) => placed[a] && placed[b] && (props.showLines || mine(a, b));
+    const faded = (a: string, b: string) => (sel !== null && props.showLines && !mine(a, b) ? 0.2 : 1);
     for (const l of model.links) {
-      if (!placed[l.makerId] || !placed[l.discipleId] || !show(l.makerId, l.discipleId)) continue;
+      if (!show(l.makerId, l.discipleId)) continue;
       out.push({
         id: `d:${l.makerId}>${l.discipleId}`,
         source: l.makerId,
@@ -285,13 +293,13 @@ function Inner(props: CanvasProps) {
         sourceHandle: 's',
         targetHandle: 't',
         type: 'curved',
-        style: { stroke: '#0B4F4F', strokeWidth: 4, opacity: 0.85 },
+        style: { stroke: '#0B4F4F', strokeWidth: 4, opacity: 0.85 * faded(l.makerId, l.discipleId) },
         markerEnd: { type: MarkerType.ArrowClosed, color: '#0B4F4F', width: 14, height: 14 },
         zIndex: 0,
       });
     }
     for (const c of data.connections) {
-      if (!placed[c.a] || !placed[c.b] || !show(c.a, c.b)) continue;
+      if (!show(c.a, c.b)) continue;
       out.push({
         id: `${c.kind}:${c.a}-${c.b}`,
         source: c.a,
@@ -299,18 +307,23 @@ function Inner(props: CanvasProps) {
         sourceHandle: 's',
         targetHandle: 't',
         type: 'curved',
-        style: { stroke: 'var(--hue-teal)', strokeWidth: 2, strokeDasharray: c.kind === 'planned' ? '6 5' : undefined },
+        style: {
+          stroke: 'var(--hue-teal)',
+          strokeWidth: 2,
+          strokeDasharray: c.kind === 'planned' ? '6 5' : undefined,
+          opacity: faded(c.a, c.b),
+        },
         zIndex: 0,
       });
     }
     return out;
   }, [layout.nodes, model.links, data.connections, props.showLines, props.selectedId]);
 
-  // fit the map to the screen when the split or the map width changes
+  // fit the map to the screen when the side or the map width changes
   useEffect(() => {
     const t = setTimeout(() => rf.fitView({ padding: 0.04, minZoom: 0.3, maxZoom: 1, duration: 200 }), 60);
     return () => clearTimeout(t);
-  }, [split, width, rf]);
+  }, [side, width, rf]);
 
   const onDragStop = useCallback(
     (_: unknown, node: Node) => {
@@ -329,9 +342,8 @@ function Inner(props: CanvasProps) {
       const person = data.people.find((p) => p.id === id);
       if (target.dgroupId) {
         const g = data.groups.find((x) => x.id === target.dgroupId);
-        if (g && g.splitValue !== person?.splitValue) {
-          const label = data.settings.split.labels[g.splitValue] ?? g.splitValue;
-          props.onRejectDrop(`${g.name} is for ${label}`);
+        if (g && g.side !== person?.side) {
+          props.onRejectDrop(`${g.name} is for ${sideLabel(g.side)}`);
           return;
         }
       }
@@ -340,7 +352,7 @@ function Inner(props: CanvasProps) {
       const beforeId = order[order.indexOf(id) + 1] ?? null;
       void model.movePerson(id, { tierId: target.tierId, dgroupId: target.dgroupId, beforeId });
     },
-    [data.people, data.groups, data.settings.split.labels, model, props.reorder, props],
+    [data.people, data.groups, model, props.reorder, props],
   );
 
   return (

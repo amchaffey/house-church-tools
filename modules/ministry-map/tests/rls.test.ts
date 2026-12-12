@@ -57,7 +57,7 @@ describe.skipIf(!url)('as the plain app role (row level security applies)', () =
       await expect(
         call(
           router.people.create,
-          { firstName: 'X', lastName: 'Y', gender: null, tierId: tiersB[0]!.id, dgroupId: null },
+          { firstName: 'X', lastName: 'Y', gender: 'male', tierId: tiersB[0]!.id, dgroupId: null },
           { context: ctx },
         ),
       ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
@@ -65,14 +65,14 @@ describe.skipIf(!url)('as the plain app role (row level security applies)', () =
         code: 'BAD_REQUEST',
       });
       await expect(
-        call(router.config.saveGroup, { name: 'G', splitValue: 'male', leaderPersonId: B.people[0]!.id }, { context: ctx }),
+        call(router.config.saveGroup, { name: 'G', side: 'male', leaderPersonId: B.people[0]!.id }, { context: ctx }),
       ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
       await expect(call(router.notes.add, { personId: B.people[0]!.id, body: 'hi' }, { context: ctx })).rejects.toMatchObject({
         code: 'BAD_REQUEST',
       });
 
       // groups: create, place Al and Bo?  Bo is female, so a male group refuses her; Al fits.
-      const gid = await call(router.config.saveGroup, { name: 'Men', splitValue: 'male', leaderPersonId: al!.id }, { context: ctx });
+      const gid = await call(router.config.saveGroup, { name: 'Men', side: 'male', leaderPersonId: al!.id }, { context: ctx });
       const dg = tiersA.find((x) => x.name === 'D-Group')!;
       const inv = tiersA.find((x) => x.name === 'Invest')!;
       await expect(
@@ -90,9 +90,9 @@ describe.skipIf(!url)('as the plain app role (row level security applies)', () =
         { context: ctx },
       );
 
-      // changing the split of a group with members of the other split is refused
+      // changing the side of a group with members of the other split is refused
       await expect(
-        call(router.config.saveGroup, { id: gid, name: 'Men', splitValue: 'female', leaderPersonId: al!.id }, { context: ctx }),
+        call(router.config.saveGroup, { id: gid, name: 'Men', side: 'female', leaderPersonId: al!.id }, { context: ctx }),
       ).rejects.toMatchObject({ code: 'CONFLICT' });
 
       // disciples: the group leader's disciples are Cy (via dgroup) plus a manual one; removing someone from the map hides their link

@@ -14,15 +14,23 @@ export const DEFAULT_HEAT: { min: number; color: HeatColor }[] = [
   { min: 5, color: 'red' },
 ];
 
+/** The map always has two sides, set by gender. Nothing else. */
+export const SIDES = [
+  { value: 'male', label: 'Guys' },
+  { value: 'female', label: 'Ladies' },
+] as const;
+export type Side = (typeof SIDES)[number]['value'];
+export const Gender = z.enum(['male', 'female']);
+
+export const isSide = (v: unknown): v is Side => v === 'male' || v === 'female';
+/** A person's side from their Directory gender (any case); null when it is not set to male or female. */
+export const sideOf = (gender: string | null | undefined): Side | null => {
+  const g = (gender ?? '').trim().toLowerCase();
+  return isSide(g) ? g : null;
+};
+export const sideLabel = (side: string) => SIDES.find((s) => s.value === side)?.label ?? side;
+
 export const MinistryMapSettings = z.object({
-  split: z
-    .object({
-      /** `gender`, or the key of a custom Directory field */
-      field: z.string().default('gender'),
-      /** split value (as stored in the Directory) -> label shown on the map */
-      labels: z.record(z.string(), z.string()).default({ male: 'Guys', female: 'Ladies' }),
-    })
-    .default({ field: 'gender', labels: { male: 'Guys', female: 'Ladies' } }),
   heat: z
     .array(z.object({ min: z.number().int().min(0), color: z.enum(HEAT_COLORS) }))
     .min(1)
@@ -53,13 +61,12 @@ export const PlacementApply = z.object({
 export type PlacementApply = z.infer<typeof PlacementApply>;
 
 export const ConnectionInput = z.object({
-  sessionId: z.string(),
   a: z.string(),
   b: z.string(),
   kind: Kind,
   note: z.string().max(500).optional(),
 });
-export const ConnectionRef = z.object({ sessionId: z.string(), a: z.string(), b: z.string() });
+export const ConnectionRef = z.object({ a: z.string(), b: z.string() });
 export const DiscipleInput = z.object({ makerId: z.string(), discipleId: z.string() });
 
 export const TierInput = z.object({
@@ -72,7 +79,7 @@ export const TierInput = z.object({
 export const DGroupInput = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(1).max(60),
-  splitValue: z.string().max(60),
+  side: Gender,
   leaderPersonId: z.string().nullable().default(null),
 });
 
@@ -87,7 +94,7 @@ export interface TierDto {
 export interface GroupDto {
   id: string;
   name: string;
-  splitValue: string;
+  side: Side;
   leaderPersonId: string | null;
   sort: number;
 }
@@ -96,8 +103,8 @@ export interface PersonDto {
   firstName: string;
   lastName: string;
   gender: string | null;
-  /** value of the configured split field */
-  splitValue: string | null;
+  /** Guys or Ladies, from gender; null when gender is not set (they are not on either map) */
+  side: Side | null;
   status: string;
   tierId: string;
   dgroupId: string | null;
@@ -109,21 +116,11 @@ export interface ConnectionDto {
   kind: Kind;
   note: string;
 }
-export interface SessionDto {
-  id: string;
-  name: string;
-  status: 'open' | 'closed';
-  startedAt: Date;
-  closedAt: Date | null;
-  connectionCount?: number;
-}
 export interface DiscipleDto {
   makerId: string;
   discipleId: string;
 }
 export interface MapData {
-  session: SessionDto | null;
-  openSession: SessionDto | null;
   tiers: TierDto[];
   groups: GroupDto[];
   people: PersonDto[];
@@ -138,3 +135,10 @@ export const personName = (p: { firstName: string; lastName: string }) => `${p.f
 /** a_id < b_id, the stored order of a pair */
 export const pair = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
 export const pairKey = (x: string, y: string) => pair(x, y).join('|');
+
+/** Letters shown in a person's circle: first letter of the first name and of the last name, uppercase. */
+export const initialsOf = (p: { firstName: string; lastName: string }) =>
+  [p.firstName, p.lastName]
+    .map((n) => n.trim().charAt(0).toUpperCase())
+    .join('')
+    .slice(0, 2);
