@@ -17,6 +17,8 @@ D-Groups sit side by side in one row at the top, with **Unassigned** last. If th
 
 ## See someone's connections
 
+The map opens with you selected, on your map, so you see your own connections first. Select **Clear** to see everyone.
+
 1. Select a person on the map, or search for them in the **Connections** panel.
 2. The map shows only their lines. People they are not connected to fade back.
 3. The panel lists their connections by type: **Disciples them**, **Their disciples**, **Connections**, and **Planned**.

@@ -1,4 +1,4 @@
-import { Link } from '@hct/kernel-sdk/client';
+import { Link, useMe } from '@hct/kernel-sdk/client';
 import { Button, Switch, toast } from '@hct/ui';
 import { ChevronDown, Printer, Redo2, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -38,6 +38,18 @@ export function MapPage() {
   useEffect(() => {
     if (selectedId && data && !data.people.some((p) => p.id === selectedId)) setSelectedId(null);
   }, [data, selectedId]);
+
+  // open on your own connections: select you, on your map, the first time the map loads
+  const myId = useMe().user.personId;
+  const openedOnMe = useRef(false);
+  useEffect(() => {
+    if (!data || openedOnMe.current) return;
+    openedOnMe.current = true;
+    const me = data.people.find((p) => p.id === myId);
+    if (!me) return;
+    setSelectedId(me.id);
+    if (me.side) setSide(me.side);
+  }, [data, myId]);
 
   /** Select someone, and show their side of the map. */
   const select = (id: string) => {
