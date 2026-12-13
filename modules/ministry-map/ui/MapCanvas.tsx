@@ -689,7 +689,7 @@ function Inner(props: CanvasProps) {
           aria-label="Ministry map"
         >
           <Background gap={24} size={1} />
-          <Controls showInteractive={false} position="bottom-left" />
+          <Controls showInteractive={false} position="bottom-right" />
         </ReactFlow>
       </HoldContext.Provider>
     </div>
