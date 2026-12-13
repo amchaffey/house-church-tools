@@ -21,7 +21,7 @@ Each circle shows a person's initials. Its color shows how connected they are (s
 
 Turn on **Show lines** to see every line at once. When someone is selected, their lines stand out.
 
-A line between a guy and a lady is listed in the panel, but it only draws on a map when both people are on it.
+When a guy and a lady are connected, the other person shows in a band at the bottom of the map, such as **Ladies connected to Guys**. Their lines draw like any other, and you can select them. You can't move them from there.
 
 ## Add a connection
 

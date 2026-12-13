@@ -1,6 +1,6 @@
 import { curveControl, curvePath } from './curve.ts';
 import { textOn } from './graph.ts';
-import { CIRCLE, type MapLayout, NODE_W } from './layout.ts';
+import { CIRCLE, type MapLayout, NODE_W, drawable } from './layout.ts';
 
 export interface SvgLine {
   a: string;
@@ -47,6 +47,15 @@ export function renderMapSvg(input: SvgInput): string {
       `<text x="${b.x + 12}" y="${b.y + SVG_HEAD + 19}" font-size="12" font-weight="bold" fill="#5F5F69">${esc(b.name.toUpperCase())}</text>`,
     );
   }
+  const g = layout.guestBand;
+  if (g) {
+    out.push(
+      `<rect x="${g.x}" y="${g.y + SVG_HEAD}" width="${g.w}" height="${g.h}" rx="8" fill="#FFFFFF" stroke="#B9B9C0" stroke-dasharray="4 3"/>`,
+    );
+    out.push(
+      `<text x="${g.x + 12}" y="${g.y + SVG_HEAD + 19}" font-size="12" font-weight="bold" fill="#5F5F69">${esc(g.name.toUpperCase())}</text>`,
+    );
+  }
   for (const c of layout.containers) {
     if (c.kind === 'band') continue;
     const dash = c.kind === 'unassigned' ? ' stroke-dasharray="4 3"' : '';
@@ -58,6 +67,7 @@ export function renderMapSvg(input: SvgInput): string {
   // lines under the people; heaviest (disciple) first so lighter ones stay visible on top
   const order = { disciple: 0, connection: 1, planned: 2 } as const;
   for (const l of [...lines].sort((x, y) => order[x.kind] - order[y.kind])) {
+    if (!drawable(layout, l.a, l.b)) continue;
     const p = center(l.a);
     const q = center(l.b);
     if (!p || !q) continue;
@@ -87,12 +97,19 @@ export function renderMapSvg(input: SvgInput): string {
     const c = center(id);
     if (!c) continue;
     const fill = fills[id] ?? '#C4C4CA';
-    out.push(`<circle cx="${c.x}" cy="${c.y}" r="${CIRCLE / 2}" fill="${fill}" stroke="#FFFFFF" stroke-width="2"/>`);
+    // guests (from the other map): white circle with a dashed heat-colored outline, muted name
+    if (n.guest) {
+      out.push(
+        `<circle cx="${c.x}" cy="${c.y}" r="${CIRCLE / 2 - 1}" fill="#FFFFFF" stroke="${fill}" stroke-width="2" stroke-dasharray="4 3"/>`,
+      );
+    } else {
+      out.push(`<circle cx="${c.x}" cy="${c.y}" r="${CIRCLE / 2}" fill="${fill}" stroke="#FFFFFF" stroke-width="2"/>`);
+    }
     out.push(
-      `<text x="${c.x}" y="${c.y + 4}" font-size="12" font-weight="bold" text-anchor="middle" fill="${textOn(fill)}">${esc(initials[id] ?? '')}</text>`,
+      `<text x="${c.x}" y="${c.y + 4}" font-size="12" font-weight="bold" text-anchor="middle" fill="${n.guest ? '#5F5F69' : textOn(fill)}">${esc(initials[id] ?? '')}</text>`,
     );
     out.push(
-      `<text x="${c.x}" y="${n.y + SVG_HEAD + CIRCLE + 16}" font-size="10" text-anchor="middle" fill="#18181B">${esc(clip(names[id] ?? '', 16))}</text>`,
+      `<text x="${c.x}" y="${n.y + SVG_HEAD + CIRCLE + 16}" font-size="10" text-anchor="middle" fill="${n.guest ? '#5F5F69' : '#18181B'}">${esc(clip(names[id] ?? '', 16))}</text>`,
     );
   }
   out.push('</svg>');

@@ -116,3 +116,81 @@ describe('curved lines', () => {
     expect(sides.size).toBe(2);
   });
 });
+
+import type { MapData } from '../shared/index.ts';
+import { drawable, layoutSide } from '../shared/layout.ts';
+import { renderMapSvg } from '../shared/svg.ts';
+
+describe('guest band', () => {
+  const person = (id: string, side: 'male' | 'female' | null, tierId: string, sort = 0, firstName = id) =>
+    ({ id, side, tierId, sort, dgroupId: null, firstName, lastName: '' }) as MapData['people'][number];
+  const data = {
+    tiers: tiers.map((t) => ({ ...t })) as MapData['tiers'],
+    groups: [] as MapData['groups'],
+    people: [
+      person('m1', 'male', 't1'),
+      person('m2', 'male', 't2'),
+      person('f1', 'female', 't2', 0, 'Zed'),
+      person('f2', 'female', 't1', 5, 'Amy'),
+      person('f3', 'female', 't1', 5, 'Abe'),
+      person('f4', 'female', 't1'),
+      person('x', null, 't1'),
+    ],
+    connections: [
+      { a: 'f1', b: 'm1', kind: 'connection', note: '' },
+      { a: 'f2', b: 'm2', kind: 'planned', note: '' },
+      { a: 'f1', b: 'f2', kind: 'connection', note: '' },
+      { a: 'f4', b: 'x', kind: 'connection', note: '' },
+    ],
+    disciples: [{ makerId: 'm1', discipleId: 'f3' }],
+  } as unknown as MapData;
+
+  it('lists other-side people with a line to this map, by tier then sort then name', () => {
+    const l = layoutSide(data, 'male', 800);
+    expect(l.guestBand?.ids).toEqual(['f3', 'f2', 'f1']);
+    expect(l.guestBand?.name).toBe('Ladies connected to Guys');
+    expect(l.nodes.f3?.guest).toBe(true);
+    expect(l.nodes.f4).toBeUndefined();
+    expect(l.nodes.m1?.guest).toBeUndefined();
+    const f = layoutSide(data, 'female', 800);
+    expect(f.guestBand?.ids).toEqual(['m1', 'm2']);
+    expect(f.guestBand?.name).toBe('Guys connected to Ladies');
+  });
+  it('sits below every tier band and is not a drop target', () => {
+    const l = layoutSide(data, 'male', 800);
+    const last = l.bands[l.bands.length - 1]!;
+    expect(l.guestBand!.y).toBeGreaterThanOrEqual(last.y + last.h);
+    expect(l.height).toBeGreaterThanOrEqual(l.guestBand!.y + l.guestBand!.h);
+    expect(hitTest(l, l.guestBand!.x + 5, l.guestBand!.y + 5)).toBeNull();
+    expect(l.containers.every((c) => !c.ids.includes('f1'))).toBe(true);
+  });
+  it('has no band without cross-side lines, or when guests are turned off', () => {
+    expect(layoutSide({ ...data, connections: [], disciples: [] }, 'male', 800).guestBand).toBeNull();
+    const off = layoutSide(data, 'male', 800, { guests: false });
+    expect(off.guestBand).toBeNull();
+    expect(off.nodes.f1).toBeUndefined();
+  });
+  it('draws lines to guests but not between two guests', () => {
+    const l = layoutSide(data, 'male', 800);
+    expect(drawable(l, 'f1', 'm1')).toBe(true);
+    expect(drawable(l, 'm1', 'f3')).toBe(true);
+    expect(drawable(l, 'f1', 'f2')).toBe(false);
+    expect(drawable(l, 'f4', 'm1')).toBe(false);
+  });
+  it('prints the band and its lines', () => {
+    const l = layoutSide(data, 'male', 800);
+    const svg = renderMapSvg({
+      layout: l,
+      names: {},
+      initials: {},
+      fills: {},
+      lines: [
+        { a: 'f1', b: 'm1', kind: 'connection' },
+        { a: 'f1', b: 'f2', kind: 'connection' },
+      ],
+      title: 't',
+    });
+    expect(svg).toContain('LADIES CONNECTED TO GUYS');
+    expect(svg.match(/<path /g)?.length).toBe(1);
+  });
+});

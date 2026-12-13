@@ -1,6 +1,6 @@
 import { HEAT_HEX, allDisciples, heatColorFor, heatCounts } from '../shared/graph.ts';
 import { type MapData, SIDES, type Side, initialsOf, personName } from '../shared/index.ts';
-import { layoutSide } from '../shared/layout.ts';
+import { drawable, layoutSide } from '../shared/layout.ts';
 import { SVG_HEAD, type SvgLine, renderMapSvg } from '../shared/svg.ts';
 import { fmtDate } from './format.ts';
 
@@ -35,14 +35,14 @@ export async function printMap(data: MapData, opts: PrintOptions) {
     let doc: InstanceType<typeof jsPDF> | null = null;
     for (const side of SIDES.map((s) => s.value).filter((v) => opts.sides.includes(v))) {
       if (!data.people.some((p) => p.side === side)) continue;
-      const layout = layoutSide(data, side, PAGE_WIDTH);
-      const onPage = new Set(Object.keys(layout.nodes));
+      // the guest band (people from the other map) only goes on pages with lines
+      const layout = layoutSide(data, side, PAGE_WIDTH, { guests: opts.lines });
       const lines: SvgLine[] = opts.lines
         ? [
             ...links
-              .filter((l) => onPage.has(l.makerId) && onPage.has(l.discipleId))
+              .filter((l) => drawable(layout, l.makerId, l.discipleId))
               .map((l) => ({ a: l.makerId, b: l.discipleId, kind: 'disciple' as const })),
-            ...data.connections.filter((c) => onPage.has(c.a) && onPage.has(c.b)).map((c) => ({ a: c.a, b: c.b, kind: c.kind })),
+            ...data.connections.filter((c) => drawable(layout, c.a, c.b)).map((c) => ({ a: c.a, b: c.b, kind: c.kind })),
           ]
         : [];
       const svg = renderMapSvg({

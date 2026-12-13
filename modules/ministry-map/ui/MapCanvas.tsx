@@ -25,6 +25,7 @@ import {
   NODE_H,
   NODE_W,
   containerKey,
+  drawable,
   hitTest,
   insertAt,
   insertIndex,
@@ -42,17 +43,20 @@ interface PersonData extends Record<string, unknown> {
   /** connected to the selected person */
   linked: boolean;
   dim: boolean;
+  /** from the other map */
+  guest: boolean;
 }
 interface BoxData extends Record<string, unknown> {
   name: string;
   w: number;
   h: number;
-  kind: Container['kind'] | 'tier';
+  kind: Container['kind'] | 'tier' | 'guests';
   hint?: string;
 }
 
 function PersonNode({ data }: NodeProps<Node<PersonData>>) {
   const hex = typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? data.fillDark : data.fill;
+  const guestStyle = data.guest ? { background: 'var(--card, #fff)', color: 'var(--muted-foreground)', border: `2px dashed ${hex}` } : null;
   const outline = data.selected ? '3px solid var(--hue-teal)' : data.linked ? '2px solid var(--hue-teal)' : 'none';
   return (
     <div
@@ -70,11 +74,16 @@ function PersonNode({ data }: NodeProps<Node<PersonData>>) {
           color: textOn(hex),
           outline,
           outlineOffset: 2,
+          ...guestStyle,
         }}
       >
         {data.initials}
       </div>
-      <div className="mt-1 max-w-full truncate px-0.5 text-center text-[12px] leading-4 text-foreground">{data.name}</div>
+      <div
+        className={`mt-1 max-w-full truncate px-0.5 text-center text-[12px] leading-4 ${data.guest ? 'text-muted-foreground' : 'text-foreground'}`}
+      >
+        {data.name}
+      </div>
       <Handle
         id="t"
         type="target"
@@ -114,12 +123,12 @@ function PersonNode({ data }: NodeProps<Node<PersonData>>) {
 }
 
 function BoxNode({ data }: NodeProps<Node<BoxData>>) {
-  const isTier = data.kind === 'tier';
+  const isTier = data.kind === 'tier' || data.kind === 'guests';
   return (
     <div
       className={
         isTier
-          ? 'rounded-lg border bg-[var(--band,#FCFCFB)] bg-card/60'
+          ? `rounded-lg border bg-[var(--band,#FCFCFB)] bg-card/60 ${data.kind === 'guests' ? 'border-dashed' : ''}`
           : `rounded-lg border bg-card ${data.kind === 'unassigned' ? 'border-dashed' : ''}`
       }
       style={{ width: data.w, height: data.h }}
@@ -221,6 +230,20 @@ function Inner(props: CanvasProps) {
         style: { pointerEvents: 'none' },
       });
     }
+    if (layout.guestBand) {
+      const g = layout.guestBand;
+      out.push({
+        id: 'band:guests',
+        type: 'box',
+        position: { x: g.x, y: g.y },
+        data: { name: g.name, w: g.w, h: g.h, kind: 'guests' } satisfies BoxData,
+        draggable: false,
+        selectable: false,
+        focusable: false,
+        zIndex: -2,
+        style: { pointerEvents: 'none' },
+      });
+    }
     for (const c of layout.containers) {
       if (c.kind === 'band') continue;
       out.push({
@@ -266,8 +289,9 @@ function Inner(props: CanvasProps) {
           selected: props.selectedId === id,
           linked: linked.has(id),
           dim: !!sel && sel !== id && !linked.has(id),
+          guest: !!n.guest,
         } satisfies PersonData,
-        draggable: canDrag,
+        draggable: canDrag && !n.guest,
         width: NODE_W,
         height: NODE_H,
       });
@@ -276,13 +300,12 @@ function Inner(props: CanvasProps) {
   }, [layout, data.people, data.connections, data.settings.heat, model.counts, model.links, props.selectedId, tick, canDrag]);
 
   // Lines: with someone selected only their lines show (or, with Show lines on, all lines with theirs stronger).
-  // Only lines with both ends on this side are drawn.
+  // Lines need both ends on this map (guests count); lines between two guests are not drawn.
   const edges = useMemo(() => {
     const out: Edge[] = [];
-    const placed = layout.nodes;
     const sel = props.selectedId;
     const mine = (a: string, b: string) => sel !== null && (a === sel || b === sel);
-    const show = (a: string, b: string) => placed[a] && placed[b] && (props.showLines || mine(a, b));
+    const show = (a: string, b: string) => drawable(layout, a, b) && (props.showLines || mine(a, b));
     const faded = (a: string, b: string) => (sel !== null && props.showLines && !mine(a, b) ? 0.2 : 1);
     for (const l of model.links) {
       if (!show(l.makerId, l.discipleId)) continue;
@@ -317,7 +340,7 @@ function Inner(props: CanvasProps) {
       });
     }
     return out;
-  }, [layout.nodes, model.links, data.connections, props.showLines, props.selectedId]);
+  }, [layout, model.links, data.connections, props.showLines, props.selectedId]);
 
   // fit the map to the screen when the side or the map width changes
   useEffect(() => {
@@ -331,7 +354,7 @@ function Inner(props: CanvasProps) {
       const id = node.id;
       const here = lay.nodes[id];
       setTick((t) => t + 1); // snap back to the computed slot unless the data changes
-      if (!here) return;
+      if (!here || here.guest) return;
       const cx = node.position.x + NODE_W / 2;
       const cy = node.position.y + CIRCLE / 2;
       const target = hitTest(lay, cx, cy);

@@ -3,7 +3,8 @@
  * and the PDF (SVG), so what you see is what you print.
  */
 
-import type { MapData, Side } from './index.ts';
+import { allDisciples } from './graph.ts';
+import { type MapData, SIDES, type Side, personName, sideLabel } from './index.ts';
 
 export const NODE_W = 88;
 export const NODE_H = 66;
@@ -68,6 +69,14 @@ export interface NodePos {
   tierId: string;
   dgroupId: string | null;
   index: number;
+  /** from the other map: drawn in the guest band, not draggable, not a drop target */
+  guest?: boolean;
+}
+/** The band at the bottom with people from the other map who are connected to someone on this one. */
+export interface GuestBand extends Rect {
+  name: string;
+  ids: string[];
+  cols: number;
 }
 export interface MapLayout {
   width: number;
@@ -75,8 +84,14 @@ export interface MapLayout {
   bands: BandRect[];
   containers: Container[];
   nodes: Record<string, NodePos>;
+  /** null when no one from the other map is connected to this one */
+  guestBand: GuestBand | null;
 }
 export interface LayoutOptions {
+  /** people from the other map to show in the guest band (already limited to those with a line to this map) */
+  guests?: LayoutPerson[];
+  /** title of the guest band */
+  guestTitle?: string;
   /** show the Unassigned box in group tiers even when empty (on screen it is a drop target) */
   showEmptyUnassigned?: boolean;
 }
@@ -111,6 +126,7 @@ export function layoutMap(
   const containers: Container[] = [];
   const nodes: MapLayout['nodes'] = {};
   let y = 0;
+  const tierRank = new Map([...tiers].sort(bySort).map((t, i) => [t.id, i]));
 
   for (const tier of [...tiers].sort(bySort)) {
     const inTier = visible.filter((p) => p.tierId === tier.id).sort(bySort);
@@ -192,7 +208,28 @@ export function layoutMap(
     bands.push({ tierId: tier.id, name: tier.name, holdsGroups: tier.holdsGroups, x: 0, y: bandTop, w, h: bandH });
     y += bandH + 8;
   }
-  return { width: w, height: Math.max(0, y - 8), bands, containers, nodes };
+  let guestBand: GuestBand | null = null;
+  const guests = [...(opts.guests ?? [])];
+  if (guests.length > 0) {
+    // tier order, then sort, then name
+    guests.sort(
+      (a, b) =>
+        (tierRank.get(a.tierId) ?? 0) - (tierRank.get(b.tierId) ?? 0) ||
+        a.sort - b.sort ||
+        (a.name ?? '').localeCompare(b.name ?? '') ||
+        a.id.localeCompare(b.id),
+    );
+    const cols = Math.max(1, Math.floor((w - 2 * PAD) / CELL_W));
+    const rows = Math.ceil(guests.length / cols);
+    const h = Math.max(MIN_BAND_H, BAND_HEADER + rows * CELL_H + PAD);
+    guestBand = { name: opts.guestTitle ?? 'Connected from the other map', x: 0, y, w, h, ids: guests.map((g) => g.id), cols };
+    guests.forEach((g, i) => {
+      const pos = cellPos({ x: 0, y, cols, kind: 'band' }, i);
+      nodes[g.id] = { ...pos, tierId: g.tierId, dgroupId: null, index: i, guest: true };
+    });
+    y += h + 8;
+  }
+  return { width: w, height: Math.max(0, y - 8), bands, containers, nodes, guestBand };
 }
 
 /** The drop target under a point: a box first, then the band (group tiers fall back to their Unassigned box). */
@@ -238,19 +275,56 @@ export function neighbourIndex(c: Container, index: number, dir: 'left' | 'right
   return Math.max(0, Math.min(n - 1, next));
 }
 
-/** The layout of one side of a map, from the map data. */
+/** Whether a line between two people is drawn: both are on the map, and they are not both guests. */
+export function drawable(layout: MapLayout, a: string, b: string): boolean {
+  const p = layout.nodes[a];
+  const q = layout.nodes[b];
+  return !!p && !!q && !(p.guest && q.guest);
+}
+
+/**
+ * The layout of one side of a map, from the map data. People from the other side who have any line (connection, planned
+ * or disciple link) to someone on this side appear as guests in a band at the bottom, unless `guests: false`.
+ */
 export function layoutSide(
-  data: Pick<MapData, 'people' | 'tiers' | 'groups'>,
+  data: Pick<MapData, 'people' | 'tiers' | 'groups' | 'connections' | 'disciples'>,
   side: Side,
   width: number,
-  opts: LayoutOptions = {},
+  opts: Omit<LayoutOptions, 'guests' | 'guestTitle'> & { guests?: boolean } = {},
 ): MapLayout {
+  const { guests: withGuests = true, ...rest } = opts;
+  const all: LayoutPerson[] = data.people.map((p) => ({
+    id: p.id,
+    tierId: p.tierId,
+    dgroupId: p.dgroupId,
+    sort: p.sort,
+    side: p.side,
+    name: personName(p),
+  }));
+  const guestIds = new Set<string>();
+  if (withGuests) {
+    const sideOf = new Map(all.map((p) => [p.id, p.side]));
+    const consider = (a: string, b: string) => {
+      const sa = sideOf.get(a);
+      const sb = sideOf.get(b);
+      if (!sa || !sb || sa === sb) return;
+      if (sa === side) guestIds.add(b);
+      else if (sb === side) guestIds.add(a);
+    };
+    for (const c of data.connections) consider(c.a, c.b);
+    for (const l of allDisciples(data)) consider(l.makerId, l.discipleId);
+  }
+  const other = SIDES.find((s) => s.value !== side)?.value ?? side;
   return layoutMap(
-    data.people.map((p) => ({ id: p.id, tierId: p.tierId, dgroupId: p.dgroupId, sort: p.sort, side: p.side })),
+    all,
     data.tiers,
     data.groups.map((g) => ({ id: g.id, name: g.name, side: g.side, sort: g.sort })),
     side,
     width,
-    opts,
+    {
+      ...rest,
+      guests: all.filter((p) => guestIds.has(p.id)),
+      guestTitle: `${sideLabel(other)} connected to ${sideLabel(side)}`,
+    },
   );
 }

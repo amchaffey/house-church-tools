@@ -46,9 +46,9 @@ export function MapPage() {
     if (p?.side) setSide(p.side);
   };
 
-  /** Selected on the map: on a phone the panel sits below the map, so bring it into view. */
+  /** Selected on the map (including a guest): stay on this map. On a phone the panel sits below the map, so bring it into view. */
   const pick = (id: string) => {
-    select(id);
+    setSelectedId(id);
     if (!window.matchMedia('(min-width: 1024px)').matches) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const backToMap = () => mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -80,7 +80,7 @@ export function MapPage() {
   const arrowMove = async (dir: 'left' | 'right' | 'up' | 'down') => {
     if (!data || !selectedId) return;
     const me = data.people.find((p) => p.id === selectedId);
-    if (!me) return;
+    if (!me || me.side !== side) return;
     const mates = data.people
       .filter((p) => p.tierId === me.tierId && (p.dgroupId ?? null) === (me.dgroupId ?? null) && p.side === side)
       .sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id));
