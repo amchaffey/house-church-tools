@@ -15,7 +15,16 @@ import {
   useReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { curvePath } from '../shared/curve.ts';
 import { FIGURE_BOX, FIG_SCALE, figurePath } from '../shared/figure.ts';
 import { HEAT_HEX, heatColorFor, textOn } from '../shared/graph.ts';
@@ -54,7 +63,7 @@ interface PersonData extends Record<string, unknown> {
   side: string | null;
   /** being dragged now */
   dragging: boolean;
-  /** touch screen: only the figure takes a finger, so the names and gaps stay free for panning */
+  /** touch screen: dragging needs a press-and-hold, so a swipe on a figure still pans */
   coarse: boolean;
 }
 interface BoxData extends Record<string, unknown> {
@@ -71,12 +80,26 @@ interface BoxData extends Record<string, unknown> {
 const PHONE_ZOOM = 0.6;
 const HALO = 46;
 const HIT = 48;
+/** On a touch screen the target never grows past this (layout units), so it stays inside its cell and clear of neighbours. */
+const HIT_MAX_TOUCH = 60;
+/** A touch drags a person only after pressing and holding this long (otherwise a swipe pans and a tap selects). */
+const HOLD_MS = 300;
+/** Moving a finger further than this (screen px) before the hold completes cancels it, so the map pans instead. */
+const HOLD_SLOP = 10;
+/** While dragging on touch the figure rides this far above the fingertip (screen px) so the finger does not hide it. */
+const LIFT_PX = 24;
+
+/** Starts the press-and-hold of a touch drag on a person. Provided by the canvas. */
+type HoldStart = (id: string, e: ReactPointerEvent) => void;
+const HoldContext = createContext<HoldStart>(() => {});
 const NAME_TOP = FIG_TOP + FIG_H + 2;
 
-function PersonNode({ data }: NodeProps<Node<PersonData>>) {
-  // on a touch screen keep the target at least 44 screen px wide, however far the map is zoomed out (up to the cell);
+function PersonNode({ id, data }: NodeProps<Node<PersonData>>) {
+  const startHold = useContext(HoldContext);
+  const onDown = data.coarse && !data.guest ? (e: ReactPointerEvent) => startHold(id, e) : undefined;
+  // on a touch screen keep the target about 44 screen px wide, however far the map is zoomed out (capped inside the cell);
   // --mm-zoom is kept current by the canvas as it moves, so panning does not re-render every person
-  const hit = data.coarse ? `min(${NODE_W}px, max(${HIT}px, calc(44px / var(--mm-zoom, 1))))` : `${HIT}px`;
+  const hit = data.coarse ? `min(${HIT_MAX_TOUCH}px, max(${HIT}px, calc(44px / var(--mm-zoom, 1))))` : `${HIT}px`;
   const hex = typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? data.fillDark : data.fill;
   const halo = data.selected
     ? 'color-mix(in srgb, var(--hue-teal) 38%, transparent)'
@@ -108,7 +131,13 @@ function PersonNode({ data }: NodeProps<Node<PersonData>>) {
       ) : null}
       <svg
         className="absolute"
-        style={{ left: (NODE_W - FIG_W) / 2, top: FIG_TOP, filter: data.dragging ? 'drop-shadow(0 3px 4px rgb(0 0 0 / 0.35))' : undefined }}
+        style={{
+          left: (NODE_W - FIG_W) / 2,
+          top: FIG_TOP,
+          filter: data.dragging ? 'drop-shadow(0 4px 5px rgb(0 0 0 / 0.4))' : undefined,
+          transform: data.dragging ? 'scale(1.3)' : undefined,
+          transition: 'transform 120ms',
+        }}
         width={FIG_W}
         height={FIG_H}
         viewBox={`0 0 ${FIGURE_BOX.w} ${FIGURE_BOX.h}`}
@@ -146,11 +175,16 @@ function PersonNode({ data }: NodeProps<Node<PersonData>>) {
           height: hit,
           pointerEvents: 'auto',
           cursor: data.guest ? 'pointer' : 'grab',
+          touchAction: 'none',
+          WebkitTouchCallout: 'none',
+          userSelect: 'none',
         }}
+        onPointerDown={onDown}
       />
       <div
         className={`absolute max-w-full truncate px-0.5 text-center text-[12px] leading-4 ${data.guest ? 'text-muted-foreground' : 'text-foreground'}`}
-        style={{ left: 0, width: NODE_W, top: NAME_TOP, pointerEvents: data.coarse ? 'none' : 'auto' }}
+        style={{ left: 0, width: NODE_W, top: NAME_TOP, pointerEvents: 'auto', userSelect: 'none', WebkitTouchCallout: 'none' }}
+        onPointerDown={onDown}
       >
         {data.name}
       </div>
@@ -215,12 +249,14 @@ export interface CanvasProps {
   onPersonClick: (id: string) => void;
   onBackgroundClick: () => void;
   onRejectDrop: (message: string) => void;
+  /** a person to bring into view once, on a small screen, the first time their side is shown (you, on opening) */
+  focusId?: string | null;
 }
 
 /** Layout width: as wide as the screen up to 1400, never narrower than 520 (phones pan and zoom). */
 const widthFor = (w: number) => Math.max(520, Math.min(1400, Math.floor(w)));
 
-/** True on touch screens, where only the figure takes a finger (so a finger on empty space or a name still pans). */
+/** True on touch screens, where a person drags only after a press-and-hold (so a swipe on a figure or a name still pans). */
 function useCoarse() {
   const q = '(pointer: coarse)';
   const [coarse, setCoarse] = useState(() => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q).matches : false));
@@ -250,6 +286,8 @@ function Inner(props: CanvasProps) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const rf = useReactFlow();
+  const { focusId = null } = props;
+  const focusDone = useRef(false);
 
   useEffect(() => {
     const el = wrap.current;
@@ -262,7 +300,7 @@ function Inner(props: CanvasProps) {
 
   const layout: MapLayout = useMemo(
     () => layoutSide(data, side, width, { showEmptyUnassigned: true }),
-    [data.people, data.tiers, data.groups, side, width],
+    [data.people, data.tiers, data.groups, data.connections, data.disciples, side, width],
   );
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -281,6 +319,9 @@ function Inner(props: CanvasProps) {
         focusable: false,
         zIndex: -2,
         style: { pointerEvents: 'none' },
+        width: b.w,
+        height: b.h,
+        measured: { width: b.w, height: b.h },
       });
     }
     if (layout.guestBand) {
@@ -295,6 +336,9 @@ function Inner(props: CanvasProps) {
         focusable: false,
         zIndex: -2,
         style: { pointerEvents: 'none' },
+        width: g.w,
+        height: g.h,
+        measured: { width: g.w, height: g.h },
       });
     }
     for (const c of layout.containers) {
@@ -309,6 +353,9 @@ function Inner(props: CanvasProps) {
         focusable: false,
         zIndex: -1,
         style: { pointerEvents: 'none' },
+        width: c.w,
+        height: c.h,
+        measured: { width: c.w, height: c.h },
       });
     }
     const byId = new Map(data.people.map((p) => [p.id, p]));
@@ -347,10 +394,12 @@ function Inner(props: CanvasProps) {
           dragging: false,
           coarse,
         } satisfies PersonData,
-        draggable: !n.guest,
+        // a mouse drags at once; a finger needs a press-and-hold, which the canvas handles itself
+        draggable: !n.guest && !coarse,
         style: { pointerEvents: 'none' },
         width: NODE_W,
         height: NODE_H,
+        measured: { width: NODE_W, height: NODE_H },
       });
     }
     return out;
@@ -406,11 +455,22 @@ function Inner(props: CanvasProps) {
       const el = wrap.current;
       const lay = layoutRef.current;
       const fit = el ? Math.min(el.clientWidth / (lay.width + 24), el.clientHeight / (lay.height + 24)) : 1;
-      if (el && el.clientWidth < 768 && fit < PHONE_ZOOM) void rf.setViewport({ x: 8, y: 8, zoom: PHONE_ZOOM }, { duration: 200 });
-      else void rf.fitView({ padding: 0.04, minZoom: 0.3, maxZoom: 1, duration: 200 });
+      if (el && el.clientWidth < 768 && fit < PHONE_ZOOM) {
+        // start at the person to focus on (you), if they are on this side; otherwise at the top left
+        const f = focusId && !focusDone.current ? lay.nodes[focusId] : undefined;
+        if (f && !f.guest) {
+          focusDone.current = true;
+          const cx = f.x + NODE_W / 2;
+          const cy = f.y + FIG_CENTER_Y;
+          void rf.setViewport(
+            { x: el.clientWidth / 2 - cx * PHONE_ZOOM, y: el.clientHeight / 2 - cy * PHONE_ZOOM, zoom: PHONE_ZOOM },
+            { duration: 200 },
+          );
+        } else void rf.setViewport({ x: 8, y: 8, zoom: PHONE_ZOOM }, { duration: 200 });
+      } else void rf.fitView({ padding: 0.04, minZoom: 0.3, maxZoom: 1, duration: 200 });
     }, 60);
     return () => clearTimeout(t);
-  }, [side, width, rf]);
+  }, [side, width, rf, focusId]);
 
   /** Where a person dropped with their figure at layout point (cx, cy) would land: null for nowhere or no change. */
   const dropFor = useCallback(
@@ -444,70 +504,194 @@ function Inner(props: CanvasProps) {
     }
   }, []);
 
-  const onDragStop = useCallback(() => {
-    const d = dragRef.current;
-    dragRef.current = null;
-    setDrag(null);
-    setTick((t) => t + 1); // snap back to the computed slot unless the data changes
-    if (!d) return;
-    const cx = d.x + NODE_W / 2;
-    const cy = d.y + FIG_CENTER_Y;
-    const hit = dropFor(d.id, cx, cy);
-    if (!hit) return;
-    if (hit.reject) {
-      props.onRejectDrop(hit.reject);
-      return;
-    }
-    const order = insertAt(hit.target.ids, d.id, insertIndex(hit.target, cx, cy, d.id));
-    const beforeId = order[order.indexOf(d.id) + 1] ?? null;
-    void model.movePerson(d.id, { tierId: hit.target.tierId, dgroupId: hit.target.dgroupId, beforeId });
-  }, [dropFor, model, props]);
+  const { movePerson } = model;
+  const { onRejectDrop } = props;
+  /** Release (or cancel) a drag: the person returns to the computed slot, and the move, if any, redraws the map. */
+  const finishDrag = useCallback(
+    (commit: boolean) => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      setDrag(null);
+      setTick((t) => t + 1); // snap back to the computed slot unless the data changes
+      if (!d || !commit) return;
+      const cx = d.x + NODE_W / 2;
+      const cy = d.y + FIG_CENTER_Y;
+      const hit = dropFor(d.id, cx, cy);
+      if (!hit) return;
+      if (hit.reject) {
+        onRejectDrop(hit.reject);
+        return;
+      }
+      const order = insertAt(hit.target.ids, d.id, insertIndex(hit.target, cx, cy, d.id));
+      const beforeId = order[order.indexOf(d.id) + 1] ?? null;
+      void movePerson(d.id, { tierId: hit.target.tierId, dgroupId: hit.target.dgroupId, beforeId });
+    },
+    [dropFor, movePerson, onRejectDrop],
+  );
+  const onDragStop = useCallback(() => finishDrag(true), [finishDrag]);
 
-  // while dragging: the person follows the pointer, the landing place is highlighted and everything else fades
-  const shown = useMemo(() => {
-    if (!drag) return nodes;
-    const hit = dropFor(drag.id, drag.x + NODE_W / 2, drag.y + FIG_CENTER_Y);
+  // Touch: a person drags only after a press-and-hold. Before that, a swipe pans the map (React Flow's own pan) and a tap
+  // selects. Once the hold completes we take the finger: the map stops panning and the figure follows it.
+  const armed = useRef(false);
+  const lastDragAt = useRef(0);
+  const holdCleanup = useRef<(() => void) | null>(null);
+  const startHold = useCallback<HoldStart>(
+    (id, e) => {
+      if (e.pointerType !== 'touch' || holdCleanup.current) return;
+      const pointerId = e.pointerId;
+      let last = { x: e.clientX, y: e.clientY };
+      const start = last;
+      let off = { x: 0, y: 0 };
+      const toDrag = (): Drag => {
+        const f = rf.screenToFlowPosition(last);
+        return { id, x: f.x + off.x - NODE_W / 2, y: f.y + off.y - FIG_CENTER_Y };
+      };
+      const stop = () => {
+        clearTimeout(timer);
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', cancel);
+        window.removeEventListener('pointerdown', other);
+        holdCleanup.current = null;
+        armed.current = false;
+      };
+      const timer = setTimeout(() => {
+        const n = layoutRef.current.nodes[id];
+        if (!n) return stop();
+        const f = rf.screenToFlowPosition(last);
+        const lift = LIFT_PX / rf.getZoom();
+        off = { x: n.x + NODE_W / 2 - f.x, y: n.y + FIG_CENTER_Y - f.y - lift };
+        armed.current = true;
+        navigator.vibrate?.(12);
+        const d = toDrag();
+        dragRef.current = d;
+        setDrag(d);
+      }, HOLD_MS);
+      const move = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
+        last = { x: ev.clientX, y: ev.clientY };
+        if (!armed.current) {
+          if (Math.hypot(last.x - start.x, last.y - start.y) > HOLD_SLOP) stop(); // it is a pan
+          return;
+        }
+        const d = toDrag();
+        dragRef.current = d;
+        setDrag(d);
+      };
+      const up = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
+        const was = armed.current;
+        stop();
+        if (was) {
+          lastDragAt.current = Date.now();
+          finishDrag(true);
+        }
+      };
+      const cancel = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
+        const was = armed.current;
+        stop();
+        if (was) finishDrag(false);
+      };
+      // a second finger means a pinch, not a drag
+      const other = (ev: PointerEvent) => {
+        if (ev.pointerId === pointerId || armed.current) return;
+        stop();
+      };
+      holdCleanup.current = stop;
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', cancel);
+      window.addEventListener('pointerdown', other);
+    },
+    [rf, finishDrag],
+  );
+  useEffect(() => () => holdCleanup.current?.(), []);
+  // while a held person is being moved, keep the map still (and the browser from scrolling or showing a menu)
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const block = (e: Event) => {
+      if (!armed.current) return;
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+    };
+    const menu = (e: Event) => {
+      if (coarse) e.preventDefault();
+    };
+    el.addEventListener('touchmove', block, { capture: true, passive: false });
+    el.addEventListener('touchstart', block, { capture: true, passive: false });
+    el.addEventListener('contextmenu', menu);
+    return () => {
+      el.removeEventListener('touchmove', block, { capture: true });
+      el.removeEventListener('touchstart', block, { capture: true });
+      el.removeEventListener('contextmenu', menu);
+    };
+  }, [coarse]);
+
+  // while dragging: the person follows the pointer, the landing place is highlighted and everything else fades.
+  // Only the dragged person's node changes with every move; the boxes change when the landing place does.
+  const hit = drag ? dropFor(drag.id, drag.x + NODE_W / 2, drag.y + FIG_CENTER_Y) : null;
+  const hitRef = useRef(hit);
+  hitRef.current = hit;
+  const hitKey = drag ? `${hit?.target.key ?? ''}|${hit?.target.kind ?? ''}|${!!hit?.reject}` : '';
+  const dragId = drag?.id ?? null;
+  const base = useMemo(() => {
+    if (dragId === null) return nodes;
+    const h = hitRef.current;
     const state = (n: Node): BoxData['drop'] => {
-      if (!hit) return undefined;
-      if (n.id === `band:${hit.target.tierId}` && hit.target.kind !== 'band') return undefined;
-      const hot = hit.target.kind === 'band' ? n.id === `band:${hit.target.tierId}` : n.id === `box:${hit.target.key}`;
-      return hot ? (hit.reject ? 'reject' : 'target') : 'dim';
+      if (!h) return undefined;
+      if (n.id === `band:${h.target.tierId}` && h.target.kind !== 'band') return undefined;
+      const hot = h.target.kind === 'band' ? n.id === `band:${h.target.tierId}` : n.id === `box:${h.target.key}`;
+      return hot ? (h.reject ? 'reject' : 'target') : 'dim';
     };
     return nodes.map((n) => {
       if (n.type === 'box') return n.id === 'band:guests' ? n : { ...n, data: { ...n.data, drop: state(n) } };
-      if (n.id !== drag.id) return n;
-      return { ...n, position: { x: drag.x, y: drag.y }, zIndex: 20, data: { ...n.data, dragging: true } };
+      if (n.id !== dragId) return n;
+      return { ...n, zIndex: 20, data: { ...n.data, dragging: true } };
     });
-  }, [nodes, drag, dropFor]);
+  }, [nodes, dragId, hitKey]);
+  const shown = useMemo(
+    () => (drag ? base.map((n) => (n.id === drag.id ? { ...n, position: { x: drag.x, y: drag.y } } : n)) : base),
+    [base, drag],
+  );
+  const onMove = useCallback((_: unknown, vp: { zoom: number }) => wrap.current?.style.setProperty('--mm-zoom', String(vp.zoom)), []);
+  const onNodeClick = useCallback(
+    (_: unknown, n: Node) => {
+      if (n.type !== 'person' || Date.now() - lastDragAt.current < 400) return;
+      props.onPersonClick(n.id);
+    },
+    [props.onPersonClick],
+  );
 
   return (
     <div ref={wrap} className="absolute inset-0">
-      <ReactFlow
-        nodes={shown}
-        onNodesChange={onNodesChange}
-        onMove={(_, vp) => wrap.current?.style.setProperty('--mm-zoom', String(vp.zoom))}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodeClick={(_, n) => {
-          if (n.type === 'person') props.onPersonClick(n.id);
-        }}
-        onPaneClick={props.onBackgroundClick}
-        onNodeDragStop={onDragStop}
-        nodesConnectable={false}
-        edgesFocusable={false}
-        elementsSelectable={false}
-        minZoom={0.25}
-        maxZoom={1.6}
-        panOnScroll={false}
-        zoomOnPinch
-        nodeDragThreshold={4}
-        proOptions={{ hideAttribution: true }}
-        aria-label="Ministry map"
-      >
-        <Background gap={24} size={1} />
-        <Controls showInteractive={false} position="bottom-left" />
-      </ReactFlow>
+      <HoldContext.Provider value={startHold}>
+        <ReactFlow
+          nodes={shown}
+          onNodesChange={onNodesChange}
+          onMove={onMove}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          onNodeClick={onNodeClick}
+          onPaneClick={props.onBackgroundClick}
+          onNodeDragStop={onDragStop}
+          nodesConnectable={false}
+          edgesFocusable={false}
+          elementsSelectable={false}
+          minZoom={0.25}
+          maxZoom={1.6}
+          panOnScroll={false}
+          zoomOnPinch
+          nodeDragThreshold={coarse ? 10 : 4}
+          proOptions={{ hideAttribution: true }}
+          aria-label="Ministry map"
+        >
+          <Background gap={24} size={1} />
+          <Controls showInteractive={false} position="bottom-left" />
+        </ReactFlow>
+      </HoldContext.Provider>
     </div>
   );
 }

@@ -161,7 +161,8 @@ export function layoutMap(
   const visible = people.filter((p) => p.side === side);
   const visGroups = groups.filter((g) => g.side === side).sort(bySort);
   // a group tier is a single row of boxes: the map is at least as wide as the widest such row
-  let w = Math.max(width, CELL_W + 2 * PAD);
+  const baseW = Math.max(width, CELL_W + 2 * PAD);
+  let w = baseW;
   for (const tier of tiers.filter((t) => t.holdsGroups)) {
     const specs = groupSpecs(
       visGroups,
@@ -183,7 +184,8 @@ export function layoutMap(
     let bandH: number;
 
     if (!tier.holdsGroups) {
-      const cols = Math.max(1, Math.floor((w - 2 * PAD) / CELL_W));
+      // columns follow the requested width, not the width a long D-Group row grew the map to
+      const cols = Math.max(1, Math.floor((baseW - 2 * PAD) / CELL_W));
       const rows = Math.max(1, Math.ceil(inTier.length / cols));
       bandH = Math.max(MIN_BAND_H, BAND_HEADER + rows * CELL_H + PAD);
       const c: Container = {
@@ -246,7 +248,7 @@ export function layoutMap(
         (a.name ?? '').localeCompare(b.name ?? '') ||
         a.id.localeCompare(b.id),
     );
-    const cols = Math.max(1, Math.floor((w - 2 * PAD) / CELL_W));
+    const cols = Math.max(1, Math.floor((baseW - 2 * PAD) / CELL_W));
     const rows = Math.ceil(guests.length / cols);
     const h = Math.max(MIN_BAND_H, BAND_HEADER + rows * CELL_H + PAD);
     guestBand = { name: opts.guestTitle ?? 'Connected from the other map', x: 0, y, w, h, ids: guests.map((g) => g.id), cols };
@@ -282,7 +284,7 @@ export function insertIndex(container: Container, px: number, py: number, exclud
   let bestD = Number.POSITIVE_INFINITY;
   for (let i = 0; i <= ids.length; i++) {
     const p = cellPos(container, i);
-    const d = (p.x + NODE_W / 2 - px) ** 2 + (p.y + NODE_H / 2 - py) ** 2;
+    const d = (p.x + NODE_W / 2 - px) ** 2 + (p.y + FIG_CENTER_Y - py) ** 2;
     if (d < bestD) {
       bestD = d;
       best = i;

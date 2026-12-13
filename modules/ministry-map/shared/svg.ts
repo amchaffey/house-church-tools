@@ -86,8 +86,10 @@ export function renderMapSvg(input: SvgInput): string {
       const len = Math.hypot(dx, dy) || 1;
       const ux = dx / len;
       const uy = dy / len;
-      const tx = q.x - ux * (FIG_H / 2 + 2);
-      const ty = q.y - uy * (FIG_H / 2 + 2);
+      // stop at the figure's edge: half its width when the line arrives sideways, half its height from above or below
+      const edge = 1 / Math.hypot(ux / (FIG_W / 2), uy / (FIG_H / 2)) + 2;
+      const tx = q.x - ux * edge;
+      const ty = q.y - uy * edge;
       out.push(
         `<polygon points="${tx},${ty} ${tx - ux * 10 - uy * 5},${ty - uy * 10 + ux * 5} ${tx - ux * 10 + uy * 5},${ty - uy * 10 - ux * 5}" fill="#0B4F4F"/>`,
       );

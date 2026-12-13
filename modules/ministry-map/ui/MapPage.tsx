@@ -16,6 +16,8 @@ const typing = (t: EventTarget | null) => {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 };
 
+const rejectToast = (m: string) => toast(m);
+
 export function MapPage() {
   const model = useMapModel();
   const { data } = model;
@@ -42,12 +44,14 @@ export function MapPage() {
   // open on your own connections: select you, on your map, the first time the map loads
   const myId = useMe().user.personId;
   const openedOnMe = useRef(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
   useEffect(() => {
     if (!data || openedOnMe.current) return;
     openedOnMe.current = true;
     const me = data.people.find((p) => p.id === myId);
     if (!me) return;
     setSelectedId(me.id);
+    setFocusId(me.id);
     if (me.side) setSide(me.side);
   }, [data, myId]);
 
@@ -202,7 +206,8 @@ export function MapPage() {
             selectedId={selectedId}
             onPersonClick={pick}
             onBackgroundClick={() => setSelectedId(null)}
-            onRejectDrop={(m) => toast(m)}
+            onRejectDrop={rejectToast}
+            focusId={focusId}
           />
         </div>
         <aside
