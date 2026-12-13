@@ -11,7 +11,9 @@ The map is always live. It shows the latest connections, and everyone who opens 
 
 There are two maps: **Guys** and **Ladies**. Use the toggle above the map to switch. A person's side comes from the gender saved in People.
 
-Each circle shows a person's initials. Its color shows how connected they are (see **Settings**). Point at a circle to see the exact count.
+Each person is a little figure with their initials on it: a guy for Guys, a lady in a dress for Ladies. The figure's color shows how connected they are (see **Settings**). Hold the pointer over a figure to see the exact count.
+
+D-Groups sit side by side in one row at the top, with **Unassigned** last. If there are more than fit on the screen, the row runs off to the right. Move the map by dragging empty space, and zoom with the buttons, the scroll wheel, or two fingers.
 
 ## See someone's connections
 
@@ -36,7 +38,11 @@ Select the undo and redo buttons if you make a mistake.
 
 ## Move and reorder people
 
-Use **Move to** in the panel to change someone's tier or D-Group. On a computer you can also drag a circle. To reorder people, turn on **Reorder**, then drag a person within their group. You can also use the arrow keys.
+Drag a person to another row to change their tier, or into a D-Group box to put them in that group. Drop them in **Unassigned** to take them out of a group. While you drag, the place they would land lights up and the rest fades back. A guy can't go into a Ladies group: the person slides back and a message says why.
+
+On a phone, drag a person by their figure. Dragging empty space or a name moves the map instead, and selecting a person still just selects them. You can undo a move with the undo button.
+
+**Move to** in the panel does the same thing without dragging. To put people in a different order, turn on **Reorder**, then drag a person within their row or group. You can also use the arrow keys.
 
 ## People with no gender
 

@@ -57,6 +57,30 @@ describe('layoutMap', () => {
     expect(l.containers.find((c) => c.kind === 'unassigned')!.ids).toEqual(['d']);
     for (const side of ['male', 'female']) expect(layoutMap(people, tiers, groups, side, 800).nodes.f).toBeUndefined();
   });
+  it('lays D-Groups and Unassigned side by side in one row of equal height, never wrapping', () => {
+    const gs: LayoutGroup[] = Array.from({ length: 6 }, (_, i) => ({ id: `g${i}`, name: `G${i}`, side: 'male', sort: i }));
+    const ppl = [
+      ...Array.from({ length: 7 }, (_, i) => mk(`m${i}`, 't1', 'g0', 'male', i)),
+      ...Array.from({ length: 4 }, (_, i) => mk(`n${i}`, 't1', 'g1', 'male', i)),
+      mk('loose', 't1', null, 'male'),
+    ];
+    const l = layoutMap(ppl, tiers, gs, 'male', 400);
+    const row = l.containers.filter((c) => c.tierId === 't1');
+    expect(row.map((c) => c.dgroupId)).toEqual(['g0', 'g1', 'g2', 'g3', 'g4', 'g5', null]);
+    expect(new Set(row.map((c) => c.y)).size).toBe(1);
+    expect(new Set(row.map((c) => c.h)).size).toBe(1);
+    for (let i = 1; i < row.length; i++) expect(row[i]!.x).toBeGreaterThanOrEqual(row[i - 1]!.x + row[i - 1]!.w);
+    expect(row.every((c) => c.w >= 150 && c.w <= 300)).toBe(true);
+    expect(row.find((c) => c.dgroupId === 'g0')!.cols).toBe(3);
+    expect(row.find((c) => c.dgroupId === 'g1')!.cols).toBe(2);
+    // the map grows to the right to hold the row, and every band spans it
+    const right = Math.max(...row.map((c) => c.x + c.w));
+    expect(l.width).toBeGreaterThan(400);
+    expect(l.width).toBeGreaterThanOrEqual(right);
+    for (const b of l.bands) expect(b.w).toBe(l.width);
+    // the row is the first thing in its band, with no stacked boxes below
+    expect(Math.max(...row.map((c) => c.y + c.h))).toBeLessThanOrEqual(l.bands[0]!.y + l.bands[0]!.h);
+  });
   it('wraps rows on a narrow map and still fits the width', () => {
     const many = Array.from({ length: 12 }, (_, i) => mk(`p${i}`, 't2', null, 'male', i));
     const l = layoutMap(many, tiers, groups, 'male', 360);
@@ -87,11 +111,13 @@ describe('hit testing and ordering', () => {
     expect(hitTest(l, t2.x + 5, t2.y + 5)?.tierId).toBe('t2');
     expect(hitTest(l, -50, -50)).toBeNull();
   });
-  it('group tier area outside any box falls back to Unassigned', () => {
+  it('group tier area outside any box falls back to the nearest box sideways', () => {
     const t1 = l.bands[0]!;
-    const taken = l.containers.filter((c) => c.tierId === 't1');
-    const right = Math.max(...taken.map((c) => c.x + c.w)) + 4;
-    expect(hitTest(l, Math.min(right, t1.w - 2), t1.y + 5)?.kind).toBe('unassigned');
+    const boxes = l.containers.filter((c) => c.tierId === 't1');
+    const first = boxes[0]!;
+    const last = boxes[boxes.length - 1]!;
+    expect(hitTest(l, 1, t1.y + 5)).toBe(first);
+    expect(hitTest(l, last.x + last.w + 5, t1.y + 5)).toBe(last);
   });
   it('computes the insert index', () => {
     const box = l.containers.find((c) => c.dgroupId === 'g1')!;
@@ -191,6 +217,7 @@ describe('guest band', () => {
       title: 't',
     });
     expect(svg).toContain('LADIES CONNECTED TO GUYS');
-    expect(svg.match(/<path /g)?.length).toBe(1);
+    expect(svg.match(/<path [^>]*fill="none"/g)?.length).toBe(1);
+    expect(svg.match(/<path transform=/g)?.length).toBe(Object.keys(l.nodes).length);
   });
 });

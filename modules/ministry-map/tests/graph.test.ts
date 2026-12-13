@@ -145,12 +145,12 @@ describe('svg', () => {
       ],
       title: 'Guys',
     });
-    expect(svg.match(/<circle/g)).toHaveLength(5);
+    expect(svg.match(/<path transform=/g)).toHaveLength(5);
     expect(svg).toContain('A &amp; &lt;B&gt;');
     expect(svg).toContain('stroke-dasharray="6 4"');
     expect(svg).toContain('>AB</text>');
     const bare = renderMapSvg({ layout, names: {}, initials: {}, fills: {}, lines: [], title: 'Guys' });
-    expect(bare).not.toContain('<path');
+    expect(bare).not.toMatch(/<path [^>]*fill="none"/);
   });
 });
 

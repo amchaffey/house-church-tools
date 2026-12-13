@@ -8,15 +8,20 @@ import { type MapData, SIDES, type Side, personName, sideLabel } from './index.t
 
 export const NODE_W = 88;
 export const NODE_H = 66;
-export const CIRCLE = 34;
-const CELL_W = NODE_W + 6;
+/** The little-person figure: Font Awesome person / person-dress, 320x512 units drawn this tall. */
+export const FIG_H = 34;
+export const FIG_W = (FIG_H * 320) / 512;
+/** Top of the figure inside a person cell; the line anchor is the figure's center. */
+export const FIG_TOP = 2;
+export const FIG_CENTER_Y = FIG_TOP + FIG_H / 2;
+const CELL_W = NODE_W + 2;
 const CELL_H = NODE_H + 6;
 const PAD = 12;
 const BAND_HEADER = 30;
 const BOX_HEADER = 26;
 const BOX_PAD = 8;
 const GAP = 12;
-const BOX_MAX_COLS = 4;
+const BOX_MAX_COLS = 3;
 const MIN_BAND_H = 100;
 const MIN_BOX_H = 96;
 
@@ -107,9 +112,43 @@ function cellPos(c: { x: number; y: number; cols: number; kind: Container['kind'
   return { x: c.x + inner + (i % c.cols) * CELL_W, y: c.y + header + Math.floor(i / c.cols) * CELL_H };
 }
 
+interface GroupSpec {
+  dgroupId: string | null;
+  name: string;
+  kind: 'box' | 'unassigned';
+  members: LayoutPerson[];
+}
+
+/** Columns of people inside a D-Group box: 1 for a lone member, 2, or 3 once there are more than four. */
+const boxCols = (n: number) => (n <= 1 ? 1 : n > 4 ? BOX_MAX_COLS : 2);
+const BOX_MIN_W = 150;
+const boxWidth = (n: number) => Math.max(BOX_MIN_W, boxCols(n) * CELL_W + 2 * BOX_PAD);
+
+/** The boxes of a group tier, in order: every D-Group of the side, then Unassigned (only when it has people or is asked for). */
+function groupSpecs(visGroups: LayoutGroup[], inTier: LayoutPerson[], showEmptyUnassigned: boolean): GroupSpec[] {
+  const specs: GroupSpec[] = visGroups.map((g) => ({
+    dgroupId: g.id,
+    name: g.name,
+    kind: 'box',
+    members: inTier.filter((p) => p.dgroupId === g.id),
+  }));
+  const known = new Set(visGroups.map((g) => g.id));
+  const loose = inTier.filter((p) => !p.dgroupId || !known.has(p.dgroupId));
+  if (loose.length > 0 || showEmptyUnassigned) specs.push({ dgroupId: null, name: 'Unassigned', kind: 'unassigned', members: loose });
+  return specs;
+}
+
+/** All boxes in a group tier's row share the height of the tallest. */
+function groupRowHeight(specs: GroupSpec[]): number {
+  let h = MIN_BOX_H;
+  for (const s of specs) h = Math.max(h, BOX_HEADER + Math.ceil(s.members.length / boxCols(s.members.length)) * CELL_H + BOX_PAD);
+  return h;
+}
+
 /**
  * @param side the side to draw: people and D-Groups of that side only
- * @param width map width in layout units
+ * @param width map width in layout units; a tier of D-Groups is one row that never wraps, so the map grows wider than
+ * this when the row does not fit
  */
 export function layoutMap(
   people: LayoutPerson[],
@@ -119,9 +158,19 @@ export function layoutMap(
   width: number,
   opts: LayoutOptions = {},
 ): MapLayout {
-  const w = Math.max(width, CELL_W + 2 * PAD);
   const visible = people.filter((p) => p.side === side);
   const visGroups = groups.filter((g) => g.side === side).sort(bySort);
+  // a group tier is a single row of boxes: the map is at least as wide as the widest such row
+  let w = Math.max(width, CELL_W + 2 * PAD);
+  for (const tier of tiers.filter((t) => t.holdsGroups)) {
+    const specs = groupSpecs(
+      visGroups,
+      visible.filter((p) => p.tierId === tier.id),
+      !!opts.showEmptyUnassigned,
+    );
+    const row = specs.reduce((sum, s) => sum + boxWidth(s.members.length) + GAP, 2 * PAD - GAP);
+    w = Math.max(w, row);
+  }
   const bands: BandRect[] = [];
   const containers: Container[] = [];
   const nodes: MapLayout['nodes'] = {};
@@ -156,33 +205,12 @@ export function layoutMap(
         nodes[p.id] = { ...pos, tierId: tier.id, dgroupId: null, index: i };
       });
     } else {
-      const maxCols = Math.max(1, Math.floor((w - 2 * PAD - 2 * BOX_PAD) / CELL_W));
-      const specs: { dgroupId: string | null; name: string; kind: 'box' | 'unassigned'; members: LayoutPerson[] }[] = visGroups.map(
-        (g) => ({
-          dgroupId: g.id,
-          name: g.name,
-          kind: 'box',
-          members: inTier.filter((p) => p.dgroupId === g.id),
-        }),
-      );
-      const known = new Set(visGroups.map((g) => g.id));
-      const loose = inTier.filter((p) => !p.dgroupId || !known.has(p.dgroupId));
-      if (loose.length > 0 || opts.showEmptyUnassigned) {
-        specs.push({ dgroupId: null, name: 'Unassigned', kind: 'unassigned', members: loose });
-      }
+      const specs = groupSpecs(visGroups, inTier, !!opts.showEmptyUnassigned);
+      const boxH = groupRowHeight(specs);
       let cx = PAD;
-      let cy = bandTop + BAND_HEADER;
-      let lineH = 0;
       for (const s of specs) {
-        const cols = Math.min(maxCols, BOX_MAX_COLS, Math.max(2, s.members.length));
-        const rows = Math.max(1, Math.ceil(s.members.length / cols));
-        const bw = cols * CELL_W + 2 * BOX_PAD;
-        const bh = Math.max(MIN_BOX_H, BOX_HEADER + rows * CELL_H + BOX_PAD);
-        if (cx > PAD && cx + bw > w - PAD) {
-          cx = PAD;
-          cy += lineH + GAP;
-          lineH = 0;
-        }
+        const cols = boxCols(s.members.length);
+        const bw = boxWidth(s.members.length);
         const c: Container = {
           key: containerKey(tier.id, s.dgroupId),
           tierId: tier.id,
@@ -190,9 +218,9 @@ export function layoutMap(
           kind: s.kind,
           name: s.name,
           x: cx,
-          y: cy,
+          y: bandTop + BAND_HEADER,
           w: bw,
-          h: bh,
+          h: boxH,
           ids: s.members.map((p) => p.id),
           cols,
         };
@@ -201,9 +229,8 @@ export function layoutMap(
           nodes[p.id] = { ...cellPos(c, i), tierId: tier.id, dgroupId: s.dgroupId, index: i };
         });
         cx += bw + GAP;
-        lineH = Math.max(lineH, bh);
       }
-      bandH = Math.max(MIN_BAND_H, cy + lineH + PAD - bandTop);
+      bandH = Math.max(MIN_BAND_H, BAND_HEADER + boxH + PAD);
     }
     bands.push({ tierId: tier.id, name: tier.name, holdsGroups: tier.holdsGroups, x: 0, y: bandTop, w, h: bandH });
     y += bandH + 8;
@@ -232,14 +259,17 @@ export function layoutMap(
   return { width: w, height: Math.max(0, y - 8), bands, containers, nodes, guestBand };
 }
 
-/** The drop target under a point: a box first, then the band (group tiers fall back to their Unassigned box). */
+/** The drop target under a point: a box first, then the band (in a group tier, the box nearest sideways). */
 export function hitTest(layout: MapLayout, px: number, py: number): Container | null {
   const inside = (r: Rect) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
   const box = layout.containers.find((c) => c.kind !== 'band' && inside(c));
   if (box) return box;
   const band = layout.bands.find(inside);
   if (!band) return null;
-  return layout.containers.find((c) => c.tierId === band.tierId && (c.kind === 'band' || c.kind === 'unassigned')) ?? null;
+  const own = layout.containers.filter((c) => c.tierId === band.tierId);
+  if (own.length === 1 || own[0]?.kind === 'band') return own[0] ?? null;
+  const gap = (c: Container) => Math.max(c.x - px, px - (c.x + c.w), 0);
+  return own.reduce<Container | null>((best, c) => (best === null || gap(c) < gap(best) ? c : best), null);
 }
 
 /**

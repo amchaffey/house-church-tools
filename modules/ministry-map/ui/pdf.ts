@@ -27,6 +27,7 @@ export async function printMap(data: MapData, opts: PrintOptions) {
     const links = allDisciples(data);
     const names = Object.fromEntries(data.people.map((p) => [p.id, personName(p)]));
     const initials = Object.fromEntries(data.people.map((p) => [p.id, initialsOf(p)]));
+    const sides = Object.fromEntries(data.people.map((p) => [p.id, p.side]));
     const fills = Object.fromEntries(
       data.people.map((p) => [p.id, HEAT_HEX[heatColorFor(counts.get(p.id) ?? 0, data.settings.heat)].light]),
     );
@@ -50,6 +51,7 @@ export async function printMap(data: MapData, opts: PrintOptions) {
         names,
         initials,
         fills,
+        sides,
         lines,
         title: `${SIDES.find((s) => s.value === side)?.label}, ${today}`,
         ...(opts.lines ? { subtitle: 'Solid: connection. Dashed: planned. Heavy arrow: disciple-maker to disciple.' } : {}),

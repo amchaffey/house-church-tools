@@ -8,6 +8,7 @@ import {
   MarkerType,
   type Node,
   type NodeProps,
+  type OnNodesChange,
   Position,
   ReactFlow,
   ReactFlowProvider,
@@ -16,10 +17,14 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { curvePath } from '../shared/curve.ts';
+import { FIGURE_BOX, FIG_SCALE, figurePath } from '../shared/figure.ts';
 import { HEAT_HEX, heatColorFor, textOn } from '../shared/graph.ts';
 import { type MapData, type Side, initialsOf, personName, sideLabel } from '../shared/index.ts';
 import {
-  CIRCLE,
+  FIG_CENTER_Y,
+  FIG_H,
+  FIG_TOP,
+  FIG_W,
   type Container,
   type MapLayout,
   NODE_H,
@@ -45,6 +50,12 @@ interface PersonData extends Record<string, unknown> {
   dim: boolean;
   /** from the other map */
   guest: boolean;
+  /** Guys or Ladies: Ladies are drawn with a dress */
+  side: string | null;
+  /** being dragged now */
+  dragging: boolean;
+  /** touch screen: only the figure takes a finger, so the names and gaps stay free for panning */
+  coarse: boolean;
 }
 interface BoxData extends Record<string, unknown> {
   name: string;
@@ -52,86 +63,119 @@ interface BoxData extends Record<string, unknown> {
   h: number;
   kind: Container['kind'] | 'tier' | 'guests';
   hint?: string;
+  /** while someone is dragged: where they would land, a place they cannot land, or everything else */
+  drop?: 'target' | 'reject' | 'dim';
 }
 
+/** The smallest starting zoom on a phone: figures stay big enough to read and to hit. */
+const PHONE_ZOOM = 0.6;
+const HALO = 46;
+const HIT = 48;
+const NAME_TOP = FIG_TOP + FIG_H + 2;
+
 function PersonNode({ data }: NodeProps<Node<PersonData>>) {
+  // on a touch screen keep the target at least 44 screen px wide, however far the map is zoomed out (up to the cell);
+  // --mm-zoom is kept current by the canvas as it moves, so panning does not re-render every person
+  const hit = data.coarse ? `min(${NODE_W}px, max(${HIT}px, calc(44px / var(--mm-zoom, 1))))` : `${HIT}px`;
   const hex = typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? data.fillDark : data.fill;
-  const guestStyle = data.guest ? { background: 'var(--card, #fff)', color: 'var(--muted-foreground)', border: `2px dashed ${hex}` } : null;
-  const outline = data.selected ? '3px solid var(--hue-teal)' : data.linked ? '2px solid var(--hue-teal)' : 'none';
+  const halo = data.selected
+    ? 'color-mix(in srgb, var(--hue-teal) 38%, transparent)'
+    : data.linked
+      ? 'color-mix(in srgb, var(--hue-teal) 20%, transparent)'
+      : null;
+  const anchor = {
+    left: NODE_W / 2,
+    top: FIG_CENTER_Y,
+    width: 1,
+    height: 1,
+    minWidth: 0,
+    minHeight: 0,
+    border: 0,
+    background: 'transparent',
+    transform: 'none',
+  } as const;
   return (
     <div
-      className="flex flex-col items-center"
-      style={{ width: NODE_W, height: NODE_H, opacity: data.dim ? 0.35 : 1 }}
+      className="relative"
+      style={{ width: NODE_W, height: NODE_H, opacity: data.dim ? 0.35 : 1, pointerEvents: 'none' }}
       title={`${data.name}, ${data.count} ${data.count === 1 ? 'link' : 'links'}`}
     >
-      <div
-        className="flex items-center justify-center rounded-full border-2 border-white text-[12px] font-semibold shadow-sm"
-        style={{
-          width: CIRCLE,
-          height: CIRCLE,
-          marginTop: 2,
-          background: hex,
-          color: textOn(hex),
-          outline,
-          outlineOffset: 2,
-          ...guestStyle,
-        }}
+      {halo ? (
+        <div
+          className="absolute rounded-full"
+          style={{ width: HALO, height: HALO, left: (NODE_W - HALO) / 2, top: FIG_CENTER_Y - HALO / 2, background: halo }}
+        />
+      ) : null}
+      <svg
+        className="absolute"
+        style={{ left: (NODE_W - FIG_W) / 2, top: FIG_TOP, filter: data.dragging ? 'drop-shadow(0 3px 4px rgb(0 0 0 / 0.35))' : undefined }}
+        width={FIG_W}
+        height={FIG_H}
+        viewBox={`0 0 ${FIGURE_BOX.w} ${FIGURE_BOX.h}`}
+        aria-hidden="true"
       >
-        {data.initials}
-      </div>
+        <path
+          d={figurePath(data.side)}
+          fill={data.guest ? 'var(--card, #fff)' : hex}
+          stroke={data.guest ? hex : 'none'}
+          strokeWidth={data.guest ? 1.5 / FIG_SCALE : 0}
+          strokeDasharray={data.guest ? `${3 / FIG_SCALE} ${2 / FIG_SCALE}` : undefined}
+          strokeLinejoin="round"
+        />
+      </svg>
+      {data.initials ? (
+        <div
+          className="pointer-events-none absolute text-center text-[9px] leading-none font-bold"
+          style={{
+            left: 0,
+            width: NODE_W,
+            top: FIG_CENTER_Y - 4,
+            color: data.guest ? 'var(--muted-foreground)' : textOn(hex),
+          }}
+        >
+          {data.initials}
+        </div>
+      ) : null}
+      {/* the part that takes the mouse or a finger: a generous box around the figure (and the name, with a mouse) */}
       <div
-        className={`mt-1 max-w-full truncate px-0.5 text-center text-[12px] leading-4 ${data.guest ? 'text-muted-foreground' : 'text-foreground'}`}
+        className="absolute"
+        style={{
+          left: `calc((${NODE_W}px - ${hit}) / 2)`,
+          top: `calc(${FIG_CENTER_Y}px - ${hit} / 2)`,
+          width: hit,
+          height: hit,
+          pointerEvents: 'auto',
+          cursor: data.guest ? 'pointer' : 'grab',
+        }}
+      />
+      <div
+        className={`absolute max-w-full truncate px-0.5 text-center text-[12px] leading-4 ${data.guest ? 'text-muted-foreground' : 'text-foreground'}`}
+        style={{ left: 0, width: NODE_W, top: NAME_TOP, pointerEvents: data.coarse ? 'none' : 'auto' }}
       >
         {data.name}
       </div>
-      <Handle
-        id="t"
-        type="target"
-        position={Position.Top}
-        isConnectable={false}
-        style={{
-          left: NODE_W / 2,
-          top: CIRCLE / 2 + 2,
-          width: 1,
-          height: 1,
-          minWidth: 0,
-          minHeight: 0,
-          border: 0,
-          background: 'transparent',
-          transform: 'none',
-        }}
-      />
-      <Handle
-        id="s"
-        type="source"
-        position={Position.Top}
-        isConnectable={false}
-        style={{
-          left: NODE_W / 2,
-          top: CIRCLE / 2 + 2,
-          width: 1,
-          height: 1,
-          minWidth: 0,
-          minHeight: 0,
-          border: 0,
-          background: 'transparent',
-          transform: 'none',
-        }}
-      />
+      <Handle id="t" type="target" position={Position.Top} isConnectable={false} style={anchor} />
+      <Handle id="s" type="source" position={Position.Top} isConnectable={false} style={anchor} />
     </div>
   );
 }
 
 function BoxNode({ data }: NodeProps<Node<BoxData>>) {
   const isTier = data.kind === 'tier' || data.kind === 'guests';
+  const drop =
+    data.drop === 'target'
+      ? 'border-[var(--hue-teal)] bg-[color-mix(in_srgb,var(--hue-teal)_14%,var(--card))] ring-2 ring-[var(--hue-teal)]'
+      : data.drop === 'reject'
+        ? 'border-destructive bg-destructive/10 ring-2 ring-destructive'
+        : '';
   return (
     <div
       className={
-        isTier
+        (isTier
           ? `rounded-lg border bg-[var(--band,#FCFCFB)] bg-card/60 ${data.kind === 'guests' ? 'border-dashed' : ''}`
-          : `rounded-lg border bg-card ${data.kind === 'unassigned' ? 'border-dashed' : ''}`
+          : `rounded-lg border bg-card ${data.kind === 'unassigned' ? 'border-dashed' : ''}`) + ` transition-opacity ${drop}`
       }
-      style={{ width: data.w, height: data.h }}
+      style={{ width: data.w, height: data.h, opacity: data.drop === 'dim' ? 0.45 : 1 }}
     >
       <div
         className={
@@ -176,9 +220,9 @@ export interface CanvasProps {
 /** Layout width: as wide as the screen up to 1400, never narrower than 520 (phones pan and zoom). */
 const widthFor = (w: number) => Math.max(520, Math.min(1400, Math.floor(w)));
 
-/** Phones and touch screens use the Move to menu instead of dragging, so panning never moves someone by accident. */
-function useCanDrag() {
-  const q = '(pointer: coarse), (max-width: 767px)';
+/** True on touch screens, where only the figure takes a finger (so a finger on empty space or a name still pans). */
+function useCoarse() {
+  const q = '(pointer: coarse)';
   const [coarse, setCoarse] = useState(() => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q).matches : false));
   useEffect(() => {
     if (!window.matchMedia) return;
@@ -187,15 +231,24 @@ function useCanDrag() {
     m.addEventListener('change', on);
     return () => m.removeEventListener('change', on);
   }, []);
-  return !coarse;
+  return coarse;
+}
+
+/** Who is being dragged and where; the position is in layout units (top-left of the person's cell). */
+interface Drag {
+  id: string;
+  x: number;
+  y: number;
 }
 
 function Inner(props: CanvasProps) {
-  const canDrag = useCanDrag();
+  const coarse = useCoarse();
   const { model, data, side } = props;
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [tick, setTick] = useState(0);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragRef = useRef<Drag | null>(null);
   const rf = useReactFlow();
 
   useEffect(() => {
@@ -290,14 +343,18 @@ function Inner(props: CanvasProps) {
           linked: linked.has(id),
           dim: !!sel && sel !== id && !linked.has(id),
           guest: !!n.guest,
+          side: p.side,
+          dragging: false,
+          coarse,
         } satisfies PersonData,
-        draggable: canDrag && !n.guest,
+        draggable: !n.guest,
+        style: { pointerEvents: 'none' },
         width: NODE_W,
         height: NODE_H,
       });
     }
     return out;
-  }, [layout, data.people, data.connections, data.settings.heat, model.counts, model.links, props.selectedId, tick, canDrag]);
+  }, [layout, data.people, data.connections, data.settings.heat, model.counts, model.links, props.selectedId, tick, coarse]);
 
   // Lines: with someone selected only their lines show (or, with Show lines on, all lines with theirs stronger).
   // Lines need both ends on this map (guests count); lines between two guests are not drawn.
@@ -344,44 +401,91 @@ function Inner(props: CanvasProps) {
 
   // fit the map to the screen when the side or the map width changes
   useEffect(() => {
-    const t = setTimeout(() => rf.fitView({ padding: 0.04, minZoom: 0.3, maxZoom: 1, duration: 200 }), 60);
+    const t = setTimeout(() => {
+      // a wide map on a small screen would shrink to specks: start at a readable size from the top left and pan instead
+      const el = wrap.current;
+      const lay = layoutRef.current;
+      const fit = el ? Math.min(el.clientWidth / (lay.width + 24), el.clientHeight / (lay.height + 24)) : 1;
+      if (el && el.clientWidth < 768 && fit < PHONE_ZOOM) void rf.setViewport({ x: 8, y: 8, zoom: PHONE_ZOOM }, { duration: 200 });
+      else void rf.fitView({ padding: 0.04, minZoom: 0.3, maxZoom: 1, duration: 200 });
+    }, 60);
     return () => clearTimeout(t);
   }, [side, width, rf]);
 
-  const onDragStop = useCallback(
-    (_: unknown, node: Node) => {
+  /** Where a person dropped with their figure at layout point (cx, cy) would land: null for nowhere or no change. */
+  const dropFor = useCallback(
+    (id: string, cx: number, cy: number): { target: Container; reject: string | null } | null => {
       const lay = layoutRef.current;
-      const id = node.id;
       const here = lay.nodes[id];
-      setTick((t) => t + 1); // snap back to the computed slot unless the data changes
-      if (!here || here.guest) return;
-      const cx = node.position.x + NODE_W / 2;
-      const cy = node.position.y + CIRCLE / 2;
+      if (!here || here.guest) return null;
       const target = hitTest(lay, cx, cy);
-      if (!target) return;
+      if (!target) return null;
       const sameContainer =
         containerKey(here.tierId, here.dgroupId) === target.key || (target.kind === 'band' && here.tierId === target.tierId);
-      if (sameContainer && !props.reorder) return;
+      if (sameContainer && !props.reorder) return null;
       const person = data.people.find((p) => p.id === id);
-      if (target.dgroupId) {
-        const g = data.groups.find((x) => x.id === target.dgroupId);
-        if (g && g.side !== person?.side) {
-          props.onRejectDrop(`${g.name} is for ${sideLabel(g.side)}`);
-          return;
-        }
-      }
-      const idx = insertIndex(target, cx, cy, id);
-      const order = insertAt(target.ids, id, idx);
-      const beforeId = order[order.indexOf(id) + 1] ?? null;
-      void model.movePerson(id, { tierId: target.tierId, dgroupId: target.dgroupId, beforeId });
+      const g = target.dgroupId ? data.groups.find((x) => x.id === target.dgroupId) : undefined;
+      const reject = g && g.side !== person?.side ? `${g.name} is for ${sideLabel(g.side)}` : null;
+      return { target, reject };
     },
-    [data.people, data.groups, model, props.reorder, props],
+    [data.people, data.groups, props.reorder],
   );
+
+  // React Flow reports where the finger or mouse has taken a person; we hold that position while it is down, and the
+  // highlight follows it. The person always returns to the computed slot on release (the move, if any, redraws the map).
+  const onNodesChange = useCallback<OnNodesChange>((changes) => {
+    for (const ch of changes) {
+      if (ch.type !== 'position' || !ch.position) continue;
+      const d = { id: ch.id, x: ch.position.x, y: ch.position.y };
+      if (ch.dragging) {
+        dragRef.current = d;
+        setDrag(d);
+      }
+    }
+  }, []);
+
+  const onDragStop = useCallback(() => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDrag(null);
+    setTick((t) => t + 1); // snap back to the computed slot unless the data changes
+    if (!d) return;
+    const cx = d.x + NODE_W / 2;
+    const cy = d.y + FIG_CENTER_Y;
+    const hit = dropFor(d.id, cx, cy);
+    if (!hit) return;
+    if (hit.reject) {
+      props.onRejectDrop(hit.reject);
+      return;
+    }
+    const order = insertAt(hit.target.ids, d.id, insertIndex(hit.target, cx, cy, d.id));
+    const beforeId = order[order.indexOf(d.id) + 1] ?? null;
+    void model.movePerson(d.id, { tierId: hit.target.tierId, dgroupId: hit.target.dgroupId, beforeId });
+  }, [dropFor, model, props]);
+
+  // while dragging: the person follows the pointer, the landing place is highlighted and everything else fades
+  const shown = useMemo(() => {
+    if (!drag) return nodes;
+    const hit = dropFor(drag.id, drag.x + NODE_W / 2, drag.y + FIG_CENTER_Y);
+    const state = (n: Node): BoxData['drop'] => {
+      if (!hit) return undefined;
+      if (n.id === `band:${hit.target.tierId}` && hit.target.kind !== 'band') return undefined;
+      const hot = hit.target.kind === 'band' ? n.id === `band:${hit.target.tierId}` : n.id === `box:${hit.target.key}`;
+      return hot ? (hit.reject ? 'reject' : 'target') : 'dim';
+    };
+    return nodes.map((n) => {
+      if (n.type === 'box') return n.id === 'band:guests' ? n : { ...n, data: { ...n.data, drop: state(n) } };
+      if (n.id !== drag.id) return n;
+      return { ...n, position: { x: drag.x, y: drag.y }, zIndex: 20, data: { ...n.data, dragging: true } };
+    });
+  }, [nodes, drag, dropFor]);
 
   return (
     <div ref={wrap} className="absolute inset-0">
       <ReactFlow
-        nodes={nodes}
+        nodes={shown}
+        onNodesChange={onNodesChange}
+        onMove={(_, vp) => wrap.current?.style.setProperty('--mm-zoom', String(vp.zoom))}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
