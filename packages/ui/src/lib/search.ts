@@ -57,7 +57,7 @@ export function createFuzzySearch<T>(items: readonly T[], options: FuzzySearchOp
       const item = items[doc.id];
       return read && item !== undefined ? (read(item) ?? '') : '';
     },
-    searchOptions: { ...SEARCH_DEFAULTS, boost: options.boost },
+    searchOptions: { ...SEARCH_DEFAULTS, ...(options.boost ? { boost: options.boost } : {}) },
   });
   mini.addAll(items.map((_, id) => ({ id })));
   const digitsOf = options.digits ? items.map((item) => onlyDigits(options.digits?.(item) ?? '')) : null;

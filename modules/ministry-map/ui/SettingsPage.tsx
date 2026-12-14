@@ -2,10 +2,10 @@ import { useQuery, useQueryClient } from '@hct/kernel-sdk/client';
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label, PageHeader, Select, Switch, toast } from '@hct/ui';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { HEAT_COLORS, type HeatColor, type MapData, MinistryMapSettings, personName } from '../shared/index.ts';
+import { HEAT_COLORS, type HeatColor, type MapData, MinistryMapSettings, SIDES, type Side, personName } from '../shared/index.ts';
 import { HEAT_HEX } from '../shared/graph.ts';
 import { client, orpc } from './api.ts';
-import { errorText } from './format.ts';
+import { errorText, TOUCH } from './format.ts';
 
 function useAct() {
   const qc = useQueryClient();
@@ -161,22 +161,21 @@ function TierRow({
 
 function Groups({ data }: { data: MapData }) {
   const act = useAct();
-  const labels = Object.entries(data.settings.split.labels);
   const [name, setName] = useState('');
-  const [split, setSplit] = useState(labels[0]?.[0] ?? '');
+  const [side, setSide] = useState<Side>('male');
   const people = [...data.people].sort((a, b) => personName(a).localeCompare(personName(b)));
   return (
     <Card>
       <CardHeader>
         <CardTitle>D-Groups</CardTitle>
         <p className="text-[14px] text-muted-foreground">
-          Each group belongs to one split value. Its leader is the disciple-maker of everyone in it. Deleting a group moves its members to
+          Each group is for Guys or for Ladies. Its leader is the disciple-maker of everyone in it. Deleting a group moves its members to
           Unassigned.
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {data.groups.map((g) => (
-          <GroupRow key={`${g.id}:${g.name}:${g.splitValue}:${g.leaderPersonId}`} group={g} labels={labels} people={people} act={act} />
+          <GroupRow key={`${g.id}:${g.name}:${g.side}:${g.leaderPersonId}`} group={g} people={people} act={act} />
         ))}
         {data.groups.length === 0 ? <p className="text-[14px] text-muted-foreground">No D-Groups yet.</p> : null}
         <form
@@ -185,7 +184,7 @@ function Groups({ data }: { data: MapData }) {
             e.preventDefault();
             if (!name.trim()) return;
             void act(async () => {
-              await client.config.saveGroup({ name, splitValue: split, leaderPersonId: null });
+              await client.config.saveGroup({ name, side, leaderPersonId: null });
               setName('');
             }, 'D-Group added');
           }}
@@ -193,14 +192,13 @@ function Groups({ data }: { data: MapData }) {
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="New D-Group name" aria-label="New D-Group name" />
           <div className="sm:w-44">
             <Select
-              aria-label="Split value"
-              value={split || undefined}
-              onValueChange={setSplit}
-              options={labels.map(([v, l]) => ({ value: v, label: l }))}
-              placeholder="Split"
+              aria-label="Guys or Ladies"
+              value={side}
+              onValueChange={(v) => setSide(v as Side)}
+              options={[...SIDES.map((s) => ({ value: s.value, label: s.label }))]}
             />
           </div>
-          <Button type="submit" variant="outline" disabled={!name.trim() || !split}>
+          <Button type="submit" variant="outline" disabled={!name.trim()}>
             <Plus /> Add group
           </Button>
         </form>
@@ -209,22 +207,10 @@ function Groups({ data }: { data: MapData }) {
   );
 }
 
-function GroupRow({
-  group,
-  labels,
-  people,
-  act,
-}: {
-  group: MapData['groups'][number];
-  labels: [string, string][];
-  people: MapData['people'];
-  act: ReturnType<typeof useAct>;
-}) {
+function GroupRow({ group, people, act }: { group: MapData['groups'][number]; people: MapData['people']; act: ReturnType<typeof useAct> }) {
   const [name, setName] = useState(group.name);
-  const save = (patch: Partial<{ splitValue: string; leaderPersonId: string | null }> = {}) =>
-    act(() =>
-      client.config.saveGroup({ id: group.id, name, splitValue: group.splitValue, leaderPersonId: group.leaderPersonId, ...patch }),
-    );
+  const save = (patch: Partial<{ side: Side; leaderPersonId: string | null }> = {}) =>
+    act(() => client.config.saveGroup({ id: group.id, name, side: group.side, leaderPersonId: group.leaderPersonId, ...patch }));
   return (
     <div className="grid items-center gap-2 rounded-lg border p-3 sm:grid-cols-[1fr_9rem_12rem_auto]">
       <Input
@@ -234,10 +220,10 @@ function GroupRow({
         aria-label="D-Group name"
       />
       <Select
-        aria-label="Split value"
-        value={group.splitValue}
-        onValueChange={(v) => save({ splitValue: v })}
-        options={labels.map(([v, l]) => ({ value: v, label: l }))}
+        aria-label="Guys or Ladies"
+        value={group.side}
+        onValueChange={(v) => save({ side: v as Side })}
+        options={SIDES.map((x) => ({ value: x.value, label: x.label }))}
       />
       <Select
         aria-label="Leader"
@@ -246,7 +232,7 @@ function GroupRow({
         options={[
           { value: 'none', label: 'No leader' },
           ...people
-            .filter((p) => p.splitValue === group.splitValue || p.id === group.leaderPersonId)
+            .filter((p) => p.side === group.side || p.id === group.leaderPersonId)
             .map((p) => ({ value: p.id, label: personName(p) })),
         ]}
       />
@@ -266,56 +252,16 @@ function General({ settings }: { settings: MinistryMapSettings }) {
   const act = useAct();
   const [s, setS] = useState(settings);
   useEffect(() => setS(settings), [settings]);
-  const labels = Object.entries(s.split.labels);
-  const setLabels = (rows: [string, string][]) => setS({ ...s, split: { ...s.split, labels: Object.fromEntries(rows) } });
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Split and heat</CardTitle>
+        <CardTitle>Heat</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         <div>
-          <Label htmlFor="mm-field">Split field</Label>
-          <p className="mb-1 text-[13px] text-muted-foreground">
-            The Directory field the map splits on. Use gender, or the key of a custom field.
-          </p>
-          <Input
-            id="mm-field"
-            value={s.split.field}
-            onChange={(e) => setS({ ...s, split: { ...s.split, field: e.target.value } })}
-            className="sm:max-w-xs"
-          />
-        </div>
-        <div>
-          <Label>Values and labels</Label>
-          <div className="flex flex-col gap-2">
-            {labels.map(([k, v], i) => (
-              <div key={`${i}`} className="flex gap-2">
-                <Input
-                  value={k}
-                  aria-label="Value in the Directory"
-                  onChange={(e) => setLabels(labels.map((r, j) => (j === i ? [e.target.value, r[1]] : r)))}
-                  className="sm:max-w-40"
-                />
-                <Input
-                  value={v}
-                  aria-label="Label on the map"
-                  onChange={(e) => setLabels(labels.map((r, j) => (j === i ? [r[0], e.target.value] : r)))}
-                />
-                <Button size="icon" variant="ghost" aria-label="Remove value" onClick={() => setLabels(labels.filter((_, j) => j !== i))}>
-                  <Trash2 />
-                </Button>
-              </div>
-            ))}
-            <Button size="sm" variant="outline" className="self-start" onClick={() => setLabels([...labels, ['', '']])}>
-              <Plus /> Add value
-            </Button>
-          </div>
-        </div>
-        <div>
           <Label>Heat colors</Label>
           <p className="mb-1 text-[13px] text-muted-foreground">
-            A person gets the color of the highest step their link count reaches. Counts are disciple links plus this session's connections.
+            A person gets the color of the highest step their link count reaches. Counts are disciple links plus connections.
           </p>
           <div className="flex flex-col gap-2">
             {s.heat.map((h, i) => (
@@ -403,11 +349,11 @@ function General({ settings }: { settings: MinistryMapSettings }) {
 }
 
 export function SettingsPage() {
-  const q = useQuery(orpc.map.get.queryOptions({ input: { sessionId: null } }));
+  const q = useQuery(orpc.map.get.queryOptions());
   if (!q.data) return <div className="p-6 text-muted-foreground">Loading…</div>;
   return (
-    <div className="min-w-0 flex-1 px-4 pb-10 sm:px-6 lg:pl-2">
-      <PageHeader title="Settings" description="Tiers, D-Groups, how the map splits, and the heat scale." />
+    <div className={`min-w-0 flex-1 px-4 pb-10 sm:px-6 lg:pl-2 ${TOUCH}`}>
+      <PageHeader title="Settings" description="Tiers, D-Groups, and the heat colors." />
       <div className="flex max-w-3xl flex-col gap-6">
         <Tiers data={q.data} />
         <Groups data={q.data} />

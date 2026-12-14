@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_HEAT, type MapData } from '../shared/index.ts';
+import { DEFAULT_HEAT, type MapData, MinistryMapSettings, initialsOf, sideOf } from '../shared/index.ts';
 import { allDisciples, applyAction, heatColorFor, heatCounts, overlooked } from '../shared/graph.ts';
 import { UndoStack } from '../shared/undo.ts';
 import { renderMapSvg } from '../shared/svg.ts';
@@ -10,25 +10,23 @@ const person = (id: string, tierId: string, dgroupId: string | null = null) => (
   firstName: id,
   lastName: 'X',
   gender: null,
-  splitValue: null,
+  side: null,
   status: 'member',
   tierId,
   dgroupId,
   sort: 0,
 });
 const data = (over: Partial<MapData> = {}): MapData => ({
-  session: null,
-  openSession: null,
   tiers: [
     { id: 'g', name: 'D-Group', description: '', sort: 0, holdsGroups: true, overlooked: true },
     { id: 'i', name: 'Intercede', description: '', sort: 1, holdsGroups: false, overlooked: false },
     { id: 'v', name: 'Invest', description: '', sort: 2, holdsGroups: false, overlooked: true },
   ],
-  groups: [{ id: 'g1', name: 'Alpha', splitValue: 'male', leaderPersonId: 'L', sort: 0 }],
+  groups: [{ id: 'g1', name: 'Alpha', side: 'male', leaderPersonId: 'L', sort: 0 }],
   people: [person('L', 'g', 'g1'), person('m1', 'g', 'g1'), person('m2', 'g', 'g1'), person('z', 'v'), person('q', 'i')],
   connections: [],
   disciples: [],
-  settings: { split: { field: 'gender', labels: {} }, heat: DEFAULT_HEAT, linesDefault: 'hidden', personActions: ['prayer.request'] },
+  settings: { heat: DEFAULT_HEAT, linesDefault: 'hidden', personActions: ['prayer.request'] },
   ...over,
 });
 
@@ -130,15 +128,16 @@ describe('svg', () => {
   it('renders every placed person and escapes names', () => {
     const d = data();
     const layout = layoutMap(
-      d.people.map((p) => ({ id: p.id, tierId: p.tierId, dgroupId: p.dgroupId, sort: p.sort, split: null })),
+      d.people.map((p) => ({ id: p.id, tierId: p.tierId, dgroupId: p.dgroupId, sort: p.sort, side: 'male' })),
       d.tiers.map((t) => ({ ...t })),
-      [{ id: 'g1', name: 'Alpha', split: 'male', sort: 0 }],
-      'all',
+      [{ id: 'g1', name: 'Alpha', side: 'male', sort: 0 }],
+      'male',
       700,
     );
     const svg = renderMapSvg({
       layout,
       names: { L: 'A & <B>' },
+      initials: { L: 'AB', m1: 'M' },
       fills: {},
       lines: [
         { a: 'L', b: 'm1', kind: 'disciple' },
@@ -146,9 +145,12 @@ describe('svg', () => {
       ],
       title: 'Guys',
     });
-    expect(svg.match(/<circle/g)).toHaveLength(5);
+    expect(svg.match(/<path transform=/g)).toHaveLength(5);
     expect(svg).toContain('A &amp; &lt;B&gt;');
     expect(svg).toContain('stroke-dasharray="6 4"');
+    expect(svg).toContain('>AB</text>');
+    const bare = renderMapSvg({ layout, names: {}, initials: {}, fills: {}, lines: [], title: 'Guys' });
+    expect(bare).not.toMatch(/<path [^>]*fill="none"/);
   });
 });
 
@@ -205,5 +207,25 @@ describe('UndoStack failures', () => {
     expect(s.redoLabel).toBeNull();
     void ok;
     void flaky;
+  });
+});
+
+describe('sides, initials and settings', () => {
+  it('reads the side from gender in any case, and nothing else', () => {
+    expect(sideOf('Male')).toBe('male');
+    expect(sideOf(' FEMALE ')).toBe('female');
+    expect(sideOf('other')).toBeNull();
+    expect(sideOf(null)).toBeNull();
+  });
+  it('makes initials from the first and last name', () => {
+    expect(initialsOf({ firstName: 'ada', lastName: 'Lovelace' })).toBe('AL');
+    expect(initialsOf({ firstName: 'Cher', lastName: '' })).toBe('C');
+  });
+  it('still parses old settings that have a split key, and drops it', () => {
+    const old = { split: { field: 'gender', labels: { male: 'Guys' } }, heat: DEFAULT_HEAT, linesDefault: 'shown' };
+    const parsed = MinistryMapSettings.parse(old);
+    expect(parsed).not.toHaveProperty('split');
+    expect(parsed.linesDefault).toBe('shown');
+    expect(MinistryMapSettings.parse({}).personActions).toEqual(['prayer.request']);
   });
 });

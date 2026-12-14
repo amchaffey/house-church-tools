@@ -40,3 +40,10 @@ describe('createFuzzySearch', () => {
     expect(search('  ')).toEqual([]);
   });
 });
+
+describe('createFuzzySearch without boost', () => {
+  it('works when no boost is given', () => {
+    const s = createFuzzySearch(people, { fields: { name: (p) => p.name } });
+    expect(s('anthny').map((h) => h.item.name)).toEqual(['Anthony Chaffey']);
+  });
+});

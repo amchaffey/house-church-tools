@@ -38,7 +38,7 @@ export function allDisciples(data: Pick<MapData, 'groups' | 'people' | 'disciple
 
 /**
  * Heat count per person: distinct people they have a disciple link with (either direction) plus distinct people they
- * are connected with in this session. Planned lines do not count.
+ * are connected with. Planned lines do not count.
  */
 export function heatCounts(data: Pick<MapData, 'groups' | 'people' | 'disciples' | 'connections'>): Map<string, number> {
   const partners = new Map<string, Set<string>>();
@@ -72,7 +72,14 @@ export const HEAT_HEX: Record<HeatColor, { light: string; dark: string }> = {
   red: { light: '#C94545', dark: '#E05A5A' },
 };
 
-/** Placed people in overlooked tiers with no disciple link and no connection this session, grouped by tier. */
+/** Readable text color on a heat fill: dark on the light fills, white on the rest. */
+export const textOn = (hex: string) => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.62 ? '#18181B' : '#FFFFFF';
+};
+
+/** Placed people in overlooked tiers with no disciple link and no connection, grouped by tier. */
 export function overlooked(data: MapData): { tier: TierDto; people: PersonDto[] }[] {
   const counts = new Map<string, number>();
   const bump = (id: string) => counts.set(id, (counts.get(id) ?? 0) + 1);

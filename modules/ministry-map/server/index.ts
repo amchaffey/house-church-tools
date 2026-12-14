@@ -1,14 +1,15 @@
 import { personRef } from '@hct/contracts';
 import { defineModule } from '@hct/kernel-sdk';
-import { and, desc, eq, inArray, isNull } from '@hct/kernel-sdk/db';
+import { and, eq, inArray, isNull } from '@hct/kernel-sdk/db';
 import { MinistryMapSettings, personName } from '../shared/index.ts';
 import { allDisciples } from '../shared/graph.ts';
 import { loadMap } from './data.ts';
 import { router } from './router.ts';
 import * as tables from './schema.ts';
-import { connection, dgroup, discipleship, placement, session, tier } from './schema.ts';
+import { dgroup, discipleship, placement, tier } from './schema.ts';
 
-const SESSION_REF = 'ministrymap.session';
+/** Refs saved while the tool had sessions. Kept so old notes still resolve. */
+const OLD_SESSION_REF = 'ministrymap.session';
 
 export default defineModule({
   id: 'ministry-map',
@@ -19,7 +20,7 @@ export default defineModule({
   defaultGrants: { leaders: ['ministry-map.access'] },
   settings: MinistryMapSettings,
   provides: {
-    /** Tier, D-Group, disciple-makers and last session's connections. Sensitive: never in the prayer email. */
+    /** Tier, D-Group, disciple-makers and connections. Sensitive: never in the prayer email. */
     'profile.summary': async ({ personId, viewerId, context }, ctx) => {
       if (context !== 'profile') return [];
       if (!(await ctx.personCan(viewerId, 'ministry-map.access'))) return [];
@@ -37,26 +38,12 @@ export default defineModule({
       const items = [{ label: 'Tier', text: tier?.name ?? '' }];
       if (group) items.push({ label: 'D-Group', text: group.name });
       if (makers.length) items.push({ label: makers.length > 1 ? 'Disciple-makers' : 'Disciple-maker', text: makers.join(', ') });
-      // the last closed (or current) session's connections
-      const last = await ctx.tx(async (tx) => {
-        const [s] = await tx
-          .select()
-          .from(session)
-          .where(eq(session.communityId, ctx.communityId))
-          .orderBy(desc(session.startedAt))
-          .limit(1);
-        if (!s) return null;
-        const conns = await tx.select().from(connection).where(eq(connection.sessionId, s.id));
-        return { s, conns };
-      });
-      if (last) {
-        const others = last.conns
-          .filter((c) => c.kind === 'connection' && (c.aId === personId || c.bId === personId))
-          .map((c) => byId.get(c.aId === personId ? c.bId : c.aId))
-          .filter((p) => !!p)
-          .map((p) => personName(p));
-        items.push({ label: `Connected in ${last.s.name}`, text: others.length ? others.join(', ') : 'No connections' });
-      }
+      const others = data.connections
+        .filter((c) => c.kind === 'connection' && (c.a === personId || c.b === personId))
+        .map((c) => byId.get(c.a === personId ? c.b : c.a))
+        .filter((p) => !!p)
+        .map((p) => personName(p));
+      items.push({ label: 'Connections', text: others.length ? others.join(', ') : 'No connections' });
       return [{ module: 'ministry-map', title: 'Ministry Map', sensitive: true, items }];
     },
 
@@ -112,32 +99,9 @@ export default defineModule({
       return live.filter((p) => !p.archivedAt).map((p) => ({ person: personRef(p.id), via: via.get(p.id) ?? ('map' as const) }));
     },
 
-    'refs.resolve': async ({ refs }, ctx) => {
-      const mine = refs.filter((r) => r.type === SESSION_REF);
-      if (!mine.length) return [];
-      const rows = await ctx.tx((tx) =>
-        tx
-          .select()
-          .from(session)
-          .where(
-            and(
-              eq(session.communityId, ctx.communityId),
-              inArray(
-                session.id,
-                mine.map((r) => r.id).filter((id) => /^[0-9a-f-]{36}$/i.test(id)),
-              ),
-            ),
-          ),
-      );
-      const byId = new Map(rows.map((r) => [r.id, r]));
-      const tz = (await ctx.community()).timezone;
-      return mine.map((ref) => {
-        const s = byId.get(ref.id);
-        if (!s) return { ref, label: 'Ministry session (deleted)', deleted: true };
-        const day = s.startedAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: tz });
-        return { ref, label: `Ministry session, ${day}`, href: `/ministry-map/sessions/${s.id}` };
-      });
-    },
+    /** Old notes and prayer requests point at a session that no longer exists: send them to the map. */
+    'refs.resolve': async ({ refs }) =>
+      refs.filter((r) => r.type === OLD_SESSION_REF).map((ref) => ({ ref, label: 'Ministry Map', href: '/ministry-map' })),
   },
   api: router,
 });

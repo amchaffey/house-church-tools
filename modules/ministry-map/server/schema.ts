@@ -1,7 +1,7 @@
 import { moduleDb } from '@hct/kernel-sdk/db';
 import { person } from '@hct/kernel-sdk/db';
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
 const { schema, table, id, communityId, createdAt } = moduleDb('ministry-map');
 export { schema };
@@ -48,30 +48,11 @@ export const placement = table('placement', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const session = table(
-  'session',
-  {
-    id: id(),
-    communityId: communityId(),
-    name: text('name').notNull(),
-    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
-    closedAt: timestamp('closed_at', { withTimezone: true }),
-    status: text('status', { enum: ['open', 'closed'] })
-      .notNull()
-      .default('open'),
-    startedBy: personRef('started_by'),
-  },
-  (t) => [uniqueIndex('mm_one_open_session').on(t.communityId).where(sql`status = 'open'`)],
-);
-
 export const connection = table(
   'connection',
   {
     id: id(),
     communityId: communityId(),
-    sessionId: uuid('session_id')
-      .notNull()
-      .references(() => session.id, { onDelete: 'cascade' }),
     aId: uuid('a_id')
       .notNull()
       .references(() => person.id, { onDelete: 'cascade' }),
@@ -83,7 +64,7 @@ export const connection = table(
     createdBy: personRef('created_by'),
     createdAt: createdAt(),
   },
-  (t) => [unique('mm_connection_pair_uq').on(t.sessionId, t.aId, t.bId), check('mm_connection_order', sql`a_id < b_id`)],
+  (t) => [unique('mm_connection_pair_uq').on(t.communityId, t.aId, t.bId), check('mm_connection_order', sql`a_id < b_id`)],
 );
 
 /** Manual disciple links, maker -> disciple. D-Group links are computed, never stored. */
@@ -103,7 +84,7 @@ export const discipleship = table(
   (t) => [primaryKey({ columns: [t.communityId, t.makerId, t.discipleId] }), check('mm_disciple_distinct', sql`maker_id <> disciple_id`)],
 );
 
-/** Old id -> new id for the one-time import (kind: people, groups, sessions, legacy, notes, actions). Dropped after cutover. */
+/** Old id -> new id for the one-time import (kind: people, groups, notes, actions). Dropped after cutover. */
 export const importMap = table(
   'import_map',
   {
